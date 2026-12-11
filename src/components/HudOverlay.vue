@@ -48,7 +48,7 @@ onBeforeUnmount(() => clearTimeout(toastTimer))
       <div class="big">{{ store.hud.size.toFixed(2) }}<small> m</small></div>
       <div class="depth-now">
         深度 <b>{{ Math.round(store.hud.depth) }}</b> m
-        <span class="zone">{{ zones[store.hud.zone]?.name }}</span>
+        <span class="zone">{{ store.hud.cave ? '洞窟' : zones[store.hud.zone]?.name }}</span>
       </div>
       <div class="row">分數 {{ store.hud.score.toLocaleString() }}</div>
       <div class="row">吃掉 {{ store.hud.kills }}</div>

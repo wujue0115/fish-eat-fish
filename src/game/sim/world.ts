@@ -1,7 +1,7 @@
 import { clamp, mulberry32 } from './math'
 import { PLAYER_SPECIES, SPECIES, type Species } from './species'
 import { SpatialHash } from './spatialHash'
-import { floorY, SPAWN_POINT, WORLD_HALF } from './terrain'
+import { column, hasRoof, SPAWN_POINT, waterSpan } from './terrain'
 
 /** 所有魚都在 x-y 垂直平面上（側視角），多人同步時每條魚只需要傳 x、y。 */
 export interface Fish {
@@ -28,6 +28,8 @@ export interface Fish {
   /** 無敵剩餘秒數（剛出生的玩家）。 */
   shield: number
   alive: boolean
+  /** 上一步水平方向被岩壁擋住（AI 用來掉頭）。 */
+  blocked: boolean
   /** 上一個模擬步的位置，畫面用來在兩步之間插值，讓移動平滑。 */
   px: number
   py: number
@@ -67,6 +69,8 @@ export type WorldEvent =
     }
 
 const THINK_INTERVAL = 0.15
+/** 共用的暫存，避免每條魚每步都配置陣列。 */
+const span: [number, number] = [0, 0]
 const BOOST_MULTIPLIER = 1.7
 const ZERO_INPUT: PlayerInput = { x: 0, y: 0, boost: false }
 
@@ -167,6 +171,7 @@ export class World {
       stamina: 1,
       shield: 0,
       alive: true,
+      blocked: false,
       px: x,
       py: y,
     }
@@ -364,18 +369,24 @@ export class World {
     dirX /= len
     dirY /= len
 
-    // 環境：維持在棲息深度、避開海床與海面、不離開世界
-    if (f.y > -sp.minDepth - 2) dirY -= 0.8
-    else if (f.y < -sp.maxDepth) dirY += 0.8
-    if (f.y < floorY(f.x) + 2 + f.size) dirY += 1.5
-    if (f.y > -1 - f.size * 0.4) dirY -= 1.5
-    const edge = WORLD_HALF - 60
-    if (f.x > edge) {
-      dirX -= 1.5
-      f.wanderDir = -1
-    } else if (f.x < -edge) {
-      dirX += 1.5
-      f.wanderDir = 1
+    // 環境：維持在棲息深度、避開海床、洞頂與海面
+    const [lo, hi] = waterSpan(f.x, f.y, span)
+    const caveFish = sp.habitat === 'cave'
+    if (hi < 0) {
+      // 在洞窟裡：洞穴魚不出洞，其他魚不在意深度
+      // 前方快到洞口（沒有岩頂了）就掉頭
+      if (caveFish && !hasRoof(column(f.x + f.wanderDir * 25))) f.wanderDir = -f.wanderDir
+    } else {
+      if (f.y > -sp.minDepth - 2) dirY -= 0.8
+      else if (f.y < -sp.maxDepth) dirY += 0.8
+    }
+    if (f.y < lo + 2 + f.size) dirY += 1.5
+    if (f.y > hi - 1 - f.size * 0.4) dirY -= 1.5
+    if (f.blocked) {
+      // 撞到岩壁或洞口太窄：掉頭
+      f.wanderDir = f.vx > 0 ? -1 : 1
+      dirX = f.wanderDir
+      f.blocked = false
     }
 
     len = Math.hypot(dirX, dirY) || 1
@@ -383,17 +394,38 @@ export class World {
     f.dy = (dirY / len) * speed
   }
 
+  /**
+   * 體型 size 的魚在 x 處、y 所在的水域裡放不放得下；同時把魚身中心可以到的上下界寫進 span。
+   * 回傳 0 表示放不下，1 表示在開放海域，2 表示在洞窟裡。
+   */
+  private fits(size: number, x: number, y: number): 0 | 1 | 2 {
+    const [lo, hi] = waterSpan(x, y, span)
+    const cave = hi < 0
+    span[0] = lo + size * 0.25
+    span[1] = cave ? hi - size * 0.3 : -0.2 - size * 0.15
+    return span[1] < span[0] ? 0 : cave ? 2 : 1
+  }
+
   private integrate(f: Fish, dt: number): void {
-    f.x = clamp(f.x + f.vx * dt, -WORLD_HALF, WORLD_HALF)
+    const nx = f.x + f.vx * dt
+    if (this.fits(f.size, nx, f.y)) {
+      f.x = nx
+    } else {
+      // 前方的洞太窄或撞上岩壁：水平方向停住
+      f.vx = 0
+      f.blocked = true
+    }
     f.y += f.vy * dt
-    const bottom = floorY(f.x) + f.size * 0.25
-    if (f.y < bottom) {
-      f.y = bottom
+    if (!this.fits(f.size, f.x, f.y)) {
+      // 原地也放不下（洞頂往下壓）：寧可貼著地板
+      span[1] = span[0]
+    }
+    if (f.y < span[0]) {
+      f.y = span[0]
       if (f.vy < 0) f.vy = 0
     }
-    const top = -0.2 - f.size * 0.15
-    if (f.y > top) {
-      f.y = top
+    if (f.y > span[1]) {
+      f.y = span[1]
       if (f.vy > 0) f.vy = 0
     }
   }
@@ -516,34 +548,48 @@ export class World {
     const minR = anywhere ? 8 + anchor.size * 2 : spawnMin
     const r = minR + this.rng() * (pop - minR)
     const a = this.rng() * Math.PI * 2
-    const x = clamp(anchor.x + Math.cos(a) * r, -WORLD_HALF + 10, WORLD_HALF - 10)
-    const lo = floorY(x) + 2
-    const hi = -2
-    if (hi - lo < 1) return 0
-    const y = clamp(anchor.y + Math.sin(a) * r * 0.6, lo, hi)
-    const species = this.pickSpecies(-y, anchor.size)
+    const x = anchor.x + Math.cos(a) * r
+    const [lo, hi] = waterSpan(x, anchor.y + Math.sin(a) * r * 0.6, span)
+    if (hi - lo < 3) return 0
+    const cave = hi < 0
+    const y = clamp(anchor.y + Math.sin(a) * r * 0.6, lo + 1.5, hi - 1.5)
+    const species = this.pickSpecies(-y, anchor.size, cave ? hi - lo : 0)
     if (species < 0) return 0
     const sp = SPECIES[species]!
     const group = sp.school ? 4 + Math.floor(this.rng() * 9) : 1
     const dir = this.rng() < 0.5 ? -1 : 1
-    const spread = 1 + sp.size * 2
+    const spread = Math.min(1 + sp.size * 2, cave ? (hi - lo) * 0.4 : Infinity)
+    let n = 0
     for (let i = 0; i < group; i++) {
-      const fx = clamp(x + (this.rng() - 0.5) * spread * 2, -WORLD_HALF, WORLD_HALF)
-      const fy = clamp(y + (this.rng() - 0.5) * spread, floorY(fx) + 1, hi)
-      this.spawnFish(species, fx, fy, sp.size * (0.8 + this.rng() * 0.4), dir)
+      const fx = x + (this.rng() - 0.5) * spread * 2
+      const fy = y + (this.rng() - 0.5) * spread
+      const size = sp.size * (0.8 + this.rng() * 0.4)
+      // 散開後落在岩層另一側或擠不下的就不要
+      if (this.fits(size, fx, fy) !== (cave ? 2 : 1)) continue
+      this.spawnFish(species, fx, clamp(fy, span[0], span[1]), size, dir)
+      n++
     }
-    return group
+    return n
   }
 
-  /** 依深度挑魚種，並偏向挑玩家吃得下或差不多大的，讓每個階段都有食物。 */
-  private pickSpecies(depth: number, playerSize: number): number {
+  /**
+   * 依深度挑魚種，並偏向挑玩家吃得下或差不多大的，讓每個階段都有食物。
+   * caveHeight > 0 表示在洞窟裡：洞穴魚只在這裡出現，其他魚要擠得進去才行。
+   */
+  private pickSpecies(depth: number, playerSize: number, caveHeight = 0): number {
     let total = 0
     const weights: number[] = []
     for (const sp of SPECIES) {
       let w = 0
-      if (sp.spawnWeight > 0 && depth >= sp.minDepth && depth <= sp.maxDepth) {
+      const habitatOk =
+        caveHeight > 0
+          ? sp.size * 1.3 < caveHeight && (sp.habitat === 'cave' || depth <= sp.maxDepth)
+          : sp.habitat !== 'cave' && depth >= sp.minDepth && depth <= sp.maxDepth
+      if (sp.spawnWeight > 0 && habitatOk) {
         const rel = sp.size / playerSize
         w = sp.spawnWeight * (rel < 0.08 ? 0.4 : rel < 0.9 ? 1.6 : rel < 3 ? 1 : 0.6)
+        // 洞窟裡以洞穴魚為主
+        if (caveHeight > 0) w *= sp.habitat === 'cave' ? 4 : 0.35
       }
       weights.push(w)
       total += w

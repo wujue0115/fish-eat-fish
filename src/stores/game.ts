@@ -37,6 +37,7 @@ export const useGameStore = defineStore('game', () => {
     kills: 0,
     depth: 0,
     zone: 0,
+    cave: false,
     stamina: 1,
     threat: false,
     shield: false,

@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { clamp, smoothstep } from '../sim/math'
 import { PLAYER_SPECIES, SPECIES, type Species } from '../sim/species'
-import { floorY } from '../sim/terrain'
+import { floorY, inCave } from '../sim/terrain'
 import type { Fish, World } from '../sim/world'
 import { Environment, type Focus } from './environment'
 import { buildFishGeometry } from './fishGeometry'
@@ -137,6 +137,8 @@ export class GameRenderer {
   private camReady = false
   private lead = 0
   private dist = 30
+  /** 鏡頭跟隨的魚在洞窟裡的程度（平滑過渡，進出洞口時光線慢慢變化）。 */
+  private cave = 0
   private cleanupTimer = 0
   private readonly m = new THREE.Matrix4()
   private readonly v = new THREE.Vector3()
@@ -224,20 +226,23 @@ export class GameRenderer {
   ): void {
     this.alpha = alpha
     this.uniforms.uTime.value += dt
-    this.uniforms.uDeep.value = smoothstep(140, 480, -this.lastFocus.y)
-    this.updateFish(world, dt, hideFocus ? focusFish : undefined)
     if (focusFish) {
       this.lastFocus.x = this.lerpX(focusFish)
       this.lastFocus.y = this.lerpY(focusFish)
       this.lastFocus.size = focusFish.size
       this.lastFocus.vx = focusFish.vx
     }
+    const caveTarget = inCave(this.lastFocus.x, this.lastFocus.y) ? 1 : 0
+    this.cave += (caveTarget - this.cave) * Math.min(1, dt * 1.5)
+    // 洞窟裡和深海一樣暗，外框與發光部位也跟著亮起來
+    this.uniforms.uDeep.value = Math.max(smoothstep(140, 480, -this.lastFocus.y), this.cave * 0.8)
+    this.updateFish(world, dt, hideFocus ? focusFish : undefined)
     const [halfW, halfH] = this.updateCamera(dt)
     this.view.x = this.camLook.x
     this.view.y = this.camLook.y
     this.view.halfW = halfW
     this.view.halfH = halfH
-    this.env.update(this.camera, this.lastFocus, this.dist, halfW, halfH)
+    this.env.update(this.camera, this.lastFocus, this.dist, halfW, halfH, this.cave)
     this.outline.render(this.renderer, this.scene, this.camera)
   }
 

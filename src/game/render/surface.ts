@@ -1,5 +1,4 @@
 import * as THREE from 'three'
-import { WORLD_HALF } from '../sim/terrain'
 import type { StyleUniforms } from './style'
 
 /**
@@ -11,7 +10,11 @@ const WAVE_GLSL = `
     return (sin(x * 0.35 + uTime * 1.6) * 0.3 + sin(x * 0.13 - uTime * 0.9) * 0.5) * uWaveAmp;
   }`
 
-const SEGMENTS = 3000
+/** 海面帶子的寬度：跟著鏡頭移動，所以只要比畫面寬就好。 */
+const WIDTH = 2000
+const SEGMENTS = 1000
+/** 帶子每次對齊到這個倍數，避免每幀移動造成頂點在波浪上滑動。 */
+const SNAP = 100
 
 function strip(
   top: number,
@@ -21,8 +24,7 @@ function strip(
   topAlpha = 1,
   bottomAlpha = 1,
 ): THREE.BufferGeometry {
-  const w = WORLD_HALF * 2 + 400
-  const g = new THREE.PlaneGeometry(w, 1, SEGMENTS, 1)
+  const g = new THREE.PlaneGeometry(WIDTH, 1, SEGMENTS, 1)
   const pos = g.getAttribute('position')
   const colors = new Float32Array(pos.count * 4)
   for (let i = 0; i < pos.count; i++) {
@@ -64,7 +66,7 @@ function waveMaterial(
         '#include <begin_vertex>',
         `#include <begin_vertex>
         ${thick ? 'if (transformed.y < 0.0) transformed.y *= uThick;' : ''}
-        transformed.y += wave(transformed.x);`,
+        transformed.y += wave(transformed.x + modelMatrix[3].x);`,
       )
   }
   mat.customProgramCacheKey = () => key
@@ -75,6 +77,7 @@ export class WaterSurface {
   private readonly waveAmp = { value: 1 }
   private readonly lineThick = { value: 1 }
   private readonly glowThick = { value: 1 }
+  private readonly meshes: THREE.Mesh[]
 
   constructor(scene: THREE.Scene, u: StyleUniforms) {
     // 天空：底邊貼著水線
@@ -100,12 +103,15 @@ export class WaterSurface {
       ),
     )
     glow.position.z = -0.5
-    for (const m of [sky, line, glow]) m.frustumCulled = false
+    this.meshes = [sky, line, glow]
+    for (const m of this.meshes) m.frustumCulled = false
     scene.add(sky, line, glow)
   }
 
-  /** dist：鏡頭到遊玩平面的距離。 */
-  update(dist: number): void {
+  /** dist：鏡頭到遊玩平面的距離；focusX：鏡頭對準的 x。 */
+  update(dist: number, focusX: number): void {
+    const x = Math.round(focusX / SNAP) * SNAP
+    for (const m of this.meshes) m.position.x = x
     this.waveAmp.value = Math.max(1, dist * 0.018)
     this.lineThick.value = dist * 0.006
     this.glowThick.value = dist * 0.06

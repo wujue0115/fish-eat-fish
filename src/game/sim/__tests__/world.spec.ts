@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { SpatialHash } from '../spatialHash'
 import { SPECIES } from '../species'
-import { floorY, SPAWN_POINT } from '../terrain'
+import { column, floorY, hasRoof, SPAWN_POINT, waterSpan } from '../terrain'
 import { growSize, World } from '../world'
 
 const sardine = SPECIES.findIndex((s) => s.key === 'sardine')
@@ -86,5 +86,36 @@ describe('World', () => {
       expect(f.y).toBeLessThanOrEqual(0)
       expect(f.y).toBeGreaterThanOrEqual(floorY(f.x) - 1e-6)
     }
+  })
+
+  it('沒有左右邊界：玩家可以一直往同一個方向游', () => {
+    const w = emptyWorld()
+    const p = w.addPlayer('p1')
+    p.shield = 1e9
+    for (let i = 0; i < 60 * 600; i++)
+      w.step(1 / 60, new Map([['p1', { x: -1, y: 0, boost: false }]]))
+    expect(p.x).toBeLessThan(-4000)
+  })
+
+  it('魚在洞窟裡不會穿進岩層，大魚擠不進窄洞', () => {
+    let x = 500
+    while (!hasRoof(column(x))) x += 5
+    // 走到洞窟中段
+    x += 60
+    const c = { ...column(x) }
+    expect(hasRoof(c)).toBe(true)
+    const w = emptyWorld()
+    const mid = (c.floor + c.ceil) / 2
+    const small = w.spawnFish(sardine, x, mid, 0.45, 1)
+    const big = w.spawnFish(shark, x - 200, c.seabed + 15, 10, 1)
+    for (let i = 0; i < 600; i++) {
+      w.step(1 / 60)
+      const span = waterSpan(small.x, small.y, [0, 0])
+      expect(small.y).toBeGreaterThanOrEqual(span[0] - 1e-6)
+      expect(small.y).toBeLessThanOrEqual(span[1] + 1e-6)
+    }
+    // 大魚始終在洞頂岩層上方的開放海域（不在岩頂下方）
+    const bs = column(big.x)
+    expect(!hasRoof(bs) || big.y > bs.ceil).toBe(true)
   })
 })

@@ -3,7 +3,7 @@ import { Controls } from './input/controls'
 import { GameRenderer } from './render/renderer'
 import { clamp } from './sim/math'
 import { SPECIES } from './sim/species'
-import { zoneIndexAt } from './sim/terrain'
+import { inCave, zoneIndexAt } from './sim/terrain'
 import { SPAWN_SHIELD, World, type Fish, type PlayerInput } from './sim/world'
 
 export interface HudState {
@@ -12,6 +12,8 @@ export interface HudState {
   kills: number
   depth: number
   zone: number
+  /** 在洞窟裡。 */
+  cave: boolean
   stamina: number
   threat: boolean
   shield: boolean
@@ -189,6 +191,7 @@ export class Game {
       kills: ps?.kills ?? 0,
       depth,
       zone: zoneIndexAt(depth),
+      cave: inCave(me.x, me.y),
       stamina: me.stamina,
       threat,
       shield: me.shield > 0,
