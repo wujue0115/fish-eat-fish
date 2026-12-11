@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { PLAYER_SPECIES, SPECIES, type Species } from '@/game/sim/species'
-import { ZONES } from '@/game/sim/terrain'
-import { DEX_INFO } from '@/game/dexInfo'
+import { DEX_INFO, DEX_ZONES } from '@/game/dexInfo'
 import { speciesPortraits } from '@/game/render/portraits'
 import { useGameStore } from '@/stores/game'
 
@@ -27,7 +26,7 @@ const entries = computed<Entry[]>(() =>
       sp,
       seen: store.dex.seen.includes(sp.key),
       eaten: store.dex.eaten[sp.key] ?? 0,
-      zone: ZONES[DEX_INFO[sp.key]?.zone ?? 0]!.name,
+      zone: DEX_ZONES[DEX_INFO[sp.key]?.zone ?? 0]!,
     })),
 )
 const found = computed(() => entries.value.filter((e) => e.seen).length)
@@ -37,6 +36,7 @@ const portraits = shallowRef<string[]>([])
 const selected = ref<Entry | null>(null)
 
 function depthText(sp: Species): string {
+  if (sp.habitat === 'cave') return '只在洞窟裡'
   return sp.maxDepth >= 2000 ? `${sp.minDepth} m 以下` : `${sp.minDepth}–${sp.maxDepth} m`
 }
 
