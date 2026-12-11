@@ -2,7 +2,7 @@
  * 輸入來源：
  * - 桌機：魚朝滑鼠游過去（按住左鍵衝刺），或用 WASD / 方向鍵＋Space。
  *   不用 Shift 衝刺：Windows 連按 5 次 Shift 會跳出「相黏鍵」視窗。
- * - 手機：TouchControls 元件寫入浮動搖桿與衝刺鈕。
+ * - 手機：TouchControls 元件寫入浮動搖桿；拖出方向圈外就衝刺。
  */
 export class Controls {
   enabled = false

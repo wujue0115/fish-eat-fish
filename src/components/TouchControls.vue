@@ -1,21 +1,36 @@
 <script setup lang="ts">
-import { onBeforeUnmount, reactive } from 'vue'
+import { computed, onBeforeUnmount, reactive } from 'vue'
 import type { Controls } from '@/game/input/controls'
 
 const props = defineProps<{ controls: Controls; stamina: number }>()
 
+/** 方向圈半徑：手指在這個範圍內只控制方向與力道。 */
 const RADIUS = 50
+/** 手指離中心超過這個距離就衝刺（拖出方向圈）。 */
+const BOOST_AT = 68
+/** 小圓點最遠畫到這裡，會凸出方向圈外，看得出正在衝刺。 */
+const KNOB_MAX = 78
+/** 超過這個距離，搖桿中心跟著手指走，讓手指能一直停在衝刺區。 */
+const FOLLOW_AT = 96
 
-/** 浮動搖桿：手指按在哪裡，搖桿中心就在哪裡。單指就能玩。 */
-const joy = reactive({ id: -1, ox: 0, oy: 0, kx: 0, ky: 0 })
-const boost = reactive({ id: -1 })
+/** 浮動搖桿：手指按在哪裡，搖桿中心就在哪裡。拖出方向圈就衝刺，不需要另外的按鈕。 */
+const joy = reactive({ id: -1, ox: 0, oy: 0, dx: 0, dy: 0 })
+
+const len = computed(() => Math.hypot(joy.dx, joy.dy))
+const boosting = computed(() => len.value > BOOST_AT)
+const angle = computed(() => (Math.atan2(joy.dy, joy.dx) * 180) / Math.PI)
+const knob = computed(() => {
+  const l = len.value
+  if (l <= KNOB_MAX) return { x: joy.dx, y: joy.dy }
+  return { x: (joy.dx / l) * KNOB_MAX, y: (joy.dy / l) * KNOB_MAX }
+})
 
 function onDown(e: PointerEvent): void {
   if (joy.id !== -1) return
   joy.id = e.pointerId
   joy.ox = e.clientX
   joy.oy = e.clientY
-  joy.kx = joy.ky = 0
+  joy.dx = joy.dy = 0
   ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
 }
 
@@ -23,34 +38,26 @@ function onMove(e: PointerEvent): void {
   if (e.pointerId !== joy.id) return
   let dx = e.clientX - joy.ox
   let dy = e.clientY - joy.oy
-  const len = Math.hypot(dx, dy)
-  if (len > RADIUS) {
-    // 拖超過範圍時，搖桿中心跟著手指走，方向更好控制
-    joy.ox += (dx / len) * (len - RADIUS)
-    joy.oy += (dy / len) * (len - RADIUS)
-    dx = (dx / len) * RADIUS
-    dy = (dy / len) * RADIUS
+  const l = Math.hypot(dx, dy)
+  if (l > FOLLOW_AT) {
+    joy.ox += (dx / l) * (l - FOLLOW_AT)
+    joy.oy += (dy / l) * (l - FOLLOW_AT)
+    dx = (dx / l) * FOLLOW_AT
+    dy = (dy / l) * FOLLOW_AT
   }
-  joy.kx = dx
-  joy.ky = dy
-  props.controls.setJoystick(dx / RADIUS, -dy / RADIUS)
+  joy.dx = dx
+  joy.dy = dy
+  const d = Math.hypot(dx, dy)
+  const k = d > RADIUS ? 1 / d : 1 / RADIUS
+  props.controls.setJoystick(dx * k, -dy * k)
+  props.controls.setTouchBoost(d > BOOST_AT)
 }
 
 function onUp(e: PointerEvent): void {
   if (e.pointerId !== joy.id) return
   joy.id = -1
+  joy.dx = joy.dy = 0
   props.controls.setJoystick(0, 0)
-}
-
-function onBoostDown(e: PointerEvent): void {
-  boost.id = e.pointerId
-  props.controls.setTouchBoost(true)
-  ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
-}
-
-function onBoostUp(e: PointerEvent): void {
-  if (e.pointerId !== boost.id) return
-  boost.id = -1
   props.controls.setTouchBoost(false)
 }
 
@@ -68,23 +75,26 @@ onBeforeUnmount(() => {
       @pointermove="onMove"
       @pointerup="onUp"
       @pointercancel="onUp"
-    >
-      <div v-if="joy.id !== -1" class="joy" :style="{ left: joy.ox + 'px', top: joy.oy + 'px' }">
-        <div class="knob" :style="{ transform: `translate(${joy.kx}px, ${joy.ky}px)` }" />
-      </div>
-      <div v-else class="joy-hint">在任何地方按住拖曳來游動</div>
-    </div>
-    <button
-      class="boost"
-      :class="{ active: boost.id !== -1 }"
-      :style="{ '--p': stamina }"
-      @pointerdown.stop="onBoostDown"
-      @pointerup="onBoostUp"
-      @pointercancel="onBoostUp"
       @contextmenu.prevent
     >
-      衝刺
-    </button>
+      <div v-if="joy.id !== -1" class="joy" :style="{ left: joy.ox + 'px', top: joy.oy + 'px' }">
+        <div class="ring" :class="{ boosting }" />
+        <div
+          v-if="len > 12"
+          class="arrows"
+          :class="{ boosting, tired: stamina <= 0 }"
+          :style="{ transform: `rotate(${angle}deg)` }"
+        >
+          <span>›</span><span>›</span>
+        </div>
+        <div
+          class="knob"
+          :class="{ boosting }"
+          :style="{ transform: `translate(${knob.x}px, ${knob.y}px)` }"
+        />
+      </div>
+      <div v-else class="joy-hint">按住拖曳來游動，拖出圈外就衝刺</div>
+    </div>
   </div>
 </template>
 
@@ -103,50 +113,88 @@ onBeforeUnmount(() => {
 }
 .joy {
   position: fixed;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.ring {
+  position: absolute;
+  left: -50px;
+  top: -50px;
   width: 100px;
   height: 100px;
-  margin: -50px 0 0 -50px;
+  box-sizing: border-box;
   border-radius: 50%;
   border: 2px solid rgba(220, 245, 255, 0.4);
   background: rgba(0, 30, 50, 0.25);
-  pointer-events: none;
+  transition: border-color 0.12s;
+}
+.ring.boosting {
+  border-color: rgba(103, 232, 249, 0.75);
 }
 .knob {
   position: absolute;
-  left: 28px;
-  top: 28px;
+  left: -22px;
+  top: -22px;
   width: 44px;
   height: 44px;
   border-radius: 50%;
   background: rgba(220, 245, 255, 0.7);
+  transition: background 0.12s;
 }
-.joy-hint {
-  position: absolute;
-  bottom: calc(34px + env(safe-area-inset-bottom));
-  left: 50%;
-  transform: translateX(-50%);
-  white-space: nowrap;
-  font-size: 12px;
-  color: rgba(230, 246, 255, 0.55);
-  pointer-events: none;
+.knob.boosting {
+  background: rgba(103, 232, 249, 0.9);
 }
-.boost {
+/* 沿著拖曳方向、在方向圈外的 >> 提示：平常淡淡的，告訴你再拖出去就能衝刺；衝刺時亮起來。 */
+.arrows {
   position: absolute;
-  right: calc(24px + env(safe-area-inset-right));
-  bottom: calc(40px + env(safe-area-inset-bottom));
-  width: 78px;
-  height: 78px;
-  border-radius: 50%;
-  border: none;
-  color: #e6f6ff;
-  font-size: 15px;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  opacity: 0.35;
+  transition: opacity 0.12s;
+}
+.arrows span {
+  position: absolute;
+  top: -16px;
+  font-size: 28px;
+  line-height: 32px;
   font-weight: 700;
-  touch-action: none;
-  background:
-    radial-gradient(circle, rgba(0, 40, 60, 0.6) 60%, transparent 61%),
-    conic-gradient(#67e8f9 calc(var(--p) * 360deg), rgba(255, 255, 255, 0.15) 0);
+  color: #e6f6ff;
 }
-.boost.active {
-  transform: scale(0.94);
+.arrows span:nth-child(1) {
+  left: 104px;
+}
+.arrows span:nth-child(2) {
+  left: 116px;
+}
+.arrows.boosting {
+  opacity: 1;
+}
+.arrows.boosting span {
+  color: #67e8f9;
+  animation: dash 0.5s linear infinite;
+}
+.arrows.boosting span:nth-child(2) {
+  animation-delay: 0.12s;
+}
+.arrows.tired {
+  opacity: 0.2;
+}
+.arrows.tired span {
+  color: #e6f6ff;
+  animation: none;
+}
+@keyframes dash {
+  0%,
+  100% {
+    transform: translateX(0);
+    opacity: 1;
+  }
+  50% {
+    transform: translateX(5px);
+    opacity: 0.55;
+  }
 }
 </style>
