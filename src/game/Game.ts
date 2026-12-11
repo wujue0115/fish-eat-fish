@@ -114,7 +114,7 @@ export class Game {
 
     const focus = this.world.playerFish(LOCAL_ID)
     if (focus) this.lastFish = focus
-    this.renderer.render(this.world, focus, dt, this.acc / STEP)
+    this.renderer.render(this.world, focus, dt, this.acc / STEP, !this.active)
 
     this.hudTimer -= dt
     if (this.hudTimer <= 0 && focus) {

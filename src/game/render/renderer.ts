@@ -212,11 +212,18 @@ export class GameRenderer {
    * @param alpha 目前時間落在上一個與這一個模擬步之間的比例（0..1），
    *   魚的位置用它插值，畫面更新率和 60 Hz 模擬不同步時也不會一頓一頓。
    */
-  render(world: World, focusFish: Fish | undefined, dt: number, alpha = 1): void {
+  render(
+    world: World,
+    focusFish: Fish | undefined,
+    dt: number,
+    alpha = 1,
+    /** 首頁時不畫玩家的魚，鏡頭仍跟著它，標題後面才不會有一條魚擋著。 */
+    hideFocus = false,
+  ): void {
     this.alpha = alpha
     this.uniforms.uTime.value += dt
     this.uniforms.uDeep.value = smoothstep(140, 480, -this.lastFocus.y)
-    this.updateFish(world, dt)
+    this.updateFish(world, dt, hideFocus ? focusFish : undefined)
     if (focusFish) {
       this.lastFocus.x = this.lerpX(focusFish)
       this.lastFocus.y = this.lerpY(focusFish)
@@ -228,13 +235,13 @@ export class GameRenderer {
     this.outline.render(this.renderer, this.scene, this.camera)
   }
 
-  private updateFish(world: World, dt: number): void {
+  private updateFish(world: World, dt: number, hidden?: Fish): void {
     for (const sm of this.meshes) sm.count = 0
     const deep = this.uniforms.uDeep.value
     let haloN = 0
     for (const f of world.fish) {
       const sm = this.meshes[f.species]
-      if (!sm || sm.count >= sm.capacity) continue
+      if (!sm || sm.count >= sm.capacity || f === hidden) continue
       const i = sm.count++
 
       // 轉身時繞 y 軸轉半圈（先背對鏡頭再轉過來），看起來像真的掉頭
