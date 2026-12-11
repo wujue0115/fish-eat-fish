@@ -17,6 +17,10 @@ export interface HudState {
   stamina: number
   threat: boolean
   shield: boolean
+  /** 中毒中（變慢、不能衝刺）。 */
+  poison: boolean
+  /** 麻痺中（無法控制）。 */
+  stun: boolean
   /** 每秒畫面數（開發模式顯示，用來判斷卡頓是不是效能不足）。 */
   fps: number
 }
@@ -35,7 +39,16 @@ export interface GameHooks {
   onDiscover?(species: number): void
   /** 玩家吃掉了某個魚種。 */
   onEat?(species: number): void
+  /** 畫面上方的警告提示（被刺傷、中毒、麻痺）。 */
+  onNotice?(text: string): void
 }
+
+/** 受傷時的提示文字。 */
+const HURT_TEXT = {
+  spike: (name: string) => `被${name}的刺扎傷了！體型縮小`,
+  venom: (name: string) => `吃到${name}中毒了！暫時變慢`,
+  shock: (name: string) => `被${name}電到了！暫時麻痺`,
+} as const
 
 const LOCAL_ID = 'local'
 const STEP = 1 / 60
@@ -117,6 +130,20 @@ export class Game {
         } else if (ev.type === 'splash') {
           this.renderer.splash(ev.x, ev.size, ev.speed)
           this.sfx.splash((ev.speed * Math.sqrt(ev.size)) / 25)
+        } else if (ev.type === 'hurt') {
+          const f = this.world.getFish(ev.fishId)
+          this.renderer.hurtFlash(ev.x, ev.y, f?.size ?? 1, ev.kind)
+          if (ev.playerId === LOCAL_ID) {
+            this.hooks.onDiscover?.(ev.sourceSpecies)
+            this.hooks.onNotice?.(HURT_TEXT[ev.kind](SPECIES[ev.sourceSpecies]?.name ?? '牠'))
+            if (ev.kind === 'venom') this.sfx.poison()
+            else if (ev.kind === 'spike') this.sfx.hurt()
+          }
+        } else if (ev.type === 'shock') {
+          this.renderer.shock(ev.x, ev.y, ev.radius)
+          if (this.audible(ev.x, ev.y)) this.sfx.zap()
+        } else if (ev.type === 'puff') {
+          if (this.audible(ev.x, ev.y)) this.sfx.pop()
         } else if (ev.type === 'playerDied' && ev.playerId === LOCAL_ID) {
           this.hooks.onDiscover?.(ev.killerSpecies)
           this.handleDeath(ev.killerSpecies)
@@ -136,6 +163,12 @@ export class Game {
       if (this.active) this.findNewSpecies()
       this.drawSonar(focus)
     }
+  }
+
+  /** 事件發生在畫面附近才播音效。 */
+  private audible(x: number, y: number): boolean {
+    const v = this.renderer.view
+    return Math.abs(x - v.x) < v.halfW * 1.2 && Math.abs(y - v.y) < v.halfH * 1.2
   }
 
   /** 畫面上出現還沒通知過的魚種，就通知圖鑑。 */
@@ -198,6 +231,8 @@ export class Game {
       stamina: me.stamina,
       threat,
       shield: me.shield > 0,
+      poison: me.poison > 0,
+      stun: me.stun > 0,
       fps: Math.round(this.fps),
     })
   }

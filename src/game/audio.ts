@@ -56,6 +56,27 @@ export class Sfx {
     src.start()
   }
 
+  /** 河豚鼓起來的「啵」。 */
+  pop(): void {
+    this.tone('sine', 260, 720, 0.12, 0.12)
+  }
+
+  /** 被刺到。 */
+  hurt(): void {
+    this.tone('square', 480, 120, 0.2, 0.09)
+  }
+
+  /** 中毒：往下滑的悶聲。 */
+  poison(): void {
+    this.tone('triangle', 360, 90, 0.5, 0.14)
+  }
+
+  /** 電鰻放電：一串快速抖動的鋸齒波。 */
+  zap(strength = 1): void {
+    for (let i = 0; i < 3; i++)
+      setTimeout(() => this.tone('sawtooth', 900 - i * 180, 220, 0.09, 0.07 * strength), i * 60)
+  }
+
   death(): void {
     this.tone('sawtooth', 220, 40, 0.6, 0.15)
   }

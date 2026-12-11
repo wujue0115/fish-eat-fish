@@ -1,11 +1,12 @@
 import * as THREE from 'three'
 import { clamp, smoothstep } from '../sim/math'
-import { PLAYER_SPECIES, SPECIES, type Species } from '../sim/species'
+import { hasTrait, PLAYER_SPECIES, SPECIES, type Species } from '../sim/species'
 import { floorY, inCave } from '../sim/terrain'
 import type { Fish, World } from '../sim/world'
 import { Environment, type Focus } from './environment'
+import { Effects } from './effects'
 import { Splashes } from './splash'
-import { buildFishGeometry } from './fishGeometry'
+import { buildFishGeometry, type FishBuildOptions } from './fishGeometry'
 import { FishOutlinePass, fishMaskMaterial } from './outlinePass'
 import { haloTexture, toonGradient, WIGGLE_GLSL, type StyleUniforms } from './style'
 
@@ -39,8 +40,9 @@ function createSpeciesMesh(
   capacity: number,
   u: StyleUniforms,
   isPlayer: boolean,
+  opts: FishBuildOptions = {},
 ): SpeciesMesh {
-  const geo = buildFishGeometry(sp)
+  const geo = buildFishGeometry(sp, opts)
   const phase = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1)
   geo.setAttribute('aPhase', phase)
   const mat = new THREE.MeshToonMaterial({
@@ -123,6 +125,10 @@ export class GameRenderer {
   private readonly uniforms: StyleUniforms = { uTime: { value: 0 }, uDeep: { value: 0 } }
   private readonly env: Environment
   private readonly meshes: SpeciesMesh[]
+  /** 會膨脹的魚種另外一組膨脹後的模型。 */
+  private readonly puffed = new Map<number, SpeciesMesh>()
+  private readonly effects: Effects
+  private readonly allMeshes: SpeciesMesh[] = []
   private readonly halos: THREE.InstancedMesh
   private readonly splashes: Splashes
   private alpha = 1
@@ -163,7 +169,12 @@ export class GameRenderer {
     this.meshes = SPECIES.map((sp, i) =>
       createSpeciesMesh(sp, i === PLAYER_SPECIES ? 32 : 600, this.uniforms, i === PLAYER_SPECIES),
     )
-    for (const sm of this.meshes) {
+    SPECIES.forEach((sp, i) => {
+      if (hasTrait(sp, 'puff'))
+        this.puffed.set(i, createSpeciesMesh(sp, 200, this.uniforms, false, { inflated: true }))
+    })
+    this.allMeshes.push(...this.meshes, ...this.puffed.values())
+    for (const sm of this.allMeshes) {
       this.scene.add(sm.mesh)
       this.outline.maskScene.add(sm.mask)
     }
@@ -184,6 +195,18 @@ export class GameRenderer {
     this.halos.count = 0
     this.scene.add(this.halos)
     this.splashes = new Splashes(this.scene)
+    this.effects = new Effects(this.scene)
+  }
+
+  /** 電鰻放電的電光。 */
+  shock(x: number, y: number, radius: number): void {
+    this.effects.shock(x, y, radius)
+  }
+
+  /** 受傷時的衝擊圈。 */
+  hurtFlash(x: number, y: number, size: number, kind: 'spike' | 'venom' | 'shock'): void {
+    const color = kind === 'venom' ? 0xb46cff : kind === 'shock' ? 0x9ff3ff : 0xff5a5a
+    this.effects.ring(x, y, size * 1.6 + 0.6, color, 0.4)
   }
 
   /** 魚衝出或落回水面時噴出水花。 */
@@ -252,15 +275,19 @@ export class GameRenderer {
     this.view.halfH = halfH
     this.env.update(this.camera, this.lastFocus, this.dist, halfW, halfH, this.cave)
     this.splashes.update(dt)
+    this.effects.update(dt)
     this.outline.render(this.renderer, this.scene, this.camera)
   }
 
   private updateFish(world: World, dt: number, hidden?: Fish): void {
-    for (const sm of this.meshes) sm.count = 0
+    for (const sm of this.allMeshes) sm.count = 0
+    const time = this.uniforms.uTime.value
     const deep = this.uniforms.uDeep.value
     let haloN = 0
     for (const f of world.fish) {
-      const sm = this.meshes[f.species]
+      // 河豚鼓到一半以上就換成刺球的模型
+      const ball = f.puff >= 0.5 ? this.puffed.get(f.species) : undefined
+      const sm = ball ?? this.meshes[f.species]
       if (!sm || sm.count >= sm.capacity || f === hidden) continue
       const i = sm.count++
 
@@ -276,12 +303,18 @@ export class GameRenderer {
       pose.yaw += Math.sign(dy) * Math.min(Math.abs(dy), dt * turnRate)
       const targetPitch = clamp(Math.atan2(f.vy, Math.max(Math.abs(f.vx), 0.5)), -1.1, 1.1)
       pose.pitch += (targetPitch - pose.pitch) * Math.min(1, dt * 6)
-      const cp = Math.cos(pose.pitch)
-      this.v.set(Math.cos(pose.yaw) * cp, Math.sin(pose.pitch), -Math.sin(pose.yaw) * cp)
+      // 麻痺時全身抖動
+      const pitch = pose.pitch + (f.stun > 0 ? Math.sin(time * 45 + f.id) * 0.3 : 0)
+      const cp = Math.cos(pitch)
+      this.v.set(Math.cos(pose.yaw) * cp, Math.sin(pitch), -Math.sin(pose.yaw) * cp)
 
       // lookAt 讓本地 +z 指向魚頭方向
       this.m.lookAt(this.v, ORIGIN, UP)
-      this.m.scale(this.s.setScalar(f.size))
+      if (ball) this.m.scale(this.s.setScalar(f.size * (0.85 + 0.15 * f.puff)))
+      else if (f.puff > 0) {
+        const k = 1 + f.puff * 0.9
+        this.m.scale(this.s.set(f.size * k, f.size * k, f.size))
+      } else this.m.scale(this.s.setScalar(f.size))
       const x = this.lerpX(f)
       const y = this.lerpY(f)
       this.m.setPosition(x, y, 0)
@@ -303,7 +336,7 @@ export class GameRenderer {
       this.phases.set(f.id, p)
       sm.phase.setX(i, p)
     }
-    for (const sm of this.meshes) {
+    for (const sm of this.allMeshes) {
       sm.mesh.count = sm.count
       sm.mask.count = sm.count
       sm.mesh.instanceMatrix.needsUpdate = true

@@ -1,3 +1,4 @@
+import type { Trait } from './sim/species'
 import { ZONES } from './sim/terrain'
 
 export interface DexInfo {
@@ -9,6 +10,20 @@ export interface DexInfo {
 export const CAVE_ZONE = ZONES.length
 /** 圖鑑用的分區名稱：深度分區之外，多一個洞窟。 */
 export const DEX_ZONES: readonly string[] = [...ZONES.map((z) => z.name), '洞窟']
+
+/** 特殊性質在圖鑑裡的名稱與說明。 */
+export const TRAIT_INFO: Readonly<Record<Trait, { name: string; desc: string }>> = {
+  puff: {
+    name: '膨脹',
+    desc: '被追時鼓成刺球，這時咬下去會被刺傷、體型縮小。要趁牠還沒鼓起來時一口吃掉。',
+  },
+  venom: { name: '毒刺', desc: '沒有比牠大上三倍就吃下去會中毒，好一陣子游得慢、不能衝刺。' },
+  shock: { name: '放電', desc: '大魚靠太近就放電，附近的魚全部麻痺一陣子，無法控制方向。' },
+  dash: { name: '爆發衝刺', desc: '盯上獵物、距離夠近時會突然全速衝過來。' },
+  ambush: { name: '伏擊', desc: '平常幾乎一動也不動，獵物靠近才突然出擊。' },
+  lure: { name: '誘餌', desc: '頭上的光會把小魚吸引過去，自己送上門。' },
+  gulp: { name: '大嘴', desc: '能吞下跟自己差不多大的獵物，不要以為體型接近就安全。' },
+}
 
 /** 圖鑑裡每種魚的分區與介紹文字，依魚種 key 對應。 */
 export const DEX_INFO: Readonly<Record<string, DexInfo>> = {
@@ -70,7 +85,7 @@ export const DEX_INFO: Readonly<Record<string, DexInfo>> = {
   },
   puffer: {
     zone: 0,
-    desc: '渾身是刺的圓胖小魚，游得很慢。看起來很好吃，實際上也確實很好吃。',
+    desc: '渾身是刺的圓胖小魚，游得很慢。平常刺貼著身體，一受驚就吸水鼓成刺球，連鯊魚都不敢咬。',
   },
   mackerel: {
     zone: 0,
@@ -87,6 +102,10 @@ export const DEX_INFO: Readonly<Record<string, DexInfo>> = {
   parrotfish: {
     zone: 0,
     desc: '綠松石色的大型珊瑚礁魚，嘴像鸚鵡的喙。整天啃食珊瑚上的藻類，個性溫和。',
+  },
+  lionfish: {
+    zone: 0,
+    desc: '紅白條紋的華麗礁魚，張開扇子般的大胸鰭和一根根長棘慢慢游。棘上有毒，貪吃的小掠食者吃了會吃苦頭。',
   },
   moray: {
     zone: 0,
@@ -170,7 +189,7 @@ export const DEX_INFO: Readonly<Record<string, DexInfo>> = {
   },
   'glow-eel': {
     zone: 4,
-    desc: '身上有一排綠色發光點的細長鰻魚，在洞窟裡緩緩游動。是黑暗中最好認的路標。',
+    desc: '身上有一排綠色發光點的細長鰻魚，在洞窟裡緩緩游動。看起來很好欺負，大魚一靠近就會放出強烈電流。',
   },
   'cave-lurker': {
     zone: 4,

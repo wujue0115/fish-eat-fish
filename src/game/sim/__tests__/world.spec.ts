@@ -159,6 +159,7 @@ describe('World', () => {
     }
     expect(spawned).toBeGreaterThan(50)
   })
+
   it('碰撞照各魚種的身形：細長的鰻和高身的魚，碰得到的範圍不同', () => {
     const w = emptyWorld()
     const sunfish = SPECIES.findIndex((s) => s.key === 'sunfish')
@@ -190,5 +191,75 @@ describe('World', () => {
       eaten = ev.some((e) => e.type === 'eat')
     }
     expect(eaten).toBe(true)
+  })
+
+  it('河豚被大魚逼近會膨脹，膨脹後咬下去會被刺傷、縮小', () => {
+    const w = emptyWorld()
+    const puffer = SPECIES.findIndex((s) => s.key === 'puffer')
+    const p = w.addPlayer('p1', { x: 0, y: -20 })
+    p.size = 3
+    p.shield = 0
+    const pf = w.spawnFish(puffer, p.x + 6, p.y, 0.8, 1)
+    pf.vx = 0
+    // 慢慢游過去：河豚來得及鼓起來
+    const events: string[] = []
+    let hurt = false
+    for (let i = 0; i < 240 && !hurt; i++) {
+      for (const ev of w.step(1 / 60, new Map([['p1', { x: 0.5, y: 0, boost: false }]]))) {
+        events.push(ev.type)
+        if (ev.type === 'hurt' && ev.kind === 'spike') hurt = true
+      }
+    }
+    expect(events).toContain('puff')
+    expect(hurt).toBe(true)
+    expect(w.getFish(pf.id)).toBeDefined()
+    expect(p.size).toBeLessThan(3)
+  })
+
+  it('吃下有毒的魚會中毒變慢；大上三倍以上就沒事', () => {
+    const w = emptyWorld()
+    const lionfish = SPECIES.findIndex((s) => s.key === 'lionfish')
+    const p = w.addPlayer('p1', { x: 0, y: -20 })
+    p.size = 1.2
+    p.shield = 0
+    const lf = w.spawnFish(lionfish, p.x + 0.9, p.y, 0.9, 1)
+    lf.vx = 0
+    let poisoned = false
+    for (let i = 0; i < 120 && !poisoned; i++) {
+      const ev = w.step(1 / 60, new Map([['p1', { x: 1, y: 0, boost: false }]]))
+      poisoned = ev.some((e) => e.type === 'hurt' && e.kind === 'venom')
+    }
+    expect(poisoned).toBe(true)
+    expect(p.poison).toBeGreaterThan(0)
+
+    const w2 = emptyWorld()
+    const big = w2.addPlayer('p1', { x: 0, y: -20 })
+    big.size = 4
+    big.shield = 0
+    const lf2 = w2.spawnFish(lionfish, big.x + 2.5, big.y, 0.9, 1)
+    lf2.vx = 0
+    let ate = false
+    for (let i = 0; i < 120 && !ate; i++) {
+      const ev = w2.step(1 / 60, new Map([['p1', { x: 1, y: 0, boost: false }]]))
+      ate = ev.some((e) => e.type === 'eat')
+    }
+    expect(ate).toBe(true)
+    expect(big.poison).toBe(0)
+  })
+
+  it('電鰻被大魚靠近會放電，讓對方麻痺', () => {
+    const w = emptyWorld()
+    const eel = SPECIES.findIndex((s) => s.key === 'glow-eel')
+    const p = w.addPlayer('p1', { x: 0, y: -20 })
+    p.size = 3
+    p.shield = 0
+    w.spawnFish(eel, p.x + 5, p.y, 1.3, 1)
+    let shocked = false
+    for (let i = 0; i < 120 && !shocked; i++) {
+      const ev = w.step(1 / 60, new Map([['p1', { x: 1, y: 0, boost: false }]]))
+      shocked = ev.some((e) => e.type === 'shock')
+    }
+    expect(shocked).toBe(true)
+    expect(p.stun).toBeGreaterThan(0)
   })
 })

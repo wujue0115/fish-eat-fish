@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { PLAYER_SPECIES, SPECIES, type Species } from '@/game/sim/species'
-import { DEX_INFO, DEX_ZONES } from '@/game/dexInfo'
+import { DEX_INFO, DEX_ZONES, TRAIT_INFO } from '@/game/dexInfo'
 import { speciesPortraits } from '@/game/render/portraits'
 import { useGameStore } from '@/stores/game'
 
@@ -125,6 +125,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           </div>
         </dl>
         <p class="desc">{{ DEX_INFO[selected.sp.key]?.desc }}</p>
+        <ul v-if="selected.sp.traits?.length" class="traits">
+          <li v-for="t in selected.sp.traits" :key="t">
+            <b>{{ TRAIT_INFO[t].name }}</b
+            >{{ TRAIT_INFO[t].desc }}
+          </li>
+        </ul>
       </article>
     </div>
   </div>
@@ -371,6 +377,26 @@ dd {
   margin: 2px 0 0;
   font-size: 16px;
   font-weight: 700;
+}
+.traits {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  line-height: 1.6;
+  text-align: left;
+}
+.traits li + li {
+  margin-top: 4px;
+}
+.traits b {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: #ffb35c;
+  color: #0a1626;
+  font-size: 12px;
 }
 .desc {
   margin: 0;

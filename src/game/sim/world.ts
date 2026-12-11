@@ -1,6 +1,6 @@
 import { mouthRadius, profileHalfHeight, snoutReach } from './bodyShape'
 import { clamp, mulberry32 } from './math'
-import { PLAYER_SPECIES, SPECIES, type Species } from './species'
+import { hasTrait, PLAYER_SPECIES, SPECIES, type Species } from './species'
 import { SpatialHash } from './spatialHash'
 import { column, hasRoof, SPAWN_POINT, waterSpan } from './terrain'
 
@@ -31,6 +31,20 @@ export interface Fish {
   alive: boolean
   /** 上一步水平方向被岩壁擋住（AI 用來掉頭）。 */
   blocked: boolean
+  /** 河豚的膨脹程度 0..1，與還要維持膨脹的秒數。 */
+  puff: number
+  puffTimer: number
+  /** 被電到或撞到而麻痺的剩餘秒數：無法控制方向。 */
+  stun: number
+  /** 中毒的剩餘秒數：游得慢、不能衝刺。 */
+  poison: number
+  /** 被刺傷後短暫無敵的秒數，避免連續受傷。 */
+  hurtTimer: number
+  /** 爆發衝刺剩餘的秒數，與下次可以衝刺前的冷卻。 */
+  dash: number
+  dashCooldown: number
+  /** 放電等特殊能力的冷卻。 */
+  cooldown: number
   /** 上一個模擬步的位置，畫面用來在兩步之間插值，讓移動平滑。 */
   px: number
   py: number
@@ -76,8 +90,39 @@ export type WorldEvent =
       /** 出入水面時的垂直速度（絕對值）。 */
       speed: number
     }
+  | {
+      /** 有魚受傷：被刺到（spike）、吃到有毒的魚（venom）或被電到（shock）。 */
+      type: 'hurt'
+      fishId: number
+      playerId: string | null
+      kind: 'spike' | 'venom' | 'shock'
+      /** 造成傷害的魚種。 */
+      sourceSpecies: number
+      x: number
+      y: number
+    }
+  | {
+      /** 河豚膨脹起來。 */
+      type: 'puff'
+      x: number
+      y: number
+      size: number
+    }
+  | {
+      /** 電鰻放電。 */
+      type: 'shock'
+      x: number
+      y: number
+      radius: number
+    }
 
 const THINK_INTERVAL = 0.15
+/** 膨脹到這個程度以上就吃不下去，咬下去會被刺傷。 */
+export const PUFF_GUARD = 0.4
+/** 中毒時的速度倍率。 */
+const POISON_SLOW = 0.55
+/** 爆發衝刺的速度倍率。 */
+const DASH_MULTIPLIER = 2.2
 /** 共用的暫存，避免每條魚每步都配置陣列。 */
 const span: [number, number] = [0, 0]
 const BOOST_MULTIPLIER = 1.7
@@ -123,6 +168,11 @@ export function heading(f: Fish): [number, number] {
  */
 export function touchesBody(f: Fish, x: number, y: number, r: number): boolean {
   const sp = SPECIES[f.species]!
+  // 膨脹中的河豚是一顆帶刺的球
+  if (f.puff > 0.05) {
+    const R = f.size * (0.3 + 0.25 * f.puff)
+    if ((x - f.x) ** 2 + (y - f.y) ** 2 < (R + r) ** 2) return true
+  }
   const [hx, hy] = heading(f)
   const dx = (x - f.x) / f.size
   const dy = (y - f.y) / f.size
@@ -139,15 +189,21 @@ export function touchesBody(f: Fish, x: number, y: number, r: number): boolean {
   return false
 }
 
-export function canEat(eater: Fish, prey: Fish): boolean {
+/** 不看河豚有沒有膨脹時，eater 吃不吃得下 prey。 */
+export function wouldEat(eater: Fish, prey: Fish): boolean {
   if (prey === eater || !prey.alive || !eater.alive) return false
-  if (prey.shield > 0) return false
-  const ratio = eater.playerId !== null ? 0.9 : 0.8
+  if (prey.shield > 0 || eater.stun > 0) return false
+  const gulp = hasTrait(SPECIES[eater.species]!, 'gulp')
+  const ratio = gulp ? 1.05 : eater.playerId !== null ? 0.9 : 0.8
   if (prey.size > eater.size * ratio) return false
   // AI 不吃同類
   if (eater.playerId === null && prey.playerId === null && prey.species === eater.species)
     return false
   return true
+}
+
+export function canEat(eater: Fish, prey: Fish): boolean {
+  return wouldEat(eater, prey) && prey.puff < PUFF_GUARD
 }
 
 /** 小地圖（雷達）看得到的半徑。魚只在這個範圍外生成，才不會憑空出現在畫面或雷達上。 */
@@ -185,6 +241,8 @@ export class World {
   /** 已經做過開局補魚的玩家；開局（在選單或剛重生）時才會在玩家身邊直接補滿。 */
   private readonly filled = new Set<string>()
   private populationTimer = 0
+  /** 這一步產生的事件（AI 思考時也會用到）。 */
+  private events: WorldEvent[] = []
 
   constructor(seed = 1, config: Partial<WorldConfig> = {}) {
     this.rng = mulberry32(seed)
@@ -226,6 +284,14 @@ export class World {
       shield: 0,
       alive: true,
       blocked: false,
+      puff: 0,
+      puffTimer: 0,
+      stun: 0,
+      poison: 0,
+      hurtTimer: 0,
+      dash: 0,
+      dashCooldown: 0,
+      cooldown: 0,
       px: x,
       py: y,
     }
@@ -274,6 +340,7 @@ export class World {
 
   step(dt: number, inputs: ReadonlyMap<string, PlayerInput> = new Map()): WorldEvent[] {
     const events: WorldEvent[] = []
+    this.events = events
     this.time += dt
     for (const f of this.fish) {
       f.px = f.x
@@ -304,8 +371,19 @@ export class World {
     for (const f of this.fish) if (f.alive) this.grid.insert(f)
   }
 
+  /** 每條魚共通的計時器。 */
+  private tickTimers(f: Fish, dt: number): void {
+    f.stun = Math.max(0, f.stun - dt)
+    f.poison = Math.max(0, f.poison - dt)
+    f.hurtTimer = Math.max(0, f.hurtTimer - dt)
+    f.dash = Math.max(0, f.dash - dt)
+    f.dashCooldown = Math.max(0, f.dashCooldown - dt)
+    f.cooldown = Math.max(0, f.cooldown - dt)
+  }
+
   private updatePlayer(f: Fish, input: PlayerInput, dt: number): void {
     f.shield = Math.max(0, f.shield - dt)
+    this.tickTimers(f, dt)
     let ix = input.x
     let iy = input.y
     const len = Math.hypot(ix, iy)
@@ -315,14 +393,22 @@ export class World {
     }
     const moving = len > 0.1
     const airborne = f.y > surfaceTop(f.size)
-    const boosting = input.boost && moving && f.stamina > 0 && !airborne
+    const boosting = input.boost && moving && f.stamina > 0 && !airborne && f.poison <= 0
     f.stamina = clamp(f.stamina + (boosting ? -dt / 2.5 : dt / 5), 0, 1)
     if (airborne) {
       // 在空中無法控制，只受重力影響
       f.vy -= GRAVITY * dt
       return
     }
-    const speed = playerSpeed(f.size) * (boosting ? BOOST_MULTIPLIER : 1)
+    if (f.stun > 0) {
+      // 麻痺：無法控制，慢慢停下來
+      const k = Math.min(1, dt * 2)
+      f.vx -= f.vx * k
+      f.vy -= f.vy * k
+      return
+    }
+    const speed =
+      playerSpeed(f.size) * (boosting ? BOOST_MULTIPLIER : 1) * (f.poison > 0 ? POISON_SLOW : 1)
     const k = Math.min(1, dt * 4)
     f.vx += (ix * speed - f.vx) * k
     f.vy += (iy * speed - f.vy) * k
@@ -331,20 +417,66 @@ export class World {
   private updateAI(f: Fish, dt: number): void {
     const sp = SPECIES[f.species]!
     f.restTime = Math.max(0, f.restTime - dt)
+    this.tickTimers(f, dt)
+    // 河豚：受威脅時很快鼓起來，危險過去才慢慢消下去
+    if (f.puffTimer > 0 || f.puff > 0) {
+      f.puffTimer = Math.max(0, f.puffTimer - dt)
+      f.puff = clamp(f.puff + (f.puffTimer > 0 ? dt * 6 : -dt * 0.6), 0, 1)
+    }
+    if (f.stun > 0) {
+      const k = Math.min(1, dt * 2)
+      f.vx -= f.vx * k
+      f.vy -= f.vy * k
+      return
+    }
     f.thinkTimer -= dt
     if (f.thinkTimer <= 0) {
       f.thinkTimer += THINK_INTERVAL
       this.think(f, sp)
     }
-    const k = Math.min(1, dt * (1.5 + 3 / Math.sqrt(f.size)))
-    f.vx += (f.dx - f.vx) * k
-    f.vy += (f.dy - f.vy) * k
+    let mul = 1
+    if (f.poison > 0) mul *= POISON_SLOW
+    if (f.puff > 0) mul *= 1 - f.puff * 0.8
+    if (f.dash > 0) mul *= DASH_MULTIPLIER
+    const k = Math.min(1, dt * (1.5 + 3 / Math.sqrt(f.size)) * (f.dash > 0 ? 3 : 1))
+    f.vx += (f.dx * mul - f.vx) * k
+    f.vy += (f.dy * mul - f.vy) * k
+  }
+
+  /** 電鰻放電：附近比牠大的魚全部麻痺一陣子。 */
+  private discharge(f: Fish): void {
+    const radius = 6 + f.size * 3
+    f.cooldown = 6
+    this.events.push({ type: 'shock', x: f.x, y: f.y, radius })
+    for (const o of this.grid.query(f.x, f.y, radius, this.queryBuf)) {
+      if (o === f || !o.alive || o.size < f.size * 0.8 || o.shield > 0) continue
+      if ((o.x - f.x) ** 2 + (o.y - f.y) ** 2 > radius * radius) continue
+      o.stun = 1.6
+      o.targetId = -1
+      if (o.playerId === null) o.restTime = 4
+      this.events.push({
+        type: 'hurt',
+        fishId: o.id,
+        playerId: o.playerId,
+        kind: 'shock',
+        sourceSpecies: f.species,
+        x: o.x,
+        y: o.y,
+      })
+    }
   }
 
   private think(f: Fish, sp: Species): void {
     const sense = Math.min(70, 10 + f.size * 4)
     const near = this.grid.query(f.x, f.y, sense, this.queryBuf)
     const canHunt = sp.hunter && f.restTime <= 0
+    const ambush = hasTrait(sp, 'ambush')
+    /** 伏擊型的魚只在獵物進入這個距離時才出擊。 */
+    const strike = f.size * 3 + 5
+    const puffer = hasTrait(sp, 'puff')
+    const shocker = hasTrait(sp, 'shock')
+    let lure: Fish | null = null
+    let lureD = Infinity
     const schoolR = 4 + f.size * 5
 
     let threat: Fish | null = null
@@ -364,14 +496,38 @@ export class World {
       const ox = o.x - f.x
       const oy = o.y - f.y
       const d = Math.hypot(ox, oy)
-      const dangerous =
-        o.size > f.size * 1.15 && (o.playerId !== null || SPECIES[o.species]!.hunter)
+      const osp = SPECIES[o.species]!
+      const dangerous = o.size > f.size * 1.15 && (o.playerId !== null || osp.hunter)
+      if (dangerous && (puffer || shocker) && f.stun <= 0) {
+        // 天敵靠太近：河豚膨脹，電鰻放電
+        const close = d < f.size * 2 + o.size
+        if (close && puffer) {
+          if (f.puffTimer <= 0 && f.puff < 0.1)
+            this.events.push({ type: 'puff', x: f.x, y: f.y, size: f.size })
+          f.puffTimer = 4
+        }
+        if (close && shocker && f.cooldown <= 0) this.discharge(f)
+      }
+      if (dangerous && hasTrait(osp, 'lure') && o.size > f.size * 2.5) {
+        // 小魚被深海魚的發光誘餌吸引，不把牠當成危險
+        if (d < lureD && d < 10 + o.size * 2.5) {
+          lureD = d
+          lure = o
+        }
+        continue
+      }
       if (dangerous) {
         if (d < threatD) {
           threatD = d
           threat = o
         }
-      } else if (canHunt && o.size > f.size * 0.05 && canEat(f, o) && d < preyD) {
+      } else if (
+        canHunt &&
+        o.size > f.size * 0.05 &&
+        canEat(f, o) &&
+        d < preyD &&
+        (!ambush || d < strike || f.targetId === o.id)
+      ) {
         preyD = d
         prey = o
       }
@@ -407,12 +563,26 @@ export class World {
       speed = sp.speed * 0.95
       f.targetId = prey.id
       f.chaseTime += THINK_INTERVAL
+      // 距離夠近就爆發衝刺；伏擊型的魚一出擊就是全力突襲
+      const burst = hasTrait(sp, 'dash') || ambush
+      if (burst && f.dashCooldown <= 0 && preyD < strike) {
+        f.dash = 0.6
+        f.dashCooldown = ambush ? 3 : 4
+      }
       // 追太久會累，休息一陣子，讓玩家有機會逃掉
       if (f.chaseTime > 5) {
         f.restTime = 6
         f.chaseTime = 0
         f.targetId = -1
       }
+    } else if (lure) {
+      // 游向誘餌的光點
+      const [hx] = heading(lure)
+      const tip = snoutReach(SPECIES[lure.species]!) * lure.size * 1.1
+      dirX = lure.x + hx * tip - f.x
+      dirY = lure.y + lure.size * 0.3 - f.y
+      speed = sp.speed * 0.45
+      f.targetId = -1
     } else {
       f.targetId = -1
       f.chaseTime = Math.max(0, f.chaseTime - THINK_INTERVAL)
@@ -427,6 +597,8 @@ export class World {
         dirY = dirY * 0.4 + ay / al + (cy / co) * 0.5 + sy * 1.5
       }
       speed = sp.speed * (sp.school ? 0.5 : 0.4)
+      // 伏擊型的魚平常幾乎不動，靜靜等獵物上門
+      if (ambush) speed = sp.speed * 0.06
     }
 
     let len = Math.hypot(dirX, dirY) || 1
@@ -520,17 +692,60 @@ export class World {
       const my = e.y + hy * (tip - mouth * 0.5)
       const near = this.grid.query(mx, my, mouth + e.size * 0.5, this.queryBuf)
       for (const o of near) {
-        if (!canEat(e, o)) continue
-        if (touchesBody(o, mx, my, mouth)) {
-          this.eat(e, o, events)
-          if (!isPlayer) break
+        if (!wouldEat(e, o)) continue
+        if (!touchesBody(o, mx, my, mouth)) continue
+        if (o.puff >= PUFF_GUARD) {
+          // 咬到膨脹的河豚：被刺傷、彈開
+          this.prick(e, o, events)
+          break
         }
+        this.eat(e, o, events)
+        if (!isPlayer) break
       }
     }
   }
 
+  /** e 咬到膨脹的河豚 o：被刺傷、往後彈開；玩家的魚會縮小一點。 */
+  private prick(e: Fish, o: Fish, events: WorldEvent[]): void {
+    if (e.hurtTimer > 0 || e.shield > 0) return
+    e.hurtTimer = 1.2
+    e.stun = e.playerId !== null ? 0.35 : 0.8
+    const dx = e.x - o.x
+    const dy = e.y - o.y
+    const d = Math.hypot(dx, dy) || 1
+    const push = 10 + o.size * 4
+    e.vx = (dx / d) * push
+    e.vy = (dy / d) * push
+    e.targetId = -1
+    if (e.playerId !== null) e.size = Math.max(0.6, e.size * 0.88)
+    else e.restTime = 4
+    o.puffTimer = Math.max(o.puffTimer, 2)
+    events.push({
+      type: 'hurt',
+      fishId: e.id,
+      playerId: e.playerId,
+      kind: 'spike',
+      sourceSpecies: o.species,
+      x: e.x,
+      y: e.y,
+    })
+  }
+
   private eat(e: Fish, o: Fish, events: WorldEvent[]): void {
     o.alive = false
+    // 有毒的魚：沒有比牠大上三倍就吃下去會中毒
+    if (hasTrait(SPECIES[o.species]!, 'venom') && e.size < o.size * 3) {
+      e.poison = 5
+      events.push({
+        type: 'hurt',
+        fishId: e.id,
+        playerId: e.playerId,
+        kind: 'venom',
+        sourceSpecies: o.species,
+        x: e.x,
+        y: e.y,
+      })
+    }
     events.push({
       type: 'eat',
       eaterId: e.id,

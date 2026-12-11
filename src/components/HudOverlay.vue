@@ -34,6 +34,20 @@ watch(
   },
 )
 onBeforeUnmount(() => clearTimeout(toastTimer))
+
+// 受傷、中毒、麻痺的警告
+const notice = ref<{ text: string; id: number } | null>(null)
+let noticeTimer = 0
+watch(
+  () => store.notice,
+  (n) => {
+    if (!n) return
+    notice.value = n
+    clearTimeout(noticeTimer)
+    noticeTimer = window.setTimeout(() => (notice.value = null), 2400)
+  },
+)
+onBeforeUnmount(() => clearTimeout(noticeTimer))
 </script>
 
 <template>
@@ -53,6 +67,8 @@ onBeforeUnmount(() => clearTimeout(toastTimer))
       <div class="row">分數 {{ store.hud.score.toLocaleString() }}</div>
       <div class="row">吃掉 {{ store.hud.kills }}</div>
       <div v-if="store.hud.shield" class="shield">保護中</div>
+      <div v-if="store.hud.poison" class="status poison">中毒</div>
+      <div v-if="store.hud.stun" class="status stun">麻痺</div>
       <div v-if="isDev" class="row fps">FPS {{ store.hud.fps }}</div>
     </div>
 
@@ -75,6 +91,7 @@ onBeforeUnmount(() => clearTimeout(toastTimer))
     </div>
 
     <div v-if="store.hud.threat" class="warn">⚠ 掠食者正在追你！</div>
+    <div v-if="notice" :key="notice.id" class="notice">{{ notice.text }}</div>
 
     <div class="stamina" :class="{ low: store.hud.stamina < 0.25 }">
       <div class="fill" :style="{ width: store.hud.stamina * 100 + '%' }" />
@@ -147,6 +164,37 @@ onBeforeUnmount(() => clearTimeout(toastTimer))
   margin-top: 6px;
   font-size: 12px;
   color: #a5f3fc;
+}
+.status {
+  display: inline-block;
+  margin: 6px 6px 0 0;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.status.poison {
+  background: rgba(150, 80, 230, 0.55);
+  color: #f1e4ff;
+}
+.status.stun {
+  background: rgba(60, 190, 240, 0.5);
+  color: #eafcff;
+}
+.notice {
+  position: absolute;
+  top: calc(100px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: rgba(120, 20, 30, 0.7);
+  border: 1px solid rgba(255, 160, 160, 0.5);
+  color: #ffe4e4;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  animation: toast 2.4s ease-out both;
 }
 .sonar {
   position: absolute;

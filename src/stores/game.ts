@@ -41,6 +41,8 @@ export const useGameStore = defineStore('game', () => {
     stamina: 1,
     threat: false,
     shield: false,
+    poison: false,
+    stun: false,
     fps: 60,
   })
   const death = ref<DeathInfo | null>(null)
@@ -50,6 +52,13 @@ export const useGameStore = defineStore('game', () => {
   /** 遊戲中剛發現的魚種，HUD 用來跳出提示；id 每次遞增，同一種魚也能重新觸發。 */
   const discovery = ref<{ species: number; id: number } | null>(null)
   let discoveryId = 0
+  /** 遊戲中的警告提示（被刺傷、中毒等）。 */
+  const notice = ref<{ text: string; id: number } | null>(null)
+  let noticeId = 0
+
+  function warn(text: string): void {
+    notice.value = { text, id: ++noticeId }
+  }
 
   function saveDex(): void {
     try {
@@ -105,6 +114,8 @@ export const useGameStore = defineStore('game', () => {
     newBest,
     dex,
     discovery,
+    notice,
+    warn,
     setHud,
     play,
     die,

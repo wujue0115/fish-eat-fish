@@ -31,7 +31,57 @@ export interface BodyShape {
   eyeless?: boolean
   /** 下巴的發光觸鬚。 */
   barbel?: boolean
+  /** 額頭隆起的程度（鬼頭刀、鸚哥魚的方頭）。 */
+  brow?: number
+  /** 腹部往下凸出的程度（銀斧魚的斧形肚子）。 */
+  keel?: number
+  /** 身體後半截像被切掉一樣（翻車魚），尾鰭換成一圈舵鰭。 */
+  truncate?: boolean
+  /** 圓球形的身體（河豚膨脹後）。 */
+  ball?: boolean
+  /** 鯊魚體型：上長下短的歪尾、鰓裂、往後掠的大胸鰭、嘴巴在吻部下方。 */
+  shark?: boolean
+  /** 吻部前方的長劍（旗魚）。 */
+  bill?: number
+  /** 第二背鰭（與對應的臀鰭）的高度；鮪魚的是長長的鐮刀形。 */
+  dorsal2?: number
+  /** 第二背鰭到尾巴之間的小離鰭數量（鮪魚、鯖魚）。 */
+  finlets?: number
+  /** 背鰭是一根根硬棘，棘的數量（石狗公、獅子魚、石斑）。 */
+  spinyDorsal?: number
+  /** 扇形的大胸鰭長度（獅子魚、石狗公）。 */
+  fanPectoral?: number
+  /** 鰭上有條紋。 */
+  stripedFins?: boolean
+  /** 沒有胸鰭（裸胸鯙）。 */
+  noPectoral?: boolean
+  /** 腹鰭拖成長絲（神仙魚）。 */
+  pelvicTrail?: number
+  /** 露在嘴外的尖牙長度（蝰魚、梭魚、燈籠巨口）。 */
+  fangs?: number
+  /** 頭頂的紅色冠羽長度（皇帶魚）。 */
+  crest?: number
+  /** 撐在海底的三根長鰭條長度（三腳魚）。 */
+  tripod?: number
+  /** 尾巴後面細長的鞭狀尾長度（銀鮫、寬咽魚、鼠尾鱈）。 */
+  whip?: number
+  /** 鰭尖的顏色（黑鰭礁鯊的黑色鰭尖）。 */
+  finTip?: number
+  /** 嘴巴大小倍率：影響畫出來的嘴長，也影響吃東西的範圍。 */
+  mouth?: number
 }
+
+/**
+ * 魚種的特殊性質：
+ * - puff：受威脅時膨脹成刺球，膨脹時吃不下去，咬下去的會被刺傷。
+ * - venom：身上有毒刺，比牠大不到三倍就吃下去會中毒，變慢一陣子。
+ * - shock：放電，把靠近的大魚電到麻痺。
+ * - dash：盯上獵物、距離夠近時突然爆發衝刺。
+ * - ambush：平常幾乎不動，等獵物靠近才突襲。
+ * - lure：用發光的誘餌把小魚引過來。
+ * - gulp：大嘴，可以吞下跟自己差不多大的獵物。
+ */
+export type Trait = 'puff' | 'venom' | 'shock' | 'dash' | 'ambush' | 'lure' | 'gulp'
 
 export interface Species {
   key: string
@@ -49,6 +99,7 @@ export interface Species {
   spawnWeight: number
   /** cave：只住在洞窟裡（不看深度）。 */
   habitat?: 'cave'
+  traits?: readonly Trait[]
   color: number
   belly: number
   fin: number
@@ -140,6 +191,8 @@ export const SPECIES: readonly Species[] = [
     belly: 0xfffbe6,
     fin: 0xffb81a,
     body: {
+      snout: 0.12,
+      finTrail: 0.05,
       height: 0.32,
       width: 0.06,
       tail: 0.18,
@@ -205,7 +258,10 @@ export const SPECIES: readonly Species[] = [
     color: 0xc9b37a,
     belly: 0xfdf6e3,
     fin: 0xe0c070,
+    traits: ['puff'],
     body: {
+      brow: 0.2,
+      mouth: 0.8,
       height: 0.3,
       width: 0.28,
       tail: 0.15,
@@ -230,6 +286,8 @@ export const SPECIES: readonly Species[] = [
     belly: 0xe8f1f2,
     fin: 0x6c8f96,
     body: {
+      dorsal2: 0.06,
+      finlets: 5,
       height: 0.12,
       width: 0.07,
       tail: 0.26,
@@ -251,6 +309,7 @@ export const SPECIES: readonly Species[] = [
     belly: 0xfff6c8,
     fin: 0x2c3e8c,
     body: {
+      pelvicTrail: 0.3,
       height: 0.38,
       width: 0.06,
       tail: 0.2,
@@ -274,7 +333,13 @@ export const SPECIES: readonly Species[] = [
     color: 0xb4553b,
     belly: 0xf0c4a4,
     fin: 0xd9774f,
+    traits: ['venom', 'ambush'],
     body: {
+      spinyDorsal: 12,
+      fanPectoral: 0.22,
+      stripedFins: true,
+      brow: 0.25,
+      mouth: 1.6,
       height: 0.22,
       width: 0.12,
       tail: 0.2,
@@ -283,6 +348,33 @@ export const SPECIES: readonly Species[] = [
       spikes: 10,
       pattern: 'spots',
       patternColor: 0x6e2a1c,
+    },
+  }),
+  fish({
+    key: 'lionfish',
+    name: '獅子魚',
+    size: 0.9,
+    minDepth: 2,
+    maxDepth: 100,
+    speed: 4,
+    hunter: true,
+    spawnWeight: 1.4,
+    traits: ['venom'],
+    color: 0xc23b2b,
+    belly: 0xffe6dc,
+    fin: 0xf6d6cc,
+    body: {
+      height: 0.2,
+      width: 0.09,
+      tail: 0.18,
+      dorsal: 0.3,
+      tailShape: 'round',
+      spinyDorsal: 13,
+      fanPectoral: 0.42,
+      stripedFins: true,
+      pattern: 'bands',
+      bands: 9,
+      patternColor: 0xfff2ea,
     },
   }),
   fish({
@@ -297,7 +389,7 @@ export const SPECIES: readonly Species[] = [
     color: 0x2d5c8c,
     belly: 0xdfe9f0,
     fin: 0xf0c040,
-    body: { height: 0.15, width: 0.07, tail: 0.3, dorsal: 0.08 },
+    body: { dorsal2: 0.05, height: 0.15, width: 0.07, tail: 0.3, dorsal: 0.08 },
   }),
   fish({
     key: 'parrotfish',
@@ -311,6 +403,8 @@ export const SPECIES: readonly Species[] = [
     belly: 0x9be3d0,
     fin: 0xff7eb6,
     body: {
+      brow: 0.35,
+      mouth: 0.8,
       height: 0.22,
       width: 0.1,
       tail: 0.24,
@@ -332,7 +426,7 @@ export const SPECIES: readonly Species[] = [
     color: 0xc4413a,
     belly: 0xf6c9b8,
     fin: 0xe0604a,
-    body: { height: 0.2, width: 0.08, tail: 0.26, dorsal: 0.12 },
+    body: { spinyDorsal: 10, height: 0.2, width: 0.08, tail: 0.26, dorsal: 0.12 },
   }),
   fish({
     key: 'moray',
@@ -346,7 +440,11 @@ export const SPECIES: readonly Species[] = [
     color: 0x5a6b2a,
     belly: 0x8e9c50,
     fin: 0x5a6b2a,
+    traits: ['ambush'],
     body: {
+      noPectoral: true,
+      fangs: 0.03,
+      mouth: 1.4,
       height: 0.06,
       width: 0.05,
       tail: 0.05,
@@ -369,7 +467,15 @@ export const SPECIES: readonly Species[] = [
     color: 0x2f9e55,
     belly: 0xf7e04a,
     fin: 0x2a7ad8,
-    body: { height: 0.2, width: 0.07, tail: 0.3, dorsal: 0.04, sail: 0.09, tailShape: 'lunate' },
+    body: {
+      brow: 0.9,
+      height: 0.2,
+      width: 0.07,
+      tail: 0.3,
+      dorsal: 0.04,
+      sail: 0.09,
+      tailShape: 'lunate',
+    },
   }),
   fish({
     key: 'tuna',
@@ -384,7 +490,15 @@ export const SPECIES: readonly Species[] = [
     color: 0x1f3c6e,
     belly: 0xdde6ee,
     fin: 0xffd23a,
-    body: { height: 0.17, width: 0.11, tail: 0.3, dorsal: 0.12, tailShape: 'lunate' },
+    body: {
+      dorsal2: 0.12,
+      finlets: 7,
+      height: 0.17,
+      width: 0.11,
+      tail: 0.3,
+      dorsal: 0.12,
+      tailShape: 'lunate',
+    },
   }),
   fish({
     key: 'barracuda',
@@ -398,7 +512,11 @@ export const SPECIES: readonly Species[] = [
     color: 0x7e8f9c,
     belly: 0xe5ebef,
     fin: 0x55606a,
+    traits: ['dash'],
     body: {
+      dorsal2: 0.04,
+      fangs: 0.025,
+      mouth: 1.3,
       height: 0.08,
       width: 0.06,
       tail: 0.22,
@@ -420,7 +538,15 @@ export const SPECIES: readonly Species[] = [
     color: 0x8c9aa6,
     belly: 0xdfe6ea,
     fin: 0x7d8a96,
-    body: { height: 0.42, width: 0.1, tail: 0.1, dorsal: 0.42, tailShape: 'round' },
+    body: {
+      truncate: true,
+      mouth: 0.5,
+      height: 0.5,
+      width: 0.1,
+      tail: 0.1,
+      dorsal: 0.42,
+      tailShape: 'round',
+    },
   }),
   fish({
     key: 'reefshark',
@@ -434,7 +560,15 @@ export const SPECIES: readonly Species[] = [
     color: 0x8a96a0,
     belly: 0xeef1f3,
     fin: 0x30363d,
-    body: { height: 0.12, width: 0.1, tail: 0.36, dorsal: 0.2, snout: 0.08 },
+    body: {
+      shark: true,
+      finTip: 0x14171a,
+      height: 0.12,
+      width: 0.1,
+      tail: 0.36,
+      dorsal: 0.2,
+      snout: 0.08,
+    },
   }),
   fish({
     key: 'sailfish',
@@ -448,13 +582,15 @@ export const SPECIES: readonly Species[] = [
     color: 0x24447a,
     belly: 0xd6e2ee,
     fin: 0x3a6fd1,
+    traits: ['dash'],
     body: {
+      bill: 0.35,
       height: 0.1,
       width: 0.07,
       tail: 0.32,
       dorsal: 0.04,
       sail: 0.28,
-      snout: 0.35,
+      snout: 0.04,
       tailShape: 'lunate',
       pattern: 'bands',
       bands: 6,
@@ -477,6 +613,7 @@ export const SPECIES: readonly Species[] = [
     fin: 0x7fd8ff,
     glow: 0.6,
     body: {
+      keel: 0.6,
       height: 0.34,
       width: 0.05,
       tail: 0.18,
@@ -497,7 +634,7 @@ export const SPECIES: readonly Species[] = [
     color: 0xd2343c,
     belly: 0xf2a0a0,
     fin: 0xff6a6a,
-    body: { height: 0.22, width: 0.07, tail: 0.24, dorsal: 0.1, eyeScale: 1.8 },
+    body: { spinyDorsal: 9, height: 0.22, width: 0.07, tail: 0.24, dorsal: 0.1, eyeScale: 1.8 },
   }),
   fish({
     key: 'twilight-lantern',
@@ -528,6 +665,7 @@ export const SPECIES: readonly Species[] = [
     fin: 0xe6eef5,
     glow: 0.2,
     body: {
+      fangs: 0.02,
       height: 0.07,
       width: 0.025,
       tail: 0.04,
@@ -549,7 +687,10 @@ export const SPECIES: readonly Species[] = [
     color: 0x5f4f36,
     belly: 0xb8a582,
     fin: 0x463a28,
+    traits: ['ambush'],
     body: {
+      spinyDorsal: 11,
+      mouth: 1.8,
       height: 0.2,
       width: 0.15,
       tail: 0.22,
@@ -572,6 +713,7 @@ export const SPECIES: readonly Species[] = [
     fin: 0xff3d4a,
     glow: 0.3,
     body: {
+      crest: 0.25,
       height: 0.05,
       width: 0.02,
       tail: 0.03,
@@ -594,7 +736,7 @@ export const SPECIES: readonly Species[] = [
     color: 0x66707c,
     belly: 0xdfe3e7,
     fin: 0x535c66,
-    body: { height: 0.12, width: 0.1, tail: 0.38, dorsal: 0.2, snout: 0.1 },
+    body: { shark: true, height: 0.12, width: 0.1, tail: 0.38, dorsal: 0.2, snout: 0.1 },
   }),
   fish({
     key: 'megamouth',
@@ -607,7 +749,16 @@ export const SPECIES: readonly Species[] = [
     color: 0x3a3540,
     belly: 0xb0a8b8,
     fin: 0x2a252e,
-    body: { height: 0.16, width: 0.14, tail: 0.34, dorsal: 0.14, snout: 0.02, eyeScale: 0.8 },
+    body: {
+      shark: true,
+      mouth: 2.2,
+      height: 0.16,
+      width: 0.14,
+      tail: 0.34,
+      dorsal: 0.14,
+      snout: 0.02,
+      eyeScale: 0.8,
+    },
   }),
 
   // ── 午夜層與深淵 ──
@@ -638,7 +789,7 @@ export const SPECIES: readonly Species[] = [
     belly: 0x9da0b0,
     fin: 0xa9b0d6,
     glow: 0.3,
-    body: { height: 0.1, width: 0.06, tail: 0.2, dorsal: 0.1, eyeScale: 0.5 },
+    body: { tripod: 0.35, height: 0.1, width: 0.06, tail: 0.2, dorsal: 0.1, eyeScale: 0.5 },
   }),
   fish({
     key: 'viperfish',
@@ -653,7 +804,16 @@ export const SPECIES: readonly Species[] = [
     belly: 0x2e3c4c,
     fin: 0x6fe3ff,
     glow: 1,
-    body: { height: 0.12, width: 0.06, tail: 0.22, dorsal: 0.07, photophores: 7, eyeScale: 1.3 },
+    body: {
+      fangs: 0.08,
+      mouth: 1.4,
+      height: 0.12,
+      width: 0.06,
+      tail: 0.22,
+      dorsal: 0.07,
+      photophores: 7,
+      eyeScale: 1.3,
+    },
   }),
   fish({
     key: 'grenadier',
@@ -669,6 +829,7 @@ export const SPECIES: readonly Species[] = [
     fin: 0x8a8da0,
     glow: 0.2,
     body: {
+      whip: 0.3,
       height: 0.14,
       width: 0.08,
       tail: 0.04,
@@ -691,6 +852,7 @@ export const SPECIES: readonly Species[] = [
     fin: 0xff5ab4,
     glow: 1,
     body: {
+      fangs: 0.04,
       height: 0.07,
       width: 0.05,
       tail: 0.1,
@@ -713,7 +875,10 @@ export const SPECIES: readonly Species[] = [
     belly: 0xe6e8f2,
     fin: 0x8f96c8,
     glow: 0.5,
+    traits: ['venom'],
     body: {
+      whip: 0.35,
+      fanPectoral: 0.28,
       height: 0.15,
       width: 0.09,
       tail: 0.1,
@@ -737,7 +902,10 @@ export const SPECIES: readonly Species[] = [
     belly: 0x261e30,
     fin: 0xff4d7a,
     glow: 0.8,
+    traits: ['gulp'],
     body: {
+      whip: 0.4,
+      mouth: 3,
       height: 0.1,
       width: 0.08,
       tail: 0.05,
@@ -760,7 +928,8 @@ export const SPECIES: readonly Species[] = [
     belly: 0x2c2c38,
     fin: 0x55eaff,
     glow: 1,
-    body: { height: 0.26, width: 0.2, tail: 0.22, dorsal: 0.08, lure: true },
+    traits: ['lure'],
+    body: { fangs: 0.06, mouth: 2, height: 0.26, width: 0.2, tail: 0.22, dorsal: 0.08, lure: true },
   }),
   fish({
     key: 'sleepershark',
@@ -774,7 +943,15 @@ export const SPECIES: readonly Species[] = [
     color: 0x2a2f36,
     belly: 0x4a5058,
     fin: 0x2a2f36,
-    body: { height: 0.13, width: 0.12, tail: 0.3, dorsal: 0.08, snout: 0.05, eyeScale: 0.6 },
+    body: {
+      shark: true,
+      height: 0.13,
+      width: 0.12,
+      tail: 0.3,
+      dorsal: 0.08,
+      snout: 0.05,
+      eyeScale: 0.6,
+    },
   }),
   fish({
     key: 'leviathan',
@@ -789,7 +966,17 @@ export const SPECIES: readonly Species[] = [
     belly: 0x2a2f38,
     fin: 0xff3d5e,
     glow: 0.7,
-    body: { height: 0.12, width: 0.1, tail: 0.32, dorsal: 0.12, snout: 0.15, photophores: 8 },
+    body: {
+      fangs: 0.05,
+      spinyDorsal: 14,
+      mouth: 1.6,
+      height: 0.12,
+      width: 0.1,
+      tail: 0.32,
+      dorsal: 0.12,
+      snout: 0.15,
+      photophores: 8,
+    },
   }),
 
   // ── 洞窟 ──
@@ -827,7 +1014,7 @@ export const SPECIES: readonly Species[] = [
   }),
   fish({
     key: 'glow-eel',
-    name: '洞穴螢鰻',
+    name: '洞穴電鰻',
     size: 1.3,
     minDepth: 0,
     maxDepth: DEEP,
@@ -838,6 +1025,7 @@ export const SPECIES: readonly Species[] = [
     belly: 0x2a3c3c,
     fin: 0x7dff9b,
     glow: 1,
+    traits: ['shock'],
     body: {
       height: 0.05,
       width: 0.04,
@@ -862,7 +1050,9 @@ export const SPECIES: readonly Species[] = [
     belly: 0x4c3b5c,
     fin: 0xff7a3d,
     glow: 0.9,
+    traits: ['ambush', 'dash'],
     body: {
+      fangs: 0.03,
       height: 0.08,
       width: 0.07,
       tail: 0.08,
@@ -873,3 +1063,7 @@ export const SPECIES: readonly Species[] = [
     },
   }),
 ]
+
+export function hasTrait(sp: Species, t: Trait): boolean {
+  return sp.traits?.includes(t) ?? false
+}
