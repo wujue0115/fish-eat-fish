@@ -1,0 +1,351 @@
+import * as THREE from 'three'
+import { clamp, smoothstep } from '../sim/math'
+import { PLAYER_SPECIES, SPECIES, type Species } from '../sim/species'
+import { floorY } from '../sim/terrain'
+import type { Fish, World } from '../sim/world'
+import { Environment, type Focus } from './environment'
+import { buildFishGeometry } from './fishGeometry'
+import { FishOutlinePass, fishMaskMaterial } from './outlinePass'
+import { haloTexture, toonGradient, WIGGLE_GLSL, type StyleUniforms } from './style'
+
+/** 鏡頭略微俯視，讓側視角也看得出立體感與魚尾擺動。 */
+const CAMERA_TILT = 0.14
+
+interface Pose {
+  yaw: number
+  pitch: number
+}
+
+interface SpeciesMesh {
+  mesh: THREE.InstancedMesh
+  /** 畫進外框遮罩圖的剪影（共用幾何與 instanceMatrix）。 */
+  mask: THREE.InstancedMesh
+  phase: THREE.InstancedBufferAttribute
+  capacity: number
+  count: number
+  /** 假光暈的顏色與強度；0 表示這種魚不發光。 */
+  halo: THREE.Color
+  haloStrength: number
+}
+
+/** 一般魚淺海時的外框顏色；玩家用奶油色。 */
+const OUTLINE_DARK = new THREE.Color(0x0a1626)
+const OUTLINE_PLAYER = new THREE.Color(0xfff1c2)
+const HALO_CAP = 400
+
+function createSpeciesMesh(
+  sp: Species,
+  capacity: number,
+  u: StyleUniforms,
+  isPlayer: boolean,
+): SpeciesMesh {
+  const geo = buildFishGeometry(sp)
+  const phase = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1)
+  geo.setAttribute('aPhase', phase)
+  const mat = new THREE.MeshToonMaterial({
+    vertexColors: true,
+    side: THREE.DoubleSide,
+    gradientMap: toonGradient(),
+  })
+  const glowColor = new THREE.Color(sp.fin).multiplyScalar(1.4)
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = u.uTime
+    shader.uniforms.uDeep = u.uDeep
+    shader.uniforms.uGlowColor = { value: glowColor }
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        attribute float aPhase;
+        attribute float aGlow;
+        varying float vGlow;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        ${WIGGLE_GLSL}
+        vGlow = aGlow;`,
+      )
+    // 發光部位在深海更亮
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform vec3 uGlowColor;
+        uniform float uDeep;
+        varying float vGlow;`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        totalEmissiveRadiance += uGlowColor * vGlow * (0.35 + uDeep * 1.1);`,
+      )
+  }
+  mat.customProgramCacheKey = () => 'fish'
+  const mesh = new THREE.InstancedMesh(geo, mat, capacity)
+  mesh.frustumCulled = false
+  mesh.count = 0
+
+  // 外框顏色：淺海深色，越深越亮變成發光輪廓；玩家固定奶油色，一眼就找得到自己
+  const deepOutline = isPlayer
+    ? OUTLINE_PLAYER
+    : sp.glow > 0
+      ? new THREE.Color(sp.fin).multiplyScalar(1.2)
+      : new THREE.Color(sp.color).lerp(new THREE.Color(0x7fd8ff), 0.6).multiplyScalar(0.8)
+  const mask = new THREE.InstancedMesh(
+    geo,
+    fishMaskMaterial(u, isPlayer ? OUTLINE_PLAYER : OUTLINE_DARK, deepOutline),
+    capacity,
+  )
+  mask.instanceMatrix = mesh.instanceMatrix
+  mask.frustumCulled = false
+  mask.count = 0
+
+  return {
+    mesh,
+    mask,
+    phase,
+    capacity,
+    count: 0,
+    halo: isPlayer ? OUTLINE_PLAYER.clone() : new THREE.Color(sp.fin),
+    haloStrength: isPlayer ? 0.3 : sp.glow * 0.55,
+  }
+}
+
+const ORIGIN = new THREE.Vector3()
+const UP = new THREE.Vector3(0, 1, 0)
+
+export class GameRenderer {
+  readonly renderer: THREE.WebGLRenderer
+  readonly scene = new THREE.Scene()
+  readonly camera = new THREE.PerspectiveCamera(50, 1, 0.5, 700)
+  private readonly uniforms: StyleUniforms = { uTime: { value: 0 }, uDeep: { value: 0 } }
+  private readonly env: Environment
+  private readonly meshes: SpeciesMesh[]
+  private readonly halos: THREE.InstancedMesh
+  private alpha = 1
+  private readonly outline: FishOutlinePass
+  private readonly drawSize = new THREE.Vector2()
+  private readonly col = new THREE.Color()
+  private readonly phases = new Map<number, number>()
+  private readonly poses = new Map<number, Pose>()
+  private readonly camPos = new THREE.Vector3()
+  private readonly camLook = new THREE.Vector3()
+  private readonly lastFocus: Focus = { x: 0, y: -15, size: 1, vx: 0 }
+  private camReady = false
+  private lead = 0
+  private dist = 30
+  private cleanupTimer = 0
+  private readonly m = new THREE.Matrix4()
+  private readonly v = new THREE.Vector3()
+  private readonly s = new THREE.Vector3()
+  private readonly raycaster = new THREE.Raycaster()
+  private readonly plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0)
+  private readonly ndc = new THREE.Vector2()
+
+  constructor(canvas: HTMLCanvasElement, lowPower: boolean) {
+    this.renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: !lowPower,
+      powerPreference: 'high-performance',
+    })
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, lowPower ? 1.5 : 2))
+    this.scene.background = new THREE.Color(0x1f6f9e)
+    this.scene.fog = new THREE.Fog(0x1f6f9e, 30, 200)
+    this.outline = new FishOutlinePass(lowPower)
+    this.env = new Environment(this.scene, this.uniforms)
+    this.meshes = SPECIES.map((sp, i) =>
+      createSpeciesMesh(sp, i === PLAYER_SPECIES ? 32 : 600, this.uniforms, i === PLAYER_SPECIES),
+    )
+    for (const sm of this.meshes) {
+      this.scene.add(sm.mesh)
+      this.outline.maskScene.add(sm.mask)
+    }
+
+    // 假發光：魚身後一張加法混合的光暈貼片。側視角下貼片直接面向鏡頭，不用 billboard 計算。
+    this.halos = new THREE.InstancedMesh(
+      new THREE.PlaneGeometry(1, 1),
+      new THREE.MeshBasicMaterial({
+        map: haloTexture(),
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        fog: false,
+      }),
+      HALO_CAP,
+    )
+    this.halos.frustumCulled = false
+    this.halos.count = 0
+    this.scene.add(this.halos)
+  }
+
+  /** 兩個模擬步之間的插值位置；一步內跳太遠（傳送、重生）就不插值。 */
+  private lerpX(f: Fish): number {
+    return Math.abs(f.x - f.px) > 20 ? f.x : f.px + (f.x - f.px) * this.alpha
+  }
+
+  private lerpY(f: Fish): number {
+    return Math.abs(f.y - f.py) > 20 ? f.y : f.py + (f.y - f.py) * this.alpha
+  }
+
+  resize(width: number, height: number): void {
+    this.renderer.setSize(width, height, false)
+    this.renderer.getDrawingBufferSize(this.drawSize)
+    this.outline.setSize(this.drawSize.x, this.drawSize.y, 2.5 * this.renderer.getPixelRatio())
+    this.camera.aspect = width / Math.max(1, height)
+    this.camera.updateProjectionMatrix()
+  }
+
+  /** 螢幕座標投影到遊玩平面（z = 0）上的世界座標。 */
+  screenToWorld(clientX: number, clientY: number): { x: number; y: number } | null {
+    const rect = this.renderer.domElement.getBoundingClientRect()
+    this.ndc.set(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    )
+    this.raycaster.setFromCamera(this.ndc, this.camera)
+    const hit = this.raycaster.ray.intersectPlane(this.plane, this.v)
+    return hit ? { x: hit.x, y: hit.y } : null
+  }
+
+  /**
+   * @param alpha 目前時間落在上一個與這一個模擬步之間的比例（0..1），
+   *   魚的位置用它插值，畫面更新率和 60 Hz 模擬不同步時也不會一頓一頓。
+   */
+  render(world: World, focusFish: Fish | undefined, dt: number, alpha = 1): void {
+    this.alpha = alpha
+    this.uniforms.uTime.value += dt
+    this.uniforms.uDeep.value = smoothstep(140, 480, -this.lastFocus.y)
+    this.updateFish(world, dt)
+    if (focusFish) {
+      this.lastFocus.x = this.lerpX(focusFish)
+      this.lastFocus.y = this.lerpY(focusFish)
+      this.lastFocus.size = focusFish.size
+      this.lastFocus.vx = focusFish.vx
+    }
+    const [halfW, halfH] = this.updateCamera(dt)
+    this.env.update(this.camera, this.lastFocus, this.dist, halfW, halfH)
+    this.outline.render(this.renderer, this.scene, this.camera)
+  }
+
+  private updateFish(world: World, dt: number): void {
+    for (const sm of this.meshes) sm.count = 0
+    const deep = this.uniforms.uDeep.value
+    let haloN = 0
+    for (const f of world.fish) {
+      const sm = this.meshes[f.species]
+      if (!sm || sm.count >= sm.capacity) continue
+      const i = sm.count++
+
+      // 轉身時繞 y 軸轉半圈（先背對鏡頭再轉過來），看起來像真的掉頭
+      let pose = this.poses.get(f.id)
+      if (!pose) {
+        pose = { yaw: f.vx < 0 ? Math.PI : 0, pitch: 0 }
+        this.poses.set(f.id, pose)
+      }
+      const turnRate = 2 + 7 / Math.sqrt(f.size)
+      const targetYaw = f.vx > 0.2 ? 0 : f.vx < -0.2 ? Math.PI : pose.yaw
+      const dy = targetYaw - pose.yaw
+      pose.yaw += Math.sign(dy) * Math.min(Math.abs(dy), dt * turnRate)
+      const targetPitch = clamp(Math.atan2(f.vy, Math.max(Math.abs(f.vx), 0.5)), -1.1, 1.1)
+      pose.pitch += (targetPitch - pose.pitch) * Math.min(1, dt * 6)
+      const cp = Math.cos(pose.pitch)
+      this.v.set(Math.cos(pose.yaw) * cp, Math.sin(pose.pitch), -Math.sin(pose.yaw) * cp)
+
+      // lookAt 讓本地 +z 指向魚頭方向
+      this.m.lookAt(this.v, ORIGIN, UP)
+      this.m.scale(this.s.setScalar(f.size))
+      const x = this.lerpX(f)
+      const y = this.lerpY(f)
+      this.m.setPosition(x, y, 0)
+      sm.mesh.setMatrixAt(i, this.m)
+
+      const strength = sm.haloStrength * deep
+      if (strength > 0.02 && haloN < HALO_CAP) {
+        const r = f.size * (f.playerId !== null ? 3.2 : 2.4)
+        this.m.makeScale(r, r, 1).setPosition(x, y, -f.size * 0.4)
+        this.halos.setMatrixAt(haloN, this.m)
+        this.halos.setColorAt(haloN, this.col.copy(sm.halo).multiplyScalar(strength))
+        haloN++
+      }
+
+      const speed = Math.hypot(f.vx, f.vy)
+      const p =
+        (this.phases.get(f.id) ?? Math.random() * 10) +
+        (dt * (4 + speed * 1.6)) / Math.sqrt(Math.max(0.3, f.size))
+      this.phases.set(f.id, p)
+      sm.phase.setX(i, p)
+    }
+    for (const sm of this.meshes) {
+      sm.mesh.count = sm.count
+      sm.mask.count = sm.count
+      sm.mesh.instanceMatrix.needsUpdate = true
+      sm.phase.needsUpdate = true
+    }
+    this.halos.count = haloN
+    this.halos.instanceMatrix.needsUpdate = true
+    if (this.halos.instanceColor) this.halos.instanceColor.needsUpdate = true
+
+    this.cleanupTimer -= dt
+    if (this.cleanupTimer <= 0) {
+      this.cleanupTimer = 2
+      for (const id of this.poses.keys()) {
+        if (!world.getFish(id)) {
+          this.poses.delete(id)
+          this.phases.delete(id)
+        }
+      }
+    }
+  }
+
+  /** 側面跟隨鏡頭；距離依體型與螢幕比例調整。回傳遊玩平面上可見範圍的一半 [寬, 高]。 */
+  private updateCamera(dt: number): [number, number] {
+    const f = this.lastFocus
+    const aspect = this.camera.aspect
+    const tanH = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))
+    const portrait = aspect < 1
+    const needH = 5.5 + f.size * 2
+    const needW = (portrait ? 6 : 8.5) + f.size * (portrait ? 2.2 : 3.2)
+    const targetDist = Math.max(needH / tanH, needW / (tanH * aspect))
+    this.dist = this.camReady
+      ? this.dist + (targetDist - this.dist) * Math.min(1, dt * 2)
+      : targetDist
+    const halfH = this.dist * tanH
+    const halfW = halfH * aspect
+
+    // 往游動方向多看一點
+    this.lead +=
+      (clamp(f.vx * 0.5, -halfW * 0.35, halfW * 0.35) - this.lead) * Math.min(1, dt * 1.5)
+    const tx = f.x + this.lead
+    let ty = f.y
+    ty = Math.max(ty, floorY(tx) + halfH * 0.65)
+    ty = Math.min(ty, -halfH * 0.75)
+
+    const desired = this.s.set(tx, ty + this.dist * CAMERA_TILT, this.dist)
+    const look = this.v.set(tx, ty, 0)
+    if (!this.camReady) {
+      this.camPos.copy(desired)
+      this.camLook.copy(look)
+      this.camReady = true
+    } else {
+      const k = 1 - Math.exp(-dt * 6)
+      this.camPos.lerp(desired, k)
+      this.camLook.lerp(look, k)
+    }
+    this.camera.position.copy(this.camPos)
+    this.camera.lookAt(this.camLook)
+    return [halfW, halfH]
+  }
+
+  dispose(): void {
+    this.scene.traverse((o) => {
+      const mesh = o as THREE.Mesh
+      if (mesh.geometry) mesh.geometry.dispose()
+      const mat = mesh.material as THREE.Material | THREE.Material[] | undefined
+      if (Array.isArray(mat)) mat.forEach((m) => m.dispose())
+      else mat?.dispose()
+    })
+    this.outline.dispose()
+    this.renderer.dispose()
+  }
+}

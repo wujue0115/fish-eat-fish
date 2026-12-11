@@ -1,0 +1,555 @@
+import { clamp, mulberry32 } from './math'
+import { PLAYER_SPECIES, SPECIES, type Species } from './species'
+import { SpatialHash } from './spatialHash'
+import { floorY, SPAWN_POINT, WORLD_HALF } from './terrain'
+
+/** 所有魚都在 x-y 垂直平面上（側視角），多人同步時每條魚只需要傳 x、y。 */
+export interface Fish {
+  id: number
+  species: number
+  size: number
+  x: number
+  y: number
+  vx: number
+  vy: number
+  /** AI 想要的速度（每次思考時更新，平時朝它轉向）。 */
+  dx: number
+  dy: number
+  thinkTimer: number
+  /** 閒晃時的水平方向：1 往右、-1 往左。 */
+  wanderDir: number
+  wanderPitch: number
+  chaseTime: number
+  restTime: number
+  /** 正在追的獵物 id，-1 表示沒有。 */
+  targetId: number
+  playerId: string | null
+  stamina: number
+  /** 無敵剩餘秒數（剛出生的玩家）。 */
+  shield: number
+  alive: boolean
+  /** 上一個模擬步的位置，畫面用來在兩步之間插值，讓移動平滑。 */
+  px: number
+  py: number
+}
+
+/** 玩家輸入：想前進的方向（長度 ≤ 1）與是否衝刺。多人時這就是要傳給伺服器的封包。 */
+export interface PlayerInput {
+  x: number
+  y: number
+  boost: boolean
+}
+
+export interface PlayerState {
+  fishId: number
+  score: number
+  kills: number
+  alive: boolean
+}
+
+export type WorldEvent =
+  | {
+      type: 'eat'
+      eaterId: number
+      preyId: number
+      preySize: number
+      preySpecies: number
+      playerId: string | null
+      x: number
+      y: number
+    }
+  | {
+      type: 'playerDied'
+      playerId: string
+      killerId: number
+      killerSpecies: number
+      killerPlayerId: string | null
+    }
+
+const THINK_INTERVAL = 0.15
+const BOOST_MULTIPLIER = 1.7
+const ZERO_INPUT: PlayerInput = { x: 0, y: 0, boost: false }
+
+export const PLAYER_START_SIZE = 1
+export const SPAWN_SHIELD = 3
+
+export function playerSpeed(size: number): number {
+  return 6 + 2.2 * Math.sqrt(size)
+}
+
+/** 吃掉獵物後的新體長：依體積累加，吸收率 40%。 */
+export function growSize(size: number, preySize: number): number {
+  return Math.cbrt(size ** 3 + preySize ** 3 * 0.4)
+}
+
+export function canEat(eater: Fish, prey: Fish): boolean {
+  if (prey === eater || !prey.alive || !eater.alive) return false
+  if (prey.shield > 0) return false
+  const ratio = eater.playerId !== null ? 0.9 : 0.8
+  if (prey.size > eater.size * ratio) return false
+  // AI 不吃同類
+  if (eater.playerId === null && prey.playerId === null && prey.species === eater.species)
+    return false
+  return true
+}
+
+export interface WorldConfig {
+  /** 每位玩家周圍維持多少條魚。 */
+  targetPopulation: number
+  /** 在玩家 spawnMinBase + 體長 × spawnMinPerSize 以外生成，避免魚憑空出現在畫面裡。 */
+  spawnMinBase: number
+  spawnMinPerSize: number
+  /** 生成帶的寬度。 */
+  spawnBand: number
+  /** 超出生成帶再遠多少就回收。 */
+  despawnExtra: number
+}
+
+export class World {
+  readonly fish: Fish[] = []
+  readonly players = new Map<string, PlayerState>()
+  readonly config: WorldConfig = {
+    targetPopulation: 110,
+    spawnMinBase: 45,
+    spawnMinPerSize: 4,
+    spawnBand: 70,
+    despawnExtra: 60,
+  }
+  time = 0
+
+  private readonly byId = new Map<number, Fish>()
+  private readonly grid = new SpatialHash<Fish>(24)
+  private readonly queryBuf: Fish[] = []
+  private readonly rng: () => number
+  private nextId = 1
+  private populationTimer = 0
+
+  constructor(seed = 1, config: Partial<WorldConfig> = {}) {
+    this.rng = mulberry32(seed)
+    Object.assign(this.config, config)
+  }
+
+  getFish(id: number): Fish | undefined {
+    return this.byId.get(id)
+  }
+
+  playerFish(playerId: string): Fish | undefined {
+    const ps = this.players.get(playerId)
+    if (!ps || !ps.alive) return undefined
+    return this.byId.get(ps.fishId)
+  }
+
+  spawnFish(species: number, x: number, y: number, size?: number, dir?: number): Fish {
+    const sp = SPECIES[species]!
+    const facing = dir ?? (this.rng() < 0.5 ? -1 : 1)
+    const cruise = sp.speed * 0.4
+    const f: Fish = {
+      id: this.nextId++,
+      species,
+      size: size ?? sp.size,
+      x,
+      y,
+      vx: facing * cruise,
+      vy: 0,
+      dx: facing * cruise,
+      dy: 0,
+      thinkTimer: this.rng() * THINK_INTERVAL,
+      wanderDir: facing,
+      wanderPitch: 0,
+      chaseTime: 0,
+      restTime: 0,
+      targetId: -1,
+      playerId: null,
+      stamina: 1,
+      shield: 0,
+      alive: true,
+      px: x,
+      py: y,
+    }
+    this.fish.push(f)
+    this.byId.set(f.id, f)
+    return f
+  }
+
+  addPlayer(playerId: string, pos: { x: number; y: number } = SPAWN_POINT): Fish {
+    const existing = this.playerFish(playerId)
+    if (existing) return existing
+    const f = this.spawnFish(
+      PLAYER_SPECIES,
+      pos.x + (this.rng() - 0.5) * 20,
+      pos.y,
+      PLAYER_START_SIZE,
+      1,
+    )
+    f.vx = f.vy = 0
+    f.playerId = playerId
+    f.shield = SPAWN_SHIELD
+    this.players.set(playerId, { fishId: f.id, score: 0, kills: 0, alive: true })
+    return f
+  }
+
+  respawnPlayer(playerId: string): Fish {
+    this.removePlayer(playerId)
+    return this.addPlayer(playerId)
+  }
+
+  removePlayer(playerId: string): void {
+    const f = this.playerFish(playerId)
+    if (f) f.alive = false
+    this.players.delete(playerId)
+    this.removeDead()
+  }
+
+  /** 某體型玩家周圍的生成範圍：[內半徑, 外半徑, 回收半徑]。 */
+  populationRadii(size: number): [number, number, number] {
+    const c = this.config
+    const min = c.spawnMinBase + size * c.spawnMinPerSize
+    const max = min + c.spawnBand
+    return [min, max, max + c.despawnExtra]
+  }
+
+  step(dt: number, inputs: ReadonlyMap<string, PlayerInput> = new Map()): WorldEvent[] {
+    const events: WorldEvent[] = []
+    this.time += dt
+    for (const f of this.fish) {
+      f.px = f.x
+      f.py = f.y
+    }
+
+    this.rebuildGrid()
+    for (const f of this.fish) {
+      if (f.playerId !== null) this.updatePlayer(f, inputs.get(f.playerId) ?? ZERO_INPUT, dt)
+      else this.updateAI(f, dt)
+    }
+    for (const f of this.fish) this.integrate(f, dt)
+
+    this.rebuildGrid()
+    this.resolveEating(events)
+    this.removeDead()
+
+    this.populationTimer -= dt
+    if (this.populationTimer <= 0) {
+      this.populationTimer = 0.25
+      this.maintainPopulation()
+    }
+    return events
+  }
+
+  private rebuildGrid(): void {
+    this.grid.clear()
+    for (const f of this.fish) if (f.alive) this.grid.insert(f)
+  }
+
+  private updatePlayer(f: Fish, input: PlayerInput, dt: number): void {
+    f.shield = Math.max(0, f.shield - dt)
+    let ix = input.x
+    let iy = input.y
+    const len = Math.hypot(ix, iy)
+    if (len > 1) {
+      ix /= len
+      iy /= len
+    }
+    const moving = len > 0.1
+    const boosting = input.boost && moving && f.stamina > 0
+    f.stamina = clamp(f.stamina + (boosting ? -dt / 2.5 : dt / 5), 0, 1)
+    const speed = playerSpeed(f.size) * (boosting ? BOOST_MULTIPLIER : 1)
+    const k = Math.min(1, dt * 4)
+    f.vx += (ix * speed - f.vx) * k
+    f.vy += (iy * speed - f.vy) * k
+  }
+
+  private updateAI(f: Fish, dt: number): void {
+    const sp = SPECIES[f.species]!
+    f.restTime = Math.max(0, f.restTime - dt)
+    f.thinkTimer -= dt
+    if (f.thinkTimer <= 0) {
+      f.thinkTimer += THINK_INTERVAL
+      this.think(f, sp)
+    }
+    const k = Math.min(1, dt * (1.5 + 3 / Math.sqrt(f.size)))
+    f.vx += (f.dx - f.vx) * k
+    f.vy += (f.dy - f.vy) * k
+  }
+
+  private think(f: Fish, sp: Species): void {
+    const sense = Math.min(70, 10 + f.size * 4)
+    const near = this.grid.query(f.x, f.y, sense, this.queryBuf)
+    const canHunt = sp.hunter && f.restTime <= 0
+    const schoolR = 4 + f.size * 5
+
+    let threat: Fish | null = null
+    let threatD = Infinity
+    let prey: Fish | null = null
+    let preyD = Infinity
+    let n = 0
+    let cx = 0,
+      cy = 0
+    let ax = 0,
+      ay = 0
+    let sx = 0,
+      sy = 0
+
+    for (const o of near) {
+      if (o === f || !o.alive) continue
+      const ox = o.x - f.x
+      const oy = o.y - f.y
+      const d = Math.hypot(ox, oy)
+      const dangerous =
+        o.size > f.size * 1.15 && (o.playerId !== null || SPECIES[o.species]!.hunter)
+      if (dangerous) {
+        if (d < threatD) {
+          threatD = d
+          threat = o
+        }
+      } else if (canHunt && o.size > f.size * 0.05 && canEat(f, o) && d < preyD) {
+        preyD = d
+        prey = o
+      }
+      if (sp.school && o.species === f.species && d < schoolR) {
+        n++
+        cx += ox
+        cy += oy
+        ax += o.vx
+        ay += o.vy
+        if (d < f.size * 1.5 + 0.5 && d > 1e-4) {
+          sx -= ox / d
+          sy -= oy / d
+        }
+      }
+    }
+
+    let dirX: number
+    let dirY: number
+    let speed: number
+
+    if (threat && threatD < sense * 0.7) {
+      dirX = f.x - threat.x
+      dirY = f.y - threat.y
+      speed = sp.speed
+      f.targetId = -1
+    } else if (prey) {
+      const lead = Math.min(1, preyD / sp.speed)
+      dirX = prey.x + prey.vx * lead - f.x
+      dirY = prey.y + prey.vy * lead - f.y
+      speed = sp.speed * 0.95
+      f.targetId = prey.id
+      f.chaseTime += THINK_INTERVAL
+      // 追太久會累，休息一陣子，讓玩家有機會逃掉
+      if (f.chaseTime > 5) {
+        f.restTime = 6
+        f.chaseTime = 0
+        f.targetId = -1
+      }
+    } else {
+      f.targetId = -1
+      f.chaseTime = Math.max(0, f.chaseTime - THINK_INTERVAL)
+      if (this.rng() < 0.015) f.wanderDir = -f.wanderDir
+      f.wanderPitch = clamp(f.wanderPitch * 0.85 + (this.rng() - 0.5) * 0.2, -0.45, 0.45)
+      dirX = f.wanderDir * Math.cos(f.wanderPitch)
+      dirY = Math.sin(f.wanderPitch)
+      if (n > 0) {
+        const al = Math.hypot(ax, ay) || 1
+        const co = Math.hypot(cx, cy) || 1
+        dirX = dirX * 0.4 + ax / al + (cx / co) * 0.5 + sx * 1.5
+        dirY = dirY * 0.4 + ay / al + (cy / co) * 0.5 + sy * 1.5
+      }
+      speed = sp.speed * (sp.school ? 0.5 : 0.4)
+    }
+
+    let len = Math.hypot(dirX, dirY) || 1
+    dirX /= len
+    dirY /= len
+
+    // 環境：維持在棲息深度、避開海床與海面、不離開世界
+    if (f.y > -sp.minDepth - 2) dirY -= 0.8
+    else if (f.y < -sp.maxDepth) dirY += 0.8
+    if (f.y < floorY(f.x) + 2 + f.size) dirY += 1.5
+    if (f.y > -1 - f.size * 0.4) dirY -= 1.5
+    const edge = WORLD_HALF - 60
+    if (f.x > edge) {
+      dirX -= 1.5
+      f.wanderDir = -1
+    } else if (f.x < -edge) {
+      dirX += 1.5
+      f.wanderDir = 1
+    }
+
+    len = Math.hypot(dirX, dirY) || 1
+    f.dx = (dirX / len) * speed
+    f.dy = (dirY / len) * speed
+  }
+
+  private integrate(f: Fish, dt: number): void {
+    f.x = clamp(f.x + f.vx * dt, -WORLD_HALF, WORLD_HALF)
+    f.y += f.vy * dt
+    const bottom = floorY(f.x) + f.size * 0.25
+    if (f.y < bottom) {
+      f.y = bottom
+      if (f.vy < 0) f.vy = 0
+    }
+    const top = -0.2 - f.size * 0.15
+    if (f.y > top) {
+      f.y = top
+      if (f.vy > 0) f.vy = 0
+    }
+  }
+
+  private resolveEating(events: WorldEvent[]): void {
+    for (const e of this.fish) {
+      if (!e.alive) continue
+      const isPlayer = e.playerId !== null
+      if (!isPlayer && e.targetId < 0) continue
+      const sp = Math.hypot(e.vx, e.vy)
+      const hx = sp > 0.01 ? e.vx / sp : 0
+      const hy = sp > 0.01 ? e.vy / sp : 0
+      // 嘴巴在頭部前方，要面向獵物才吃得到
+      const mx = e.x + hx * e.size * 0.45
+      const my = e.y + hy * e.size * 0.45
+      const reach = e.size * (isPlayer ? 0.4 : 0.35)
+      const near = this.grid.query(mx, my, reach + e.size * 0.5, this.queryBuf)
+      for (const o of near) {
+        if (!canEat(e, o)) continue
+        const d = Math.hypot(o.x - mx, o.y - my)
+        if (d < reach + o.size * 0.35) {
+          this.eat(e, o, events)
+          if (!isPlayer) break
+        }
+      }
+    }
+  }
+
+  private eat(e: Fish, o: Fish, events: WorldEvent[]): void {
+    o.alive = false
+    events.push({
+      type: 'eat',
+      eaterId: e.id,
+      preyId: o.id,
+      preySize: o.size,
+      preySpecies: o.species,
+      playerId: e.playerId,
+      x: o.x,
+      y: o.y,
+    })
+    if (e.playerId !== null) {
+      const ps = this.players.get(e.playerId)
+      if (ps) {
+        ps.score += Math.round(o.size ** 3 * 10 + 1)
+        ps.kills++
+      }
+      e.size = growSize(e.size, o.size)
+    } else {
+      e.targetId = -1
+      e.restTime = 2
+    }
+    if (o.playerId !== null) {
+      const ps = this.players.get(o.playerId)
+      if (ps) {
+        ps.alive = false
+        ps.fishId = -1
+      }
+      events.push({
+        type: 'playerDied',
+        playerId: o.playerId,
+        killerId: e.id,
+        killerSpecies: e.species,
+        killerPlayerId: e.playerId,
+      })
+    }
+  }
+
+  private removeDead(): void {
+    let w = 0
+    for (let r = 0; r < this.fish.length; r++) {
+      const f = this.fish[r]!
+      if (f.alive) this.fish[w++] = f
+      else this.byId.delete(f.id)
+    }
+    this.fish.length = w
+  }
+
+  private maintainPopulation(): void {
+    const anchors: Fish[] = []
+    for (const ps of this.players.values()) {
+      const f = ps.alive ? this.byId.get(ps.fishId) : undefined
+      if (f) anchors.push(f)
+    }
+    if (anchors.length === 0) return
+
+    for (const f of this.fish) {
+      if (f.playerId !== null) continue
+      let keep = false
+      for (const a of anchors) {
+        const des = this.populationRadii(a.size)[2]
+        if ((f.x - a.x) ** 2 + (f.y - a.y) ** 2 <= des * des) {
+          keep = true
+          break
+        }
+      }
+      if (!keep) f.alive = false
+    }
+    this.removeDead()
+
+    const { targetPopulation } = this.config
+    for (const a of anchors) {
+      const pop = this.populationRadii(a.size)[1]
+      let count = 0
+      for (const f of this.fish) {
+        if (f.playerId !== null) continue
+        if ((f.x - a.x) ** 2 + (f.y - a.y) ** 2 < pop * pop) count++
+      }
+      const deficit = targetPopulation - count
+      if (deficit <= 0) continue
+      const initial = count < targetPopulation * 0.5
+      let budget = initial ? deficit : Math.min(deficit, 12)
+      for (let attempt = 0; budget > 0 && attempt < 80; attempt++) {
+        budget -= this.spawnAround(a, initial)
+      }
+    }
+  }
+
+  private spawnAround(anchor: Fish, anywhere: boolean): number {
+    const [spawnMin, pop] = this.populationRadii(anchor.size)
+    const minR = anywhere ? 8 + anchor.size * 2 : spawnMin
+    const r = minR + this.rng() * (pop - minR)
+    const a = this.rng() * Math.PI * 2
+    const x = clamp(anchor.x + Math.cos(a) * r, -WORLD_HALF + 10, WORLD_HALF - 10)
+    const lo = floorY(x) + 2
+    const hi = -2
+    if (hi - lo < 1) return 0
+    const y = clamp(anchor.y + Math.sin(a) * r * 0.6, lo, hi)
+    const species = this.pickSpecies(-y, anchor.size)
+    if (species < 0) return 0
+    const sp = SPECIES[species]!
+    const group = sp.school ? 4 + Math.floor(this.rng() * 9) : 1
+    const dir = this.rng() < 0.5 ? -1 : 1
+    const spread = 1 + sp.size * 2
+    for (let i = 0; i < group; i++) {
+      const fx = clamp(x + (this.rng() - 0.5) * spread * 2, -WORLD_HALF, WORLD_HALF)
+      const fy = clamp(y + (this.rng() - 0.5) * spread, floorY(fx) + 1, hi)
+      this.spawnFish(species, fx, fy, sp.size * (0.8 + this.rng() * 0.4), dir)
+    }
+    return group
+  }
+
+  /** 依深度挑魚種，並偏向挑玩家吃得下或差不多大的，讓每個階段都有食物。 */
+  private pickSpecies(depth: number, playerSize: number): number {
+    let total = 0
+    const weights: number[] = []
+    for (const sp of SPECIES) {
+      let w = 0
+      if (sp.spawnWeight > 0 && depth >= sp.minDepth && depth <= sp.maxDepth) {
+        const rel = sp.size / playerSize
+        w = sp.spawnWeight * (rel < 0.08 ? 0.4 : rel < 0.9 ? 1.6 : rel < 3 ? 1 : 0.6)
+      }
+      weights.push(w)
+      total += w
+    }
+    if (total <= 0) return -1
+    let pick = this.rng() * total
+    for (let i = 0; i < weights.length; i++) {
+      pick -= weights[i]!
+      if (pick <= 0) return i
+    }
+    return weights.length - 1
+  }
+}

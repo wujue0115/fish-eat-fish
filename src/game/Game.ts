@@ -1,0 +1,249 @@
+import { Sfx } from './audio'
+import { Controls } from './input/controls'
+import { GameRenderer } from './render/renderer'
+import { clamp } from './sim/math'
+import { SPECIES } from './sim/species'
+import { zoneIndexAt } from './sim/terrain'
+import { SPAWN_SHIELD, World, type Fish, type PlayerInput } from './sim/world'
+
+export interface HudState {
+  size: number
+  score: number
+  kills: number
+  depth: number
+  zone: number
+  stamina: number
+  threat: boolean
+  shield: boolean
+  /** 每秒畫面數（開發模式顯示，用來判斷卡頓是不是效能不足）。 */
+  fps: number
+}
+
+export interface DeathInfo {
+  killer: string
+  score: number
+  kills: number
+  size: number
+}
+
+export interface GameHooks {
+  onHud(hud: HudState): void
+  onDeath(info: DeathInfo): void
+}
+
+const LOCAL_ID = 'local'
+const STEP = 1 / 60
+
+export class Game {
+  readonly world = new World(Math.floor(Math.random() * 2 ** 31))
+  readonly renderer: GameRenderer
+  readonly controls: Controls
+  readonly sfx = new Sfx()
+
+  private active = false
+  private raf = 0
+  private last = 0
+  private acc = 0
+  private fps = 60
+  private hudTimer = 0
+  private sonar: HTMLCanvasElement | null = null
+  private lastFish: Fish | undefined
+  private readonly inputs = new Map<string, PlayerInput>()
+
+  constructor(
+    canvas: HTMLCanvasElement,
+    private readonly hooks: GameHooks,
+    lowPower = false,
+  ) {
+    this.renderer = new GameRenderer(canvas, lowPower)
+    this.controls = new Controls(canvas)
+    this.world.addPlayer(LOCAL_ID)
+    this.world.step(STEP)
+    this.raf = requestAnimationFrame(this.frame)
+  }
+
+  /** 從選單進入遊戲。 */
+  begin(): void {
+    this.sfx.resume()
+    const f = this.world.playerFish(LOCAL_ID)
+    if (f) f.shield = SPAWN_SHIELD
+    this.active = true
+    this.controls.enabled = true
+  }
+
+  respawn(): void {
+    this.sfx.resume()
+    this.world.respawnPlayer(LOCAL_ID)
+    this.active = true
+    this.controls.enabled = true
+  }
+
+  setSonarCanvas(el: HTMLCanvasElement | null): void {
+    this.sonar = el
+  }
+
+  resize(width: number, height: number): void {
+    this.renderer.resize(width, height)
+  }
+
+  private readonly frame = (now: number): void => {
+    this.raf = requestAnimationFrame(this.frame)
+    const dt = this.last ? Math.min(0.1, (now - this.last) / 1000) : STEP
+    this.last = now
+    if (dt > 0) this.fps += (1 / dt - this.fps) * 0.05
+
+    const me = this.world.playerFish(LOCAL_ID)
+    this.inputs.set(LOCAL_ID, this.buildInput(me))
+
+    this.acc += dt
+    let steps = 0
+    while (this.acc >= STEP && steps < 5) {
+      this.acc -= STEP
+      steps++
+      if (!this.active && me) me.shield = SPAWN_SHIELD
+      for (const ev of this.world.step(STEP, this.inputs)) {
+        if (ev.type === 'eat' && ev.playerId === LOCAL_ID) {
+          const f = this.world.playerFish(LOCAL_ID)
+          this.sfx.gulp(f ? ev.preySize / f.size : 0.5)
+        } else if (ev.type === 'playerDied' && ev.playerId === LOCAL_ID) {
+          this.handleDeath(ev.killerSpecies)
+        }
+      }
+    }
+    if (steps === 5) this.acc = 0
+
+    const focus = this.world.playerFish(LOCAL_ID)
+    if (focus) this.lastFish = focus
+    this.renderer.render(this.world, focus, dt, this.acc / STEP)
+
+    this.hudTimer -= dt
+    if (this.hudTimer <= 0 && focus) {
+      this.hudTimer = 0.1
+      this.pushHud(focus)
+      this.drawSonar(focus)
+    }
+  }
+
+  private buildInput(me: Fish | undefined): PlayerInput {
+    const boost = this.controls.boost
+    const dir = this.controls.direction
+    if (dir) return { x: dir.x, y: dir.y, boost }
+    // 滑鼠：朝游標游，越遠越快
+    const mouse = this.controls.mouse
+    const target = mouse && me ? this.renderer.screenToWorld(mouse.x, mouse.y) : null
+    if (!target || !me) return { x: 0, y: 0, boost: false }
+    const dx = target.x - me.x
+    const dy = target.y - me.y
+    const d = Math.hypot(dx, dy)
+    if (d < me.size * 0.3) return { x: 0, y: 0, boost: false }
+    const k = Math.min(1, d / (me.size * 2.5 + 1.5)) / d
+    return { x: dx * k, y: dy * k, boost }
+  }
+
+  private handleDeath(killerSpecies: number): void {
+    const ps = this.world.players.get(LOCAL_ID)
+    this.active = false
+    this.controls.enabled = false
+    this.sfx.death()
+    this.hooks.onDeath({
+      killer: SPECIES[killerSpecies]?.name ?? '未知生物',
+      score: ps?.score ?? 0,
+      kills: ps?.kills ?? 0,
+      size: this.lastFish?.size ?? 1,
+    })
+  }
+
+  private pushHud(me: Fish): void {
+    const ps = this.world.players.get(LOCAL_ID)
+    let threat = false
+    for (const f of this.world.fish) {
+      if (f.targetId === me.id) {
+        threat = true
+        break
+      }
+    }
+    const depth = Math.max(0, -me.y)
+    this.hooks.onHud({
+      size: me.size,
+      score: ps?.score ?? 0,
+      kills: ps?.kills ?? 0,
+      depth,
+      zone: zoneIndexAt(depth),
+      stamina: me.stamina,
+      threat,
+      shield: me.shield > 0,
+      fps: Math.round(this.fps),
+    })
+  }
+
+  /** 雷達（側視）：綠＝吃得下、紅＝危險、灰＝比你大但不會攻擊。範圍比畫面大，看得到畫面外的威脅。 */
+  private drawSonar(me: Fish): void {
+    const c = this.sonar
+    if (!c) return
+    const ctx = c.getContext('2d')
+    if (!ctx) return
+    const dpr = Math.min(2, window.devicePixelRatio || 1)
+    const size = c.clientWidth
+    if (c.width !== Math.round(size * dpr)) {
+      c.width = c.height = Math.round(size * dpr)
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    ctx.clearRect(0, 0, size, size)
+    const r = size / 2
+    ctx.save()
+    ctx.fillStyle = 'rgba(2, 20, 32, 0.55)'
+    ctx.beginPath()
+    ctx.arc(r, r, r - 1, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.clip()
+    ctx.strokeStyle = 'rgba(160, 230, 255, 0.25)'
+    ctx.lineWidth = 1
+    for (const k of [0.33, 0.66, 1]) {
+      ctx.beginPath()
+      ctx.arc(r, r, (r - 2) * k, 0, Math.PI * 2)
+      ctx.stroke()
+    }
+
+    const range = 80 + me.size * 8
+    const scale = (r - 4) / range
+    for (const f of this.world.fish) {
+      if (f === me) continue
+      const dx = f.x - me.x
+      const dy = f.y - me.y
+      if (dx * dx + dy * dy > range * range) continue
+      const edible = f.size <= me.size * 0.9
+      const danger =
+        !edible && f.size > me.size * 1.15 && (f.playerId !== null || SPECIES[f.species]!.hunter)
+      ctx.fillStyle = edible ? '#5eead4' : danger ? '#f87171' : '#cbd5e1'
+      ctx.beginPath()
+      ctx.arc(
+        r + dx * scale,
+        r - dy * scale,
+        clamp(1.2 + f.size * scale * 0.5, 1.2, 9),
+        0,
+        Math.PI * 2,
+      )
+      ctx.fill()
+    }
+    // 海面
+    ctx.strokeStyle = 'rgba(200, 240, 255, 0.5)'
+    ctx.beginPath()
+    const surfaceY = r + me.y * scale
+    if (surfaceY > 0) {
+      ctx.moveTo(0, surfaceY)
+      ctx.lineTo(size, surfaceY)
+    }
+    ctx.stroke()
+    ctx.fillStyle = '#ffffff'
+    ctx.beginPath()
+    ctx.arc(r, r, 3, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.restore()
+  }
+
+  dispose(): void {
+    cancelAnimationFrame(this.raf)
+    this.controls.dispose()
+    this.renderer.dispose()
+  }
+}

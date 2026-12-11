@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'vitest'
+import { SpatialHash } from '../spatialHash'
+import { SPECIES } from '../species'
+import { floorY, SPAWN_POINT } from '../terrain'
+import { growSize, World } from '../world'
+
+const sardine = SPECIES.findIndex((s) => s.key === 'sardine')
+const shark = SPECIES.findIndex((s) => s.key === 'shark')
+
+/** 不自動補魚的空世界，方便控制場景。 */
+function emptyWorld(): World {
+  return new World(42, { targetPopulation: 0 })
+}
+
+describe('SpatialHash', () => {
+  it('只回傳半徑內的項目', () => {
+    const grid = new SpatialHash<{ x: number; y: number }>(10)
+    const a = { x: 0, y: 0 }
+    const b = { x: 9, y: 0 }
+    const c = { x: 30, y: -5 }
+    for (const p of [a, b, c]) grid.insert(p)
+    expect(grid.query(0, 0, 10, [])).toEqual(expect.arrayContaining([a, b]))
+    expect(grid.query(0, 0, 10, [])).not.toContain(c)
+    expect(grid.query(-30, -30, 5, [])).toHaveLength(0)
+  })
+})
+
+describe('World', () => {
+  it('玩家吃掉面前比自己小的魚會變大並得分', () => {
+    const w = emptyWorld()
+    const p = w.addPlayer('p1')
+    p.shield = 0
+    const prey = w.spawnFish(sardine, p.x + 0.5, p.y, 0.45)
+    prey.vx = prey.vy = 0
+    const events = w.step(1 / 60, new Map([['p1', { x: 1, y: 0, boost: false }]]))
+    expect(events.some((e) => e.type === 'eat' && e.preyId === prey.id)).toBe(true)
+    expect(w.getFish(prey.id)).toBeUndefined()
+    expect(p.size).toBeCloseTo(growSize(1, 0.45))
+    expect(w.players.get('p1')!.score).toBeGreaterThan(0)
+  })
+
+  it('吃不下比自己大的魚', () => {
+    const w = emptyWorld()
+    const p = w.addPlayer('p1')
+    const big = w.spawnFish(sardine, p.x + 0.3, p.y, 0.95)
+    w.step(1 / 60, new Map([['p1', { x: 1, y: 0, boost: false }]]))
+    expect(w.getFish(big.id)).toBeDefined()
+  })
+
+  it('大型掠食者會追上並吃掉玩家', () => {
+    const w = emptyWorld()
+    const p = w.addPlayer('p1', { x: 0, y: -300 })
+    p.y = Math.max(-300, floorY(p.x) + 20)
+    p.shield = 0
+    w.spawnFish(shark, p.x - 25, p.y, 10, 1)
+    let died = false
+    for (let i = 0; i < 600 && !died; i++) {
+      died = w.step(1 / 60).some((e) => e.type === 'playerDied' && e.playerId === 'p1')
+    }
+    expect(died).toBe(true)
+    expect(w.playerFish('p1')).toBeUndefined()
+  })
+
+  it('剛出生有保護，不會被吃', () => {
+    const w = emptyWorld()
+    const p = w.addPlayer('p1')
+    w.spawnFish(shark, p.x - 3, p.y, 10, 1)
+    for (let i = 0; i < 60; i++) w.step(1 / 60)
+    expect(w.playerFish('p1')).toBeDefined()
+  })
+
+  it('會在玩家附近維持魚群數量，並移除遠處的魚', () => {
+    const w = new World(7, { targetPopulation: 80 })
+    w.addPlayer('p1')
+    const far = w.spawnFish(sardine, SPAWN_POINT.x + 800, -10)
+    w.step(1 / 60)
+    expect(w.fish.length).toBeGreaterThanOrEqual(60)
+    expect(w.getFish(far.id)).toBeUndefined()
+  })
+
+  it('魚不會穿過海床或跳出海面', () => {
+    const w = new World(3, { targetPopulation: 110 })
+    w.addPlayer('p1')
+    for (let i = 0; i < 300; i++) w.step(1 / 60)
+    for (const f of w.fish) {
+      expect(f.y).toBeLessThanOrEqual(0)
+      expect(f.y).toBeGreaterThanOrEqual(floorY(f.x) - 1e-6)
+    }
+  })
+})
