@@ -67,22 +67,39 @@ export type WorldEvent =
       killerSpecies: number
       killerPlayerId: string | null
     }
+  | {
+      /** 玩家的魚衝出或落回水面。 */
+      type: 'splash'
+      x: number
+      size: number
+      /** 出入水面時的垂直速度（絕對值）。 */
+      speed: number
+    }
 
 const THINK_INTERVAL = 0.15
 /** 共用的暫存，避免每條魚每步都配置陣列。 */
 const span: [number, number] = [0, 0]
 const BOOST_MULTIPLIER = 1.7
+/** 離開水面後的重力加速度。 */
+const GRAVITY = 30
+/** 往上衝出水面需要的最低速度；慢慢游到水面只會停在水面下。 */
+const BREACH_SPEED = 5
 const ZERO_INPUT: PlayerInput = { x: 0, y: 0, boost: false }
 
 export const PLAYER_START_SIZE = 1
 export const SPAWN_SHIELD = 3
 
 /**
- * 玩家速度。鏡頭可見範圍約隨體長線性放大，若速度只隨 √體長 增加，
- * 長大後在畫面上看起來會越游越慢；改用 體長^0.75，讓螢幕上的速度感只略為下降。
+ * 玩家速度。鏡頭可見範圍隨體長線性放大，速度也跟體長成正比，
+ * 不論長多大，在畫面上的速度感都一樣。
  */
 export function playerSpeed(size: number): number {
-  return 6 + 2.2 * size ** 0.75
+  return 6 + 2.2 * size
+}
+
+/** 魚身中心可以到的水面高度（再高就是露出水面）。 */
+function surfaceTop(size: number): number {
+  return -0.2 - size * 0.15
 }
 
 /** 吃掉獵物後的新體長：依體積累加，吸收率 40%。 */
@@ -230,7 +247,7 @@ export class World {
       if (f.playerId !== null) this.updatePlayer(f, inputs.get(f.playerId) ?? ZERO_INPUT, dt)
       else this.updateAI(f, dt)
     }
-    for (const f of this.fish) this.integrate(f, dt)
+    for (const f of this.fish) this.integrate(f, dt, events)
 
     this.rebuildGrid()
     this.resolveEating(events)
@@ -259,8 +276,14 @@ export class World {
       iy /= len
     }
     const moving = len > 0.1
-    const boosting = input.boost && moving && f.stamina > 0
+    const airborne = f.y > surfaceTop(f.size)
+    const boosting = input.boost && moving && f.stamina > 0 && !airborne
     f.stamina = clamp(f.stamina + (boosting ? -dt / 2.5 : dt / 5), 0, 1)
+    if (airborne) {
+      // 在空中無法控制，只受重力影響
+      f.vy -= GRAVITY * dt
+      return
+    }
     const speed = playerSpeed(f.size) * (boosting ? BOOST_MULTIPLIER : 1)
     const k = Math.min(1, dt * 4)
     f.vx += (ix * speed - f.vx) * k
@@ -402,11 +425,11 @@ export class World {
     const [lo, hi] = waterSpan(x, y, span)
     const cave = hi < 0
     span[0] = lo + size * 0.25
-    span[1] = cave ? hi - size * 0.3 : -0.2 - size * 0.15
+    span[1] = cave ? hi - size * 0.3 : surfaceTop(size)
     return span[1] < span[0] ? 0 : cave ? 2 : 1
   }
 
-  private integrate(f: Fish, dt: number): void {
+  private integrate(f: Fish, dt: number, events: WorldEvent[]): void {
     const nx = f.x + f.vx * dt
     if (this.fits(f.size, nx, f.y)) {
       f.x = nx
@@ -416,9 +439,20 @@ export class World {
       f.blocked = true
     }
     f.y += f.vy * dt
-    if (!this.fits(f.size, f.x, f.y)) {
+    const where = this.fits(f.size, f.x, f.y)
+    if (!where) {
       // 原地也放不下（洞頂往下壓）：寧可貼著地板
       span[1] = span[0]
+    } else if (where === 1 && f.playerId !== null) {
+      // 玩家的魚可以衝出水面：往上夠快就不擋，落回水面時也發出水花
+      const top = span[1]
+      const wasAir = f.py > top
+      if (f.y > top && (wasAir || f.vy >= BREACH_SPEED)) {
+        if (!wasAir) events.push({ type: 'splash', x: f.x, size: f.size, speed: f.vy })
+        span[1] = Infinity
+      } else if (wasAir && f.y <= top) {
+        events.push({ type: 'splash', x: f.x, size: f.size, speed: -f.vy })
+      }
     }
     if (f.y < span[0]) {
       f.y = span[0]

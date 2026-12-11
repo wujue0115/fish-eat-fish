@@ -118,4 +118,26 @@ describe('World', () => {
     const bs = column(big.x)
     expect(!hasRoof(bs) || big.y > bs.ceil).toBe(true)
   })
+
+  it('玩家往上衝夠快會躍出水面，再落回水裡；慢慢游只會停在水面下', () => {
+    const w = emptyWorld()
+    const p = w.addPlayer('p1')
+    p.shield = 1e9
+    p.y = -6
+    let maxY = -Infinity
+    let splashes = 0
+    for (let i = 0; i < 120; i++) {
+      const ev = w.step(1 / 60, new Map([['p1', { x: 0, y: 1, boost: true }]]))
+      splashes += ev.filter((e) => e.type === 'splash').length
+      maxY = Math.max(maxY, p.y)
+    }
+    expect(maxY).toBeGreaterThan(1)
+    expect(splashes).toBeGreaterThanOrEqual(2)
+
+    const w2 = new World(1, { targetPopulation: 0 })
+    const r = w2.addPlayer('p3')
+    r.y = -0.4
+    for (let i = 0; i < 60; i++) w2.step(1 / 60, new Map([['p3', { x: 0, y: 0.15, boost: false }]]))
+    expect(r.y).toBeLessThanOrEqual(0)
+  })
 })

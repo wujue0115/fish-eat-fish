@@ -36,6 +36,26 @@ export class Sfx {
     this.tone('sine', base, base * 0.35, 0.13, 0.18)
   }
 
+  /** 出入水面的水花聲：一小段濾過的噪音，strength 越大越響、越低沉。 */
+  splash(strength: number): void {
+    const ctx = this.ctx
+    if (!ctx || ctx.state !== 'running') return
+    const dur = 0.25 + Math.min(1, strength) * 0.25
+    const buf = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * dur), ctx.sampleRate)
+    const data = buf.getChannelData(0)
+    for (let i = 0; i < data.length; i++)
+      data[i] = (Math.random() * 2 - 1) * (1 - i / data.length) ** 2
+    const src = ctx.createBufferSource()
+    src.buffer = buf
+    const filter = ctx.createBiquadFilter()
+    filter.type = 'lowpass'
+    filter.frequency.value = 2200 - Math.min(1, strength) * 1400
+    const gain = ctx.createGain()
+    gain.gain.value = 0.08 + Math.min(1, strength) * 0.12
+    src.connect(filter).connect(gain).connect(ctx.destination)
+    src.start()
+  }
+
   death(): void {
     this.tone('sawtooth', 220, 40, 0.6, 0.15)
   }

@@ -114,6 +114,9 @@ export class Game {
           this.hooks.onEat?.(ev.preySpecies)
           const f = this.world.playerFish(LOCAL_ID)
           this.sfx.gulp(f ? ev.preySize / f.size : 0.5)
+        } else if (ev.type === 'splash') {
+          this.renderer.splash(ev.x, ev.size, ev.speed)
+          this.sfx.splash((ev.speed * Math.sqrt(ev.size)) / 25)
         } else if (ev.type === 'playerDied' && ev.playerId === LOCAL_ID) {
           this.hooks.onDiscover?.(ev.killerSpecies)
           this.handleDeath(ev.killerSpecies)
