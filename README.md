@@ -1,65 +1,65 @@
-# 深海獵食
+<br>
 
-2.5D 側視角的網頁版大魚吃小魚遊戲，手機和電腦都能玩。畫面用 3D 渲染，玩法在一個 6 km 寬、最深約 1 km 的海洋切面上進行：吃掉比你小的魚、長大，再往更深的海域前進。
+<p align="center">
+  <img src="./public/favicon.svg" width="96" alt="Fish Eat Fish logo">
+</p>
 
-## 開發
+<h1 align="center">Fish Eat Fish</h1>
+
+<p align="center">
+  Start as the smallest fish in the sea, eat your way up, and dive into the abyss.
+</p>
+
+<p align="center">
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license"></a>
+</p>
+
+<br>
+
+<p align="center">
+  <img src="./public/og.png" width="720" alt="Fish Eat Fish title screen">
+</p>
+
+A side-view ocean where big fish eat small fish. You hatch on a sunny shelf as a tiny orange fish; eat anything smaller than you to grow, and keep away from anything bigger. The sea floor slopes down from the shallows through the twilight and midnight zones to the abyss, and the deeper you swim, the bigger and hungrier the fish become. It runs in the browser on both desktop and phone.
+
+## How to play
+
+- **Desktop**: the fish swims toward the mouse pointer; hold the left button to dash. `WASD` or the arrow keys steer too, with `Space` to dash.
+- **Phone**: press and drag anywhere on the screen to swim, and use the button at the bottom right to dash. Turn the phone sideways for a wider view.
+- You can eat a fish that is clearly smaller than you. Nothing tells you which ones those are: every fish looks the same on the sonar, so judge their size with your own eyes.
+- Dashing drains stamina. Predators that chase you get tired after a while and have to rest, so a well-timed dash can save you.
+- Each zone has its own fish. The sunlit shallows (0–120 m) are full of small schooling fish; the twilight zone (120–300 m) has groupers and sharks; the midnight zone (300–500 m) and the abyss below it belong to glowing fish, lanternmouths and the leviathan.
+
+## Features
+
+- **One simulation, ready for multiplayer**: the game world is plain TypeScript on two axes, with no three.js or DOM inside. It steps at a fixed 60 Hz, takes only each player's input (a direction and whether to dash) and returns events, so it can later run unchanged on a server as the authority. Fish spawn around every player and are recycled once they are far from all of them.
+- **Fish that behave like fish**: schooling, wandering, fleeing from anything that can eat them, and chasing prey until they tire. Growth follows body volume, so each meal counts for less as you get bigger.
+- **Cartoon shallows, glowing deep**: fish are toon-shaded with an outline of even width around the body, fins and tail. As you dive, the light fades, outlines turn into glowing rims and the fish of the deep light up with their own photophores and lures.
+- **Everything is generated in code**: the fish models, kelp, coral, rocks, the layered silhouettes of distant hills, the sea floor and the trench at the far east. There are no image or model files besides the icon.
+- **Smooth on any screen**: positions are interpolated between simulation steps, so movement stays smooth whatever the display's refresh rate.
+
+## Development
 
 ```sh
-pnpm install
-pnpm dev          # 本機開發
-pnpm dev:host     # 開放區網連線，用手機開 http://<電腦 IP>:5173 測試
-pnpm test:unit    # 模擬層單元測試
-pnpm build        # 型別檢查＋建置
+pnpm dev          # local dev server
+pnpm dev:host     # also on the local network, to test on a phone at http://<computer IP>:5173
+pnpm test:unit    # simulation unit tests
+pnpm build        # type check and build
 ```
 
-開發模式下可以在主控台用 `window.__game` 操作遊戲，例如傳送到深淵：
+In dev mode the game is exposed as `window.__game` in the console, for example to jump to the abyss:
 
 ```js
 const f = __game.world.playerFish('local'); f.x = 1800; f.y = -520; f.size = 8
 ```
 
-## 部署（Cloudflare Workers）
+### Deploy
 
-建置後的 `dist/` 以 Workers 靜態資源發布，設定在 `wrangler.jsonc`；
-找不到的路徑一律回 `index.html`，Vue Router 的 history 模式才能直接開任何網址。
+The built `dist/` is served as static assets by Cloudflare Workers (see `wrangler.jsonc`). Unknown paths fall back to `index.html`, so Vue Router's history mode works on any URL.
 
 ```sh
-pnpm exec wrangler login   # 第一次使用時登入 Cloudflare
-pnpm run deploy            # 型別檢查＋建置，再用 wrangler deploy 發布（pnpm deploy 是 pnpm 內建指令，要加 run）
+pnpm exec wrangler login
+pnpm run deploy   # `pnpm deploy` is a built-in pnpm command, so `run` is needed
 ```
 
-發布後網址為 `https://fish-eat-fish.<你的 workers 子網域>.workers.dev`，要改名稱就改 `wrangler.jsonc` 的 `name`。
-
-## 架構
-
-```
-src/game/
-  sim/        純 TypeScript 的遊戲模擬，不依賴 three.js 或 DOM
-    world.ts      魚、玩家、AI、吃與成長、魚群生成與回收
-    species.ts    魚種資料（大小、棲息深度、速度、外觀）
-    terrain.ts    海床高度函式（遊玩平面與背景）、深度分區
-    spatialHash.ts 2D 鄰近查詢
-  render/     three.js 渲染：程序生成魚模型、背景地形與道具、側面跟隨鏡頭
-  input/      滑鼠瞄準、鍵盤
-  Game.ts     主迴圈：固定 60 Hz 模擬步進＋渲染＋HUD
-src/components/  HUD、觸控搖桿、選單、死亡畫面
-src/stores/      Pinia：HUD 狀態與最高分
-```
-
-### 為多人連線預留的設計
-
-- 模擬只有 x、y 兩個維度（側視角），伺服器運算量和網路流量都和純 2D 遊戲相同。
-- `World` 不碰畫面，只吃 `PlayerInput`（方向＋是否衝刺），並回傳 `WorldEvent`。之後可以把它直接放到伺服器（例如 Cloudflare Durable Objects 或 Node + WebSocket）當權威模擬。
-- 玩家以字串 id 區分，`World.players` 已經支援多位玩家；魚群會圍繞每位玩家各自生成、遠離所有玩家才回收。
-- 地形與道具位置都由座標決定（雜湊、雜訊），伺服器與客戶端不需要傳地圖資料。
-
-## 世界
-
-| 深度 | 分區 | 代表生物 |
-|---|---|---|
-| 0–120 m | 陽光淺海 | 銀鱗魚、條紋雀鯛、藍背鰺、紅鯛 |
-| 120–300 m | 暮光層 | 暮光燈魚、梭鱗魚、巨石斑、灰影鯊 |
-| 300–500 m | 午夜層 | 螢光小魚、燈籠巨口 |
-| 500 m 以下 | 深淵 | 深淵巨獸 |
-
-出生在西側大陸棚（水深約 38 m），往東海床逐漸下降到 680 m 的深海平原，東邊有一條深約 1000 m 的海溝。
+The game is then at `https://fish-eat-fish.<your workers subdomain>.workers.dev`.
