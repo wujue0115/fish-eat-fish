@@ -73,8 +73,12 @@ const ZERO_INPUT: PlayerInput = { x: 0, y: 0, boost: false }
 export const PLAYER_START_SIZE = 1
 export const SPAWN_SHIELD = 3
 
+/**
+ * 玩家速度。鏡頭可見範圍約隨體長線性放大，若速度只隨 √體長 增加，
+ * 長大後在畫面上看起來會越游越慢；改用 體長^0.75，讓螢幕上的速度感只略為下降。
+ */
 export function playerSpeed(size: number): number {
-  return 6 + 2.2 * Math.sqrt(size)
+  return 6 + 2.2 * size ** 0.75
 }
 
 /** 吃掉獵物後的新體長：依體積累加，吸收率 40%。 */
