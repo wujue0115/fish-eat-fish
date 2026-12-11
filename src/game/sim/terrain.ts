@@ -17,21 +17,24 @@ export function seabedY(x: number): number {
   const n = fbm2(x * 0.00025, 0.37, 2, 11)
   // 斜坡要拉得夠長（坡度約 15°），太陡的話鏡頭前方整片都是坡面
   const t = smoothstep(-0.2, 0.6, n) * smoothstep(SAFE_HALF, SAFE_HALF + 2400, Math.abs(x))
-  const base = lerp(-34, -680, t)
-  const hills = fbm2(x * 0.006, 1.7, 4, 23) * lerp(12, 60, t)
+  // 離出生點越遠，深海平原越深
+  const far = smoothstep(3500, 14000, Math.abs(x))
+  const base = lerp(-34, lerp(-680, -2600, far), t)
+  const hills = fbm2(x * 0.006, 1.7, 4, 23) * lerp(12, 60 + far * 90, t)
   const ripples = valueNoise2(x * 0.08, 2.3, 37) * 0.8
-  return base + hills + ripples - trench(x) * smoothstep(0.55, 0.85, t)
+  return base + hills + ripples - trench(x, far) * smoothstep(0.55, 0.85, t)
 }
 
 const TRENCH_CELL = 2600
 
-/** 海溝：每格最多一條，寬約 400 m、深 250～400 m。 */
-function trench(x: number): number {
+/** 海溝：每格最多一條。近處深 250～400 m；遠處的海溝深達數千公尺，一路通到超深淵。 */
+function trench(x: number, far: number): number {
   const c = Math.floor(x / TRENCH_CELL)
   if (hash2(c, 0, 701) > 0.45) return 0
   const center = (c + 0.25 + hash2(c, 0, 702) * 0.5) * TRENCH_CELL
-  const depth = 250 + hash2(c, 0, 703) * 150
-  return (1 - smoothstep(0, 220, Math.abs(x - center))) * depth
+  const depth = (250 + hash2(c, 0, 703) * 150) * (1 + far * 9)
+  const width = 220 + far * 700
+  return (1 - smoothstep(0, width, Math.abs(x - center))) * depth
 }
 
 /** 某個 x 的地形剖面：外側海床，以及（若有洞窟）洞窟的地板與天花板。 */
@@ -44,16 +47,24 @@ export interface Column {
   floor: number
 }
 
-const CAVE_CELL = 640
+const CAVE_CELL = 1200
 
 interface CaveDef {
   x0: number
   x1: number
-  /** 洞頂岩層厚度。 */
+  /** 洞頂岩層的基本厚度。 */
   roof: number
   /** 洞窟半高。 */
   half: number
   seed: number
+  /** 兩端入口的海床高度：隧道沿著這兩點的連線走。 */
+  s0: number
+  s1: number
+  /** 中段往下潛的深度，以及上下彎曲的次數。 */
+  dive: number
+  turns: number
+  /** 中途的大洞室（位置與寬度以隧道長度的比例表示）；crystal 是長滿水晶的晶洞。 */
+  chamber: { u: number; w: number; h: number; crystal: boolean } | null
 }
 
 const caveCache = new Map<number, CaveDef | null>()
@@ -62,18 +73,32 @@ function caveInCell(c: number): CaveDef | null {
   const hit = caveCache.get(c)
   if (hit !== undefined) return hit
   let def: CaveDef | null = null
-  if (hash2(c, 0, 601) < 0.42) {
-    const len = 170 + hash2(c, 0, 602) * 280
+  if (hash2(c, 0, 601) < 0.5) {
+    // 多數是短洞，少數是長達上千公尺、一路往下鑽的深洞
+    const len = 220 + hash2(c, 0, 602) ** 2 * 900
     const x0 = c * CAVE_CELL + 50 + hash2(c, 0, 603) * (CAVE_CELL - len - 100)
     const x1 = x0 + len
     // 出生點附近不放洞窟
     if (x1 < -SAFE_HALF * 0.5 || x0 > SAFE_HALF * 0.5) {
+      const big = len > 500 && hash2(c, 0, 606) < 0.65
       def = {
         x0,
         x1,
         roof: 7 + hash2(c, 0, 604) * 16,
         half: 4 + hash2(c, 0, 605) * 5,
         seed: c,
+        s0: seabedY(x0),
+        s1: seabedY(x1),
+        dive: len > 400 ? (len - 300) * (0.12 + hash2(c, 0, 607) * 0.18) : hash2(c, 0, 607) * 20,
+        turns: 2 + Math.floor(hash2(c, 0, 608) * 3),
+        chamber: big
+          ? {
+              u: 0.35 + hash2(c, 0, 609) * 0.3,
+              w: 0.08 + hash2(c, 0, 610) * 0.08,
+              h: 5 + hash2(c, 0, 611) * 9,
+              crystal: hash2(c, 0, 612) < 0.5,
+            }
+          : null,
       }
     }
   }
@@ -82,9 +107,17 @@ function caveInCell(c: number): CaveDef | null {
   return def
 }
 
+/** 大洞室在 u 處的程度（0..1）。 */
+function chamberAt(cave: CaveDef, u: number): number {
+  const ch = cave.chamber
+  if (!ch) return 0
+  return 1 - smoothstep(ch.w * 0.4, ch.w, Math.abs(u - ch.u))
+}
+
 /**
  * 洞窟是海床底下的一條隧道，兩端各有一個往下凹的入口：
- * 入口處先是開放的凹地，往內才慢慢長出岩頂，所以魚可以自然地游進去。
+ * 入口處先是開放的凹地，往內才慢慢長出岩頂。隧道沿著兩端入口的連線走，
+ * 中段往下潛、上下彎來彎去；長的洞窟中途可能有一間大洞室，或從淺海一路通到深海的另一頭。
  */
 export function column(x: number, out: Column = sharedColumn): Column {
   const seabed = seabedY(x)
@@ -94,17 +127,36 @@ export function column(x: number, out: Column = sharedColumn): Column {
   out.floor = seabed
   const cave = caveInCell(Math.floor(x / CAVE_CELL))
   if (!cave || x <= cave.x0 || x >= cave.x1) return out
-  const u = (x - cave.x0) / (cave.x1 - cave.x0)
-  const open = smoothstep(0, 0.1, u) * smoothstep(1, 0.9, u)
-  const roofT = smoothstep(0.07, 0.2, u) * smoothstep(0.93, 0.8, u)
+  const len = cave.x1 - cave.x0
+  const u = (x - cave.x0) / len
+  // 入口長度以公尺計，長洞短洞的入口一樣大
+  const ue = Math.min(0.2, 40 / len)
+  const open = smoothstep(0, ue, u) * smoothstep(1, 1 - ue, u)
+  const roofT = smoothstep(ue * 0.7, ue * 2, u) * smoothstep(1 - ue * 0.7, 1 - ue * 2, u)
   const wob = valueNoise2(x * 0.018, cave.seed * 0.37, 611)
   const half = cave.half * open * (1 + 0.3 * wob)
-  // 洞頂岩層：中段更厚，而且上下起伏，隧道才不會像一條直管
-  const roof = roofT * (cave.roof + (valueNoise2(x * 0.011, cave.seed * 0.71, 612) + 1) * 7)
+  // 隧道頂的走向：兩端入口連線，再往下潛、上下彎曲
+  const arch = Math.sin(Math.PI * u)
+  const dive =
+    cave.dive * Math.pow(arch, 0.8) +
+    cave.dive * 0.35 * Math.sin(u * Math.PI * cave.turns + cave.seed) * arch
+  const roofBase = cave.roof + (valueNoise2(x * 0.011, cave.seed * 0.71, 612) + 1) * 7
+  const pathTop = lerp(cave.s0, cave.s1, u) - roofBase - dive
+  const thick = Math.max(cave.roof * 0.5, seabed - pathTop)
+  const chamber = chamberAt(cave, u) * (cave.chamber?.h ?? 0)
   out.cave = true
-  out.ceil = seabed - roof
-  out.floor = out.ceil - half * 2 + valueNoise2(x * 0.12, cave.seed, 613) * 0.5 * open
+  out.ceil = seabed - roofT * thick
+  out.floor = out.ceil - half * 2 - chamber * 2 + valueNoise2(x * 0.12, cave.seed, 613) * 0.5 * open
   return out
+}
+
+/** 洞窟裡的生態域：一般洞窟、晶洞或大洞室。 */
+export function caveBiomeAt(x: number): 'cave' | 'crystal' | 'cavern' {
+  const cave = caveInCell(Math.floor(x / CAVE_CELL))
+  if (!cave?.chamber || x <= cave.x0 || x >= cave.x1) return 'cave'
+  const k = chamberAt(cave, (x - cave.x0) / (cave.x1 - cave.x0))
+  if (k < 0.3) return 'cave'
+  return cave.chamber.crystal ? 'crystal' : 'cavern'
 }
 
 const sharedColumn: Column = { seabed: 0, cave: false, ceil: 0, floor: 0 }
@@ -145,13 +197,80 @@ export function inCave(x: number, y: number): boolean {
   return hasRoof(c) && y < (c.ceil + c.seabed) / 2
 }
 
-/** 淺海的生物群落，依 x 決定：珊瑚礁、海草林、海草原、岩礁輪流出現。 */
-export type Biome = 'reef' | 'kelp' | 'meadow' | 'rocky'
+/**
+ * 生態域，依 x 與那裡的海床深度決定：
+ * 淺海有珊瑚礁、海藻林、海草床、岩礁、沙地；暮光層有大陸坡與海綿花園；
+ * 深海有深海平原、熱泉區、鯨落；最深的海溝是超深淵。遠方的極地海域整片是冰海。
+ */
+export type Biome =
+  | 'reef'
+  | 'kelp'
+  | 'meadow'
+  | 'rocky'
+  | 'sand'
+  | 'ice'
+  | 'slope'
+  | 'sponge'
+  | 'plain'
+  | 'vents'
+  | 'whalefall'
+  | 'hadal'
+  | 'cave'
+  | 'crystal'
+  | 'cavern'
 
+export const BIOME_NAMES: Readonly<Record<Biome, string>> = {
+  reef: '珊瑚礁',
+  kelp: '海藻林',
+  meadow: '海草床',
+  rocky: '岩礁',
+  sand: '沙地',
+  ice: '冰海',
+  slope: '大陸坡',
+  sponge: '海綿花園',
+  plain: '深海平原',
+  vents: '熱泉區',
+  whalefall: '鯨落',
+  hadal: '超深淵海溝',
+  cave: '洞窟',
+  crystal: '地底晶洞',
+  cavern: '地底大洞室',
+}
+
+/** 極地海域：遠方的一大片冷水區，海面漂著冰山。 */
+export function isIcy(x: number): boolean {
+  return Math.abs(x) > 2500 && valueNoise2(x * 0.00016, 4.2, 830) > 0.3
+}
+
+const WHALE_CELL = 1500
+
+/** 鯨落的位置：每格最多一具鯨魚骨骸，只在深海。 */
+export function whaleFallAt(x: number): number | null {
+  const c = Math.floor(x / WHALE_CELL)
+  if (hash2(c, 0, 840) > 0.4) return null
+  return (c + 0.2 + hash2(c, 0, 841) * 0.6) * WHALE_CELL
+}
+
+/** 海床上（洞窟外）的生態域。 */
 export function biomeAt(x: number): Biome {
-  const n = valueNoise2(x * 0.0045, 0.5, 801) + valueNoise2(x * 0.013, 1.5, 802) * 0.3
-  if (Math.abs(x) < 120) return 'reef'
-  return n < -0.35 ? 'meadow' : n < 0.05 ? 'reef' : n < 0.4 ? 'kelp' : 'rocky'
+  const depth = -seabedY(x)
+  if (isIcy(x) && depth < 900) return 'ice'
+  if (depth < 150) {
+    if (Math.abs(x) < 120) return 'reef'
+    const n = valueNoise2(x * 0.0045, 0.5, 801) + valueNoise2(x * 0.013, 1.5, 802) * 0.3
+    if (n < -0.55) return 'sand'
+    return n < -0.3 ? 'meadow' : n < 0.05 ? 'reef' : n < 0.4 ? 'kelp' : 'rocky'
+  }
+  if (depth < 700) return valueNoise2(x * 0.003, 2.5, 803) > 0.25 ? 'sponge' : 'slope'
+  if (depth > 3000) return 'hadal'
+  const wf = whaleFallAt(x)
+  if (wf !== null && Math.abs(x - wf) < 70) return 'whalefall'
+  return valueNoise2(x * 0.0025, 3.5, 804) > 0.3 ? 'vents' : 'plain'
+}
+
+/** 某個位置所在的生態域：洞窟裡就看洞窟的種類。 */
+export function biomeHere(x: number, y: number): Biome {
+  return inCave(x, y) ? caveBiomeAt(x) : biomeAt(x)
 }
 
 /** 洞窟背壁平均所在的 z：比它更靠鏡頭的海床就是洞窟地板。 */
@@ -203,6 +322,7 @@ export const ZONES: readonly Zone[] = [
   { name: '暮光層', top: 120 },
   { name: '午夜層', top: 300 },
   { name: '深淵', top: 500 },
+  { name: '超深淵', top: 3000 },
 ]
 
 export function zoneIndexAt(depth: number): number {

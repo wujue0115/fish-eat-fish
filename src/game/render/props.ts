@@ -588,3 +588,153 @@ export function wreckGeometry(): THREE.BufferGeometry {
   parts.push(part(new THREE.CircleGeometry(0.9, 8).translate(2.2, 1.6, 2.25), c(0x1a120c)))
   return merge(parts)
 }
+
+/** 花園鰻：從沙裡探出來的細長鰻魚，白底黑斑，頭微微前傾。 */
+export function gardenEelGeometry(seed: number): THREE.BufferGeometry {
+  const rand = mulberry32(seed)
+  const lean = 0.15 + rand() * 0.15
+  const curve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, -0.1, 0),
+    new THREE.Vector3(0.02, 0.35, 0),
+    new THREE.Vector3(-0.04, 0.7, 0),
+    new THREE.Vector3(lean, 0.95, 0),
+  ])
+  const body = new THREE.TubeGeometry(curve, 16, 0.04, 6, false)
+  const spot: ColorFn = (x, y, z) =>
+    Math.sin(x * 61 + y * 23) * Math.sin(z * 53 + y * 41) > 0.35 ? c(0x1c1c1c) : c(0xf4f1e6)
+  const head = ball(0.055, new THREE.Vector3(lean + 0.02, 0.97, 0), 8, 6)
+  const eyes = [1, -1].map((s) => ball(0.018, new THREE.Vector3(lean + 0.05, 0.99, s * 0.04), 6, 4))
+  return merge([
+    part(body, spot),
+    part(head, c(0xf4f1e6)),
+    ...eyes.map((e) => part(e, c(0x111111))),
+  ])
+}
+
+/**
+ * 冰山：原點在水線上，露出水面的一小截、水面下是大得多的冰塊。
+ * 用多面的稜角表現冰的切面，水上偏白、水下偏青。
+ */
+export function icebergGeometry(seed: number): THREE.BufferGeometry {
+  const rand = mulberry32(seed)
+  const g = blob(1, (v) => {
+    const k = 0.75 + rand() * 0.5
+    v.multiplyScalar(k)
+    v.x *= 7
+    v.z *= 5
+    v.y = v.y > 0 ? v.y * (3 + rand() * 1.5) : v.y * 11
+  }).toNonIndexed()
+  g.computeVertexNormals()
+  return merge([
+    part(g, (_x, y) =>
+      y > 0
+        ? c(0xf6fcff).lerp(c(0xd2eef8), smoothstep(3, 0, y))
+        : c(0xa6e0ee).lerp(c(0x5fb7d0), smoothstep(0, -10, y)),
+    ),
+  ])
+}
+
+/** 熱泉煙囪：一節節歪斜的黑色礦物煙囪，頂端的開口發出橘紅色的光。 */
+export function chimneyGeometry(seed: number): THREE.BufferGeometry {
+  const rand = mulberry32(seed)
+  const parts: THREE.BufferGeometry[] = []
+  const n = 4 + Math.floor(rand() * 3)
+  let y = 0
+  let x = 0
+  let r = 0.9
+  const rock: ColorFn = (_x, yy) => c(0x2a2522).lerp(c(0x5a4334), smoothstep(0, 6, yy) * 0.5)
+  for (let i = 0; i < n; i++) {
+    const h = 0.9 + rand() * 0.8
+    const nr = r * (0.75 + rand() * 0.15)
+    const nx = x + (rand() - 0.5) * 0.3
+    parts.push(
+      part(
+        cylinderBetween(new THREE.Vector3(x, y, 0), new THREE.Vector3(nx, y + h, 0), r, nr, 8),
+        rock,
+      ),
+    )
+    // 側邊突出的礦物凸緣
+    if (rand() < 0.5) {
+      parts.push(
+        part(
+          new THREE.CylinderGeometry(nr * 1.5, nr * 1.3, 0.15, 8).translate(nx, y + h * 0.7, 0),
+          rock,
+        ),
+      )
+    }
+    x = nx
+    y += h
+    r = nr
+  }
+  parts.push(
+    part(
+      new THREE.CylinderGeometry(r * 0.75, r * 0.75, 0.08, 8).translate(x, y + 0.01, 0),
+      c(0xff7a2a),
+      1.5,
+    ),
+  )
+  return merge(parts)
+}
+
+/** 鯨落：鯨魚骨骸，一長串脊椎、兩排彎曲的肋骨、平躺的頭骨與下顎骨。 */
+export function whaleSkeletonGeometry(): THREE.BufferGeometry {
+  const bone: ColorFn = (_x, y) => c(0xd9d0b8).lerp(c(0xf2ecd8), smoothstep(0, 2, y))
+  const parts: THREE.BufferGeometry[] = []
+  for (let i = 0; i < 22; i++) {
+    const x = -9 + i * 0.75
+    const s = 1 - Math.abs(i - 8) / 22
+    parts.push(
+      part(
+        new THREE.BoxGeometry(0.5, 0.45 * s + 0.15, 0.55 * s + 0.15).translate(x, 0.35, 0),
+        bone,
+      ),
+    )
+    if (i > 3 && i < 15) {
+      // 肋骨：從脊椎往兩側彎下去
+      for (const side of [1, -1]) {
+        const len = 1.6 + Math.sin(((i - 4) / 11) * Math.PI) * 1.4
+        const curve = new THREE.QuadraticBezierCurve3(
+          new THREE.Vector3(x, 0.45, side * 0.25),
+          new THREE.Vector3(x - 0.2, 0.5 + len * 0.6, side * len * 0.9),
+          new THREE.Vector3(x - 0.4, 0.05, side * len * 1.15),
+        )
+        parts.push(part(new THREE.TubeGeometry(curve, 8, 0.07, 5, false), bone))
+      }
+    }
+  }
+  // 頭骨與下顎骨
+  const skull = blob(1, (v) => {
+    v.x *= 2.6
+    v.y *= 0.7
+    v.z *= 1.4
+  }).translate(8.5, 0.6, 0)
+  parts.push(part(skull, bone))
+  for (const side of [1, -1]) {
+    const jaw = new THREE.QuadraticBezierCurve3(
+      new THREE.Vector3(6.5, 0.2, side * 1),
+      new THREE.Vector3(9.5, 0.1, side * 1.9),
+      new THREE.Vector3(12, 0.15, side * 0.6),
+    )
+    parts.push(part(new THREE.TubeGeometry(jaw, 10, 0.12, 5, false), bone))
+  }
+  return merge(parts)
+}
+
+/** 玻璃海綿：細長的花瓶形，網格狀的半透明白色，在暮光層的微光裡發出淡淡的光。 */
+export function glassSpongeGeometry(seed: number): THREE.BufferGeometry {
+  const rand = mulberry32(seed)
+  const h = 1.6 + rand() * 1.2
+  const pts: THREE.Vector2[] = []
+  for (let i = 0; i <= 10; i++) {
+    const t = i / 10
+    const r = 0.12 + Math.sin(t * Math.PI * 0.85) * 0.32 + t * t * 0.12
+    pts.push(new THREE.Vector2(r, t * h))
+  }
+  const g = new THREE.LatheGeometry(pts, 12)
+  const lattice: ColorFn = (x, y, z) => {
+    const a = Math.atan2(z, x)
+    const grid = Math.sin(a * 12) * Math.sin(y * 14) > 0.6
+    return grid ? c(0xffffff) : c(0xd8e6ec)
+  }
+  return merge([part(g, lattice, 0.25)])
+}

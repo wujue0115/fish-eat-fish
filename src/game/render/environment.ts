@@ -8,6 +8,9 @@ import {
   CAVE_ROOF_FRONT_Z,
   column,
   hasRoof,
+  caveBiomeAt,
+  isIcy,
+  whaleFallAt,
   type Column,
 } from '../sim/terrain'
 import { Backdrop } from './backdrop'
@@ -32,6 +35,11 @@ import {
   tubeWormGeometry,
   urchinGeometry,
   wreckGeometry,
+  chimneyGeometry,
+  gardenEelGeometry,
+  glassSpongeGeometry,
+  icebergGeometry,
+  whaleSkeletonGeometry,
 } from './props'
 import { Seabed } from './seabed'
 import { WaterSurface } from './surface'
@@ -64,6 +72,9 @@ function waterColor(depth: number, out: THREE.Color): THREE.Color {
   }
   return out.copy(WATER_STOPS[WATER_STOPS.length - 1]![1])
 }
+
+/** 冰海的水色：偏青、偏白的冷色調。 */
+const ICE_WATER = new THREE.Color(0x9fdbe6)
 
 const SNOW_COUNT = 1400
 const RAY_COUNT = 7
@@ -244,11 +255,16 @@ export class Environment {
       shell: kind(shellGeometry(), 160, 0, [0.02, 0.03]),
       urchin: kind(urchinGeometry(3), 200, 0, [0.015, 0.02]),
       seaPen: kind(seaPenGeometry(5), 160, 0.03, [0.015, 0.02], glowRim),
-      crystal: kind(crystalGeometry(7), 160, 0, [0.025, 0.035], glowRim),
-      mushroom: kind(glowMushroomGeometry(3), 160, 0, [0.02, 0.03], glowRim),
+      crystal: kind(crystalGeometry(7), 400, 0, [0.025, 0.035], glowRim),
+      mushroom: kind(glowMushroomGeometry(3), 300, 0, [0.02, 0.03], glowRim),
       stalactite: kind(stalactiteGeometry(4, true), 220, 0, [0.03, 0.04]),
       stalagmite: kind(stalactiteGeometry(9, false), 160, 0, [0.03, 0.04]),
       wreck: kind(wreckGeometry(), 4, 0, [0.06, 0.08]),
+      gardenEel: kind(gardenEelGeometry(3), 500, 0.12, [0.012, 0.016]),
+      iceberg: kind(icebergGeometry(5), 40, 0, [0.05, 0.06]),
+      chimney: kind(chimneyGeometry(7), 100, 0, [0.04, 0.05]),
+      whale: kind(whaleSkeletonGeometry(), 4, 0, [0.04, 0.05]),
+      glassSponge: kind(glassSpongeGeometry(4), 200, 0.01, [0.02, 0.03], glowRim),
       // 洞口的大石塊：放大很多倍，外框也會跟著變粗，所以不畫外框
       caveRock: new PropKind(scene, rockGeometry(6, false), propMaterial(u), 220, null),
     }
@@ -392,9 +408,23 @@ export class Environment {
       const depth = -c0.seabed
       const caveHere = c0.cave
       const jitter = (i: number, w = 18) => x0 + (r(i) - 0.5) * w
+      const biome = biomeAt(x0)
+
+      // 冰海：海面漂著冰山（原點在水線上，露出一小截）
+      if (biome === 'ice' && r(700) < 0.4) {
+        const sc = 0.7 + r(701) * 1.1
+        placeAt(
+          k.iceberg!,
+          jitter(702, 24),
+          0.3,
+          lerp(-48, -16, r(703)),
+          s.set(sc, sc * (0.8 + r(704) * 0.4), sc),
+          undefined,
+          r(705) * 6.28,
+        )
+      }
 
       if (depth < 130) {
-        const biome = biomeAt(x0)
         const kelpN =
           biome === 'kelp'
             ? 7 + Math.floor(r(2) * 6)
@@ -481,7 +511,28 @@ export class Environment {
           )
         }
         // 海葵
-        if (biome !== 'meadow' && r(6) < (biome === 'rocky' ? 0.7 : 0.5)) {
+        // 沙地：一整片從沙裡探出頭的花園鰻
+        if (biome === 'sand') {
+          const n = 8 + Math.floor(r(500) * 10)
+          const gx = jitter(501, 14)
+          const gz = lerp(-12, -3, r(502))
+          for (let i = 0; i < n; i++) {
+            place(
+              k.gardenEel!,
+              gx + (r(510 + i) - 0.5) * 9,
+              gz + (r(530 + i) - 0.5) * 6,
+              s.setScalar(0.9 + r(550 + i) * 0.5),
+              undefined,
+              0.05,
+              r(570 + i) < 0.5 ? 0 : Math.PI,
+            )
+          }
+        }
+        if (
+          biome !== 'meadow' &&
+          biome !== 'sand' &&
+          r(6) < (biome === 'rocky' || biome === 'ice' ? 0.7 : 0.5)
+        ) {
           place(
             k.anemone!,
             jitter(120, 14),
@@ -491,7 +542,8 @@ export class Environment {
           )
         }
         // 石頭
-        const rockN = biome === 'rocky' ? 3 + Math.floor(r(7) * 3) : r(7) < 0.5 ? 1 : 0
+        const rockN =
+          biome === 'rocky' || biome === 'ice' ? 3 + Math.floor(r(7) * 3) : r(7) < 0.5 ? 1 : 0
         for (let i = 0; i < rockN; i++) {
           rock(
             jitter(200 + i, 24),
@@ -607,7 +659,22 @@ export class Environment {
         }
       } else {
         // 深海：暗色岩石＋熱泉管蟲＋發光珊瑚＋海鰓
-        const vents = hash2(Math.floor(x0 / 200), 0, 520) < 0.45
+        const vents = biome === 'vents'
+        // 熱泉區：冒著熱水的黑色礦物煙囪
+        if (vents) {
+          const n = 1 + Math.floor(r(25) * 2)
+          for (let i = 0; i < n; i++) {
+            place(
+              k.chimney!,
+              jitter(26 + i, 22),
+              lerp(-16, -3, r(28 + i)),
+              s.setScalar(0.8 + r(29 + i) * 0.9),
+              undefined,
+              0.1,
+              r(31 + i) * 6.28,
+            )
+          }
+        }
         if (r(1) < 0.7) {
           rock(
             jitter(12, 20),
@@ -667,6 +734,23 @@ export class Environment {
         }
       }
 
+      // 海綿花園：一叢叢發著微光的玻璃海綿
+      if (biome === 'sponge') {
+        const n = 2 + Math.floor(r(800) * 4)
+        for (let i = 0; i < n; i++) {
+          col.setHSL(0.55 + r(810 + i) * 0.1, 0.25, 0.85)
+          place(
+            k.glassSponge!,
+            jitter(820 + i, 24),
+            lerp(-16, -2, r(830 + i)),
+            s.setScalar(0.8 + r(840 + i) * 1.2),
+            col,
+            0.05,
+            r(850 + i) * 6.28,
+          )
+        }
+      }
+
       if (caveHere) {
         this.caveProps(cx, x0, placeAt, pick)
         this.caveBoulders(cx, x0, placeAt)
@@ -703,6 +787,16 @@ export class Environment {
       }
     }
     this.placeWrecks(cell, placeAt)
+    // 鯨落：深海平原上的一具鯨魚骨骸
+    const fx = (cell + 0.5) * CLUSTER
+    for (const probe of [fx - PROP_RANGE, fx, fx + PROP_RANGE]) {
+      const wx = whaleFallAt(probe)
+      if (wx === null || Math.abs(wx - fx) > PROP_RANGE || biomeAt(wx) !== 'whalefall') continue
+      if (this.placedWhale.has(wx)) continue
+      this.placedWhale.add(wx)
+      placeAt(k.whale!, wx, backdropFloorY(wx, -11) - 0.2, -11, s.setScalar(1.2), undefined, 0.15)
+    }
+    this.placedWhale.clear()
 
     for (const kd of Object.values(k)) kd.commit()
     this.fgRock.commit()
@@ -727,14 +821,26 @@ export class Environment {
     const k = this.kinds
     const s = new THREE.Vector3()
     const c: Column = { seabed: 0, cave: false, ceil: 0, floor: 0 }
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < 30; i++) {
       const r = (j: number) => hash2(cx, i * 16 + j, 540)
       const x = x0 + (r(0) - 0.5) * CLUSTER
       column(x, c)
       if (!c.cave) continue
+      // 晶洞和大洞室裡造景更密：一般洞窟只放前 14 個
+      const biome = caveBiomeAt(x)
+      if (i >= 14 && biome === 'cave') continue
       const height = (hasRoof(c) ? c.ceil : c.seabed) - c.floor
       if (height < 1.5) continue
-      const t = r(1)
+      // 晶洞裡大多是水晶，大洞室裡多是發光蕈
+      const t =
+        biome === 'crystal'
+          ? 0.6 + r(1) * 0.2
+          : biome === 'cavern'
+            ? r(1) < 0.5
+              ? r(1)
+              : 0.85
+            : r(1)
+      const big = biome === 'crystal' ? 2.2 : 1
       // 後半段靠背壁，前半段在遊玩平面前後
       const z = lerp(caveBackZ(x) + 0.5, 0.8, r(2) * r(2))
       const groundY = backdropFloorY(x, z)
@@ -756,7 +862,7 @@ export class Environment {
         if (sc > 0.25)
           placeAt(k.stalagmite!, x, groundY - 0.1, z, s.setScalar(sc), undefined, r(4) * 6.28)
       } else if (t < 0.8) {
-        const sc = Math.min(0.7 + r(3) * 0.9, (height * 0.35) / 2)
+        const sc = Math.min((0.7 + r(3) * 0.9) * big, (height * 0.35) / 2)
         if (sc > 0.25)
           placeAt(
             k.crystal!,
@@ -884,6 +990,10 @@ export class Environment {
    * dist：鏡頭到遊玩平面的距離；halfW/halfH：遊玩平面上可見範圍的一半；
    * cave：鏡頭跟隨的魚在洞窟裡的程度（0..1，平滑過渡）。
    */
+  private readonly placedWhale = new Set<number>()
+  /** 鏡頭在冰海的程度（平滑過渡）。 */
+  private icy = 0
+
   update(
     camera: THREE.Camera,
     focus: Focus,
@@ -894,7 +1004,10 @@ export class Environment {
   ): void {
     const depth = Math.max(0, -focus.y)
     const deep = this.u.uDeep.value
-    waterColor(depth, this.fogColor).lerp(CAVE_WATER, cave * 0.85)
+    this.icy += ((isIcy(focus.x) ? 1 : 0) - this.icy) * 0.02
+    waterColor(depth, this.fogColor)
+      .lerp(ICE_WATER, this.icy * 0.45 * (1 - smoothstep(0, 400, depth)))
+      .lerp(CAVE_WATER, cave * 0.85)
     const fog = this.scene.fog as THREE.Fog
     fog.color.copy(this.fogColor)
     fog.near = dist * lerp(0.85, 0.9, cave)
