@@ -5,6 +5,22 @@ import { PLAYER_SPECIES, SPECIES } from '@/game/sim/species'
 
 const BEST_KEY = 'fish-eat-fish:best'
 const DEX_KEY = 'fish-eat-fish:dex'
+const SETTINGS_KEY = 'fish-eat-fish:settings'
+
+/** 聲音設定：背景音樂與音效各自的開關。 */
+interface Settings {
+  music: boolean
+  sfx: boolean
+}
+
+function readSettings(): Settings {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? 'null') as Partial<Settings> | null
+    return { music: raw?.music ?? true, sfx: raw?.sfx ?? true }
+  } catch {
+    return { music: true, sfx: true }
+  }
+}
 
 /** 圖鑑紀錄：收集到（吃過）的魚種與各魚種吃掉的數量（依魚種 key 存，魚種順序改了也不會亂掉）。 */
 interface DexRecord {
@@ -54,6 +70,25 @@ export const useGameStore = defineStore('game', () => {
   const best = ref(readBest())
   const newBest = ref(false)
   const dex = reactive<DexRecord>(readDex())
+  const settings = reactive<Settings>(readSettings())
+
+  function saveSettings(): void {
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings))
+    } catch {
+      // 無痕模式等情況存不了，忽略
+    }
+  }
+
+  function toggleMusic(): void {
+    settings.music = !settings.music
+    saveSettings()
+  }
+
+  function toggleSfx(): void {
+    settings.sfx = !settings.sfx
+    saveSettings()
+  }
   /** 遊戲中剛發現的魚種，HUD 用來跳出提示；id 每次遞增，同一種魚也能重新觸發。 */
   const discovery = ref<{ species: number; id: number } | null>(null)
   let discoveryId = 0
@@ -118,6 +153,9 @@ export const useGameStore = defineStore('game', () => {
     best,
     newBest,
     dex,
+    settings,
+    toggleMusic,
+    toggleSfx,
     discovery,
     notice,
     warn,

@@ -68,6 +68,10 @@ export class Game {
   private acc = 0
   /** 已經收進圖鑑（吃過）的魚種；其他魚種在海裡會發出彩色的光。 */
   private readonly unlocked = new Set<number>([PLAYER_SPECIES])
+  private wasThreat = false
+  private wasBoost = false
+  private birdTimer = 0
+  private lastSize = 1
   private fps = 60
   private hudTimer = 0
   private sonar: HTMLCanvasElement | null = null
@@ -112,6 +116,16 @@ export class Game {
     this.renderer.unlocked = this.unlocked
   }
 
+  /** 背景音樂開關。 */
+  setMusic(on: boolean): void {
+    this.sfx.music.setEnabled(on)
+  }
+
+  /** 音效開關。 */
+  setSfx(on: boolean): void {
+    this.sfx.setEnabled(on)
+  }
+
   setSonarCanvas(el: HTMLCanvasElement | null): void {
     this.sonar = el
   }
@@ -141,10 +155,12 @@ export class Game {
             this.unlocked.add(ev.preySpecies)
             this.renderer.unlocked = this.unlocked
             this.hooks.onDiscover?.(ev.preySpecies)
+            this.sfx.unlock()
           }
           this.hooks.onEat?.(ev.preySpecies)
           const f = this.world.playerFish(LOCAL_ID)
-          this.sfx.gulp(f ? ev.preySize / f.size : 0.5)
+          if (SPECIES[ev.preySpecies]?.habitat === 'air') this.sfx.eatBird()
+          else this.sfx.gulp(f ? ev.preySize / f.size : 0.5)
         } else if (ev.type === 'splash') {
           if (this.audible(ev.x, 0)) {
             this.renderer.splash(ev.x, ev.size, ev.speed)
@@ -157,6 +173,7 @@ export class Game {
             this.hooks.onNotice?.(HURT_TEXT[ev.kind](SPECIES[ev.sourceSpecies]?.name ?? '牠'))
             if (ev.kind === 'venom') this.sfx.poison()
             else if (ev.kind === 'spike') this.sfx.hurt()
+            else if (ev.kind === 'slime') this.sfx.slime()
           }
         } else if (ev.type === 'shock') {
           this.renderer.shock(ev.x, ev.y, ev.radius)
@@ -174,11 +191,48 @@ export class Game {
     if (focus) this.lastFish = focus
     this.renderer.render(this.world, focus, dt, this.acc / STEP, !this.active)
 
+    if (focus) this.updateAudio(focus, dt)
+
     this.hudTimer -= dt
     if (this.hudTimer <= 0 && focus) {
       this.hudTimer = 0.1
       this.pushHud(focus)
       this.drawSonar(focus)
+    }
+  }
+
+  /** 依所在位置換背景音樂的氣氛；被盯上、開始衝刺、附近有海鳥時播提示音。 */
+  private updateAudio(me: Fish, dt: number): void {
+    const depth = -me.y
+    this.sfx.music.setMood(
+      inCave(me.x, me.y) ? 'cave' : depth < 120 ? 'shallow' : depth < 500 ? 'twilight' : 'abyss',
+    )
+    if (!this.active) {
+      this.lastSize = me.size
+      return
+    }
+    // 每長大一公尺響一聲
+    if (Math.floor(me.size) > Math.floor(this.lastSize)) this.sfx.grow()
+    this.lastSize = me.size
+    let threat = false
+    for (const f of this.world.fish) {
+      if (f.targetId === me.id) {
+        threat = true
+        break
+      }
+    }
+    if (threat && !this.wasThreat) this.sfx.threat()
+    this.wasThreat = threat
+    const boosting = this.inputs.get(LOCAL_ID)?.boost === true && me.stamina > 0.05
+    if (boosting && !this.wasBoost) this.sfx.dash()
+    this.wasBoost = boosting
+    this.birdTimer -= dt
+    if (this.birdTimer <= 0) {
+      this.birdTimer = 2 + Math.random() * 4
+      const bird = this.world.fish.find(
+        (f) => SPECIES[f.species]?.habitat === 'air' && this.audible(f.x, f.y),
+      )
+      if (bird) this.sfx.birdCall()
     }
   }
 
@@ -309,6 +363,7 @@ export class Game {
 
   dispose(): void {
     cancelAnimationFrame(this.raf)
+    this.sfx.music.dispose()
     this.controls.dispose()
     this.renderer.dispose()
   }

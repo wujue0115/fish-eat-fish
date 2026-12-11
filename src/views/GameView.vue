@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef } from 'vue'
+import { onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watchEffect } from 'vue'
 import { Game } from '@/game/Game'
 import { useGameStore } from '@/stores/game'
 import HudOverlay from '@/components/HudOverlay.vue'
@@ -7,6 +7,7 @@ import TouchControls from '@/components/TouchControls.vue'
 import MenuScreen from '@/components/MenuScreen.vue'
 import DeathScreen from '@/components/DeathScreen.vue'
 import DexScreen from '@/components/DexScreen.vue'
+import SoundToggles from '@/components/SoundToggles.vue'
 import { PLAYER_SPECIES, SPECIES } from '@/game/sim/species'
 
 const store = useGameStore()
@@ -43,6 +44,12 @@ onMounted(() => {
   observer = new ResizeObserver(() => game.value?.resize(el.clientWidth, el.clientHeight))
   observer.observe(el)
   game.value.resize(el.clientWidth, el.clientHeight)
+})
+
+// 聲音設定同步到遊戲
+watchEffect(() => {
+  game.value?.setMusic(store.settings.music)
+  game.value?.setSfx(store.settings.sfx)
 })
 
 onBeforeUnmount(() => {
@@ -87,6 +94,7 @@ function respawn(): void {
       @dex="dexOpen = true"
     />
     <DexScreen v-if="dexOpen" @close="dexOpen = false" />
+    <SoundToggles v-if="game && !dexOpen" />
   </div>
 </template>
 
