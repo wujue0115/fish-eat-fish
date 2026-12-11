@@ -1,0 +1,14 @@
+{
+  "name": "Fish Eat Fish｜深海獵食",
+  "short_name": "Fish Eat Fish",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#04182b",
+  "theme_color": "#04182b",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}
