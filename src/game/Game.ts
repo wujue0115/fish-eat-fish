@@ -29,6 +29,10 @@ export interface DeathInfo {
 export interface GameHooks {
   onHud(hud: HudState): void
   onDeath(info: DeathInfo): void
+  /** 某個魚種第一次出現在畫面上（每局每種只通知一次）。 */
+  onDiscover?(species: number): void
+  /** 玩家吃掉了某個魚種。 */
+  onEat?(species: number): void
 }
 
 const LOCAL_ID = 'local'
@@ -44,6 +48,8 @@ export class Game {
   private raf = 0
   private last = 0
   private acc = 0
+  /** 這一局已經通知過圖鑑的魚種。 */
+  private readonly reported = new Set<number>()
   private fps = 60
   private hudTimer = 0
   private sonar: HTMLCanvasElement | null = null
@@ -103,9 +109,11 @@ export class Game {
       if (!this.active && me) me.shield = SPAWN_SHIELD
       for (const ev of this.world.step(STEP, this.inputs)) {
         if (ev.type === 'eat' && ev.playerId === LOCAL_ID) {
+          this.hooks.onEat?.(ev.preySpecies)
           const f = this.world.playerFish(LOCAL_ID)
           this.sfx.gulp(f ? ev.preySize / f.size : 0.5)
         } else if (ev.type === 'playerDied' && ev.playerId === LOCAL_ID) {
+          this.hooks.onDiscover?.(ev.killerSpecies)
           this.handleDeath(ev.killerSpecies)
         }
       }
@@ -120,7 +128,19 @@ export class Game {
     if (this.hudTimer <= 0 && focus) {
       this.hudTimer = 0.1
       this.pushHud(focus)
+      if (this.active) this.findNewSpecies()
       this.drawSonar(focus)
+    }
+  }
+
+  /** 畫面上出現還沒通知過的魚種，就通知圖鑑。 */
+  private findNewSpecies(): void {
+    const v = this.renderer.view
+    for (const f of this.world.fish) {
+      if (f.playerId !== null || this.reported.has(f.species)) continue
+      if (Math.abs(f.x - v.x) > v.halfW || Math.abs(f.y - v.y) > v.halfH) continue
+      this.reported.add(f.species)
+      this.hooks.onDiscover?.(f.species)
     }
   }
 

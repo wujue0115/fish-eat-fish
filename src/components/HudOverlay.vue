@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, useTemplateRef } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import type { Game } from '@/game/Game'
 import { ZONES } from '@/game/sim/terrain'
+import { SPECIES } from '@/game/sim/species'
 import { useGameStore } from '@/stores/game'
 
 const props = defineProps<{ game: Game; isTouch: boolean }>()
@@ -19,11 +20,29 @@ const zones = ZONES.map((z, i) => ({
 onMounted(() => props.game.setSonarCanvas(sonar.value))
 onBeforeUnmount(() => props.game.setSonarCanvas(null))
 const isDev = import.meta.env.DEV
+
+// 發現新魚種時在畫面上方提示幾秒
+const toast = ref<{ name: string; id: number } | null>(null)
+let toastTimer = 0
+watch(
+  () => store.discovery,
+  (d) => {
+    if (!d) return
+    toast.value = { name: SPECIES[d.species]?.name ?? '', id: d.id }
+    clearTimeout(toastTimer)
+    toastTimer = window.setTimeout(() => (toast.value = null), 2800)
+  },
+)
+onBeforeUnmount(() => clearTimeout(toastTimer))
 </script>
 
 <template>
   <div class="hud">
     <div class="vignette" :class="{ on: store.hud.threat }" />
+    <div v-if="toast" :key="toast.id" class="toast">
+      <small>新發現</small><b>{{ toast.name }}</b
+      ><span>已加入圖鑑</span>
+    </div>
 
     <div class="stats">
       <div class="big">{{ store.hud.size.toFixed(2) }}<small> m</small></div>
@@ -174,6 +193,54 @@ const isDev = import.meta.env.DEV
 .depth-label {
   margin-top: 6px;
   font-size: 12px;
+}
+.toast {
+  position: absolute;
+  top: calc(16px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: rgba(4, 24, 40, 0.75);
+  border: 1px solid rgba(255, 241, 194, 0.45);
+  backdrop-filter: blur(6px);
+  font-size: 13px;
+  white-space: nowrap;
+  /* 每次發現新魚種都會重新掛載，從頭播放：淡入、停留、淡出 */
+  animation: toast 2.8s ease-out both;
+}
+.toast small {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #ffb35c;
+  color: #0a1626;
+  font-size: 11px;
+  font-weight: 800;
+}
+.toast b {
+  color: #fff1c2;
+  font-size: 15px;
+}
+.toast span {
+  opacity: 0.75;
+}
+@keyframes toast {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -12px);
+  }
+  10%,
+  85% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -12px);
+  }
 }
 .warn {
   position: absolute;

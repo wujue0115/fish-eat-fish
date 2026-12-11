@@ -1,24 +1,37 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, shallowRef, useTemplateRef } from 'vue'
+import { onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef } from 'vue'
 import { Game } from '@/game/Game'
 import { useGameStore } from '@/stores/game'
 import HudOverlay from '@/components/HudOverlay.vue'
 import TouchControls from '@/components/TouchControls.vue'
 import MenuScreen from '@/components/MenuScreen.vue'
 import DeathScreen from '@/components/DeathScreen.vue'
+import DexScreen from '@/components/DexScreen.vue'
+import { PLAYER_SPECIES, SPECIES } from '@/game/sim/species'
 
 const store = useGameStore()
 const canvas = useTemplateRef<HTMLCanvasElement>('canvas')
 const game = shallowRef<Game | null>(null)
 const isTouch = window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window
 const webglError = shallowRef('')
+const dexOpen = ref(false)
+const dexTotal = SPECIES.length - (PLAYER_SPECIES >= 0 ? 1 : 0)
 let observer: ResizeObserver | null = null
 
 onMounted(() => {
   const el = canvas.value
   if (!el) return
   try {
-    game.value = new Game(el, { onHud: store.setHud, onDeath: store.die }, isTouch)
+    game.value = new Game(
+      el,
+      {
+        onHud: store.setHud,
+        onDeath: store.die,
+        onDiscover: store.discover,
+        onEat: store.recordEat,
+      },
+      isTouch,
+    )
   } catch (e) {
     webglError.value = e instanceof Error ? e.message : String(e)
     return
@@ -54,19 +67,24 @@ function respawn(): void {
       <TouchControls v-if="isTouch" :controls="game.controls" :stamina="store.hud.stamina" />
     </template>
     <MenuScreen
-      v-if="store.phase === 'menu'"
+      v-if="store.phase === 'menu' && !dexOpen"
       :is-touch="isTouch"
       :best="store.best"
       :error="webglError"
+      :dex-found="store.dex.seen.length"
+      :dex-total="dexTotal"
       @start="start"
+      @dex="dexOpen = true"
     />
     <DeathScreen
-      v-if="store.phase === 'dead' && store.death"
+      v-if="store.phase === 'dead' && store.death && !dexOpen"
       :info="store.death"
       :best="store.best"
       :new-best="store.newBest"
       @respawn="respawn"
+      @dex="dexOpen = true"
     />
+    <DexScreen v-if="dexOpen" @close="dexOpen = false" />
   </div>
 </template>
 

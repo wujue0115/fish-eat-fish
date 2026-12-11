@@ -1,8 +1,14 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted } from 'vue'
 
-const props = defineProps<{ isTouch: boolean; best: number; error: string }>()
-const emit = defineEmits<{ start: [] }>()
+const props = defineProps<{
+  isTouch: boolean
+  best: number
+  error: string
+  dexFound: number
+  dexTotal: number
+}>()
+const emit = defineEmits<{ start: []; dex: [] }>()
 
 function onKey(e: KeyboardEvent): void {
   if (props.error) return
@@ -35,6 +41,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           <span>開始潛水</span>
         </button>
         <p v-if="!isTouch" class="hint">或按 <kbd>Enter</kbd></p>
+        <button class="dex-btn" @click="emit('dex')">
+          魚類圖鑑 <span>{{ dexFound }} / {{ dexTotal }}</span>
+        </button>
         <p v-if="best > 0" class="best">
           最高分 <b>{{ best.toLocaleString() }}</b>
         </p>
@@ -195,6 +204,30 @@ kbd {
   font-family: inherit;
   font-size: 12px;
   background: rgba(255, 255, 255, 0.08);
+}
+.dex-btn {
+  margin-top: 14px;
+  padding: 8px 18px;
+  border: 1px solid rgba(255, 241, 194, 0.45);
+  border-radius: 999px;
+  background: rgba(4, 24, 40, 0.55);
+  backdrop-filter: blur(6px);
+  color: #fff1c2;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.dex-btn:hover {
+  background: rgba(255, 241, 194, 0.16);
+}
+.dex-btn span {
+  margin-left: 6px;
+  font-weight: 400;
+  opacity: 0.75;
+  letter-spacing: 0;
 }
 .best {
   margin: 12px 0 0;

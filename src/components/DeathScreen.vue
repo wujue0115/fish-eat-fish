@@ -2,7 +2,7 @@
 import type { DeathInfo } from '@/game/Game'
 
 defineProps<{ info: DeathInfo; best: number; newBest: boolean }>()
-defineEmits<{ respawn: [] }>()
+defineEmits<{ respawn: []; dex: [] }>()
 </script>
 
 <template>
@@ -16,6 +16,7 @@ defineEmits<{ respawn: [] }>()
       </div>
       <p class="best">{{ newBest ? '新紀錄！' : `最高分 ${best.toLocaleString()}` }}</p>
       <button class="again" @click="$emit('respawn')">再來一次</button>
+      <button class="dex" @click="$emit('dex')">魚類圖鑑</button>
     </div>
   </div>
 </template>
@@ -68,6 +69,18 @@ h2 {
   font-weight: 700;
   color: #02202e;
   background: linear-gradient(#a5f3fc, #22d3ee);
+  cursor: pointer;
+}
+.dex {
+  margin-top: 10px;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid rgba(160, 230, 255, 0.3);
+  border-radius: 12px;
+  background: transparent;
+  color: #cdeeff;
+  font: inherit;
+  font-size: 14px;
   cursor: pointer;
 }
 </style>

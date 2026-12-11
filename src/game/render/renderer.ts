@@ -132,6 +132,8 @@ export class GameRenderer {
   private readonly camPos = new THREE.Vector3()
   private readonly camLook = new THREE.Vector3()
   private readonly lastFocus: Focus = { x: 0, y: -15, size: 1, vx: 0 }
+  /** 目前畫面在遊玩平面上看得到的範圍（中心與半寬、半高），用來判斷魚有沒有出現在畫面上。 */
+  readonly view = { x: 0, y: 0, halfW: 1, halfH: 1 }
   private camReady = false
   private lead = 0
   private dist = 30
@@ -231,6 +233,10 @@ export class GameRenderer {
       this.lastFocus.vx = focusFish.vx
     }
     const [halfW, halfH] = this.updateCamera(dt)
+    this.view.x = this.camLook.x
+    this.view.y = this.camLook.y
+    this.view.halfW = halfW
+    this.view.halfH = halfH
     this.env.update(this.camera, this.lastFocus, this.dist, halfW, halfH)
     this.outline.render(this.renderer, this.scene, this.camera)
   }

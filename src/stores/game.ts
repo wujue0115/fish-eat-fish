@@ -1,8 +1,25 @@
 import { defineStore } from 'pinia'
 import { reactive, ref } from 'vue'
 import type { DeathInfo, HudState } from '@/game/Game'
+import { PLAYER_SPECIES, SPECIES } from '@/game/sim/species'
 
 const BEST_KEY = 'fish-eat-fish:best'
+const DEX_KEY = 'fish-eat-fish:dex'
+
+/** 圖鑑紀錄：發現過的魚種與各魚種吃掉的數量（依魚種 key 存，魚種順序改了也不會亂掉）。 */
+interface DexRecord {
+  seen: string[]
+  eaten: Record<string, number>
+}
+
+function readDex(): DexRecord {
+  try {
+    const raw = JSON.parse(localStorage.getItem(DEX_KEY) ?? 'null') as Partial<DexRecord> | null
+    return { seen: raw?.seen ?? [], eaten: raw?.eaten ?? {} }
+  } catch {
+    return { seen: [], eaten: {} }
+  }
+}
 
 function readBest(): number {
   try {
@@ -28,6 +45,33 @@ export const useGameStore = defineStore('game', () => {
   const death = ref<DeathInfo | null>(null)
   const best = ref(readBest())
   const newBest = ref(false)
+  const dex = reactive<DexRecord>(readDex())
+  /** 遊戲中剛發現的魚種，HUD 用來跳出提示；id 每次遞增，同一種魚也能重新觸發。 */
+  const discovery = ref<{ species: number; id: number } | null>(null)
+  let discoveryId = 0
+
+  function saveDex(): void {
+    try {
+      localStorage.setItem(DEX_KEY, JSON.stringify(dex))
+    } catch {
+      // 無痕模式等情況存不了，忽略
+    }
+  }
+
+  function discover(species: number): void {
+    const sp = SPECIES[species]
+    if (!sp || species === PLAYER_SPECIES || dex.seen.includes(sp.key)) return
+    dex.seen.push(sp.key)
+    saveDex()
+    discovery.value = { species, id: ++discoveryId }
+  }
+
+  function recordEat(species: number): void {
+    const sp = SPECIES[species]
+    if (!sp || species === PLAYER_SPECIES) return
+    dex.eaten[sp.key] = (dex.eaten[sp.key] ?? 0) + 1
+    saveDex()
+  }
 
   function setHud(h: HudState): void {
     Object.assign(hud, h)
@@ -52,5 +96,18 @@ export const useGameStore = defineStore('game', () => {
     }
   }
 
-  return { phase, hud, death, best, newBest, setHud, play, die }
+  return {
+    phase,
+    hud,
+    death,
+    best,
+    newBest,
+    dex,
+    discovery,
+    setHud,
+    play,
+    die,
+    discover,
+    recordEat,
+  }
 })
