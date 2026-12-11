@@ -37,6 +37,7 @@ onMounted(() => {
     webglError.value = e instanceof Error ? e.message : String(e)
     return
   }
+  game.value.setUnlocked(store.dex.seen)
   // 開發模式下方便在主控台除錯，例如傳送到深海
   if (import.meta.env.DEV) (window as unknown as { __game: Game }).__game = game.value
   observer = new ResizeObserver(() => game.value?.resize(el.clientWidth, el.clientHeight))

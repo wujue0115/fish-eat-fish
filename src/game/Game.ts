@@ -2,8 +2,8 @@ import { Sfx } from './audio'
 import { Controls } from './input/controls'
 import { GameRenderer } from './render/renderer'
 import { clamp } from './sim/math'
-import { SPECIES } from './sim/species'
-import { inCave, zoneIndexAt } from './sim/terrain'
+import { PLAYER_SPECIES, SPECIES } from './sim/species'
+import { BIOME_NAMES, biomeHere, inCave, zoneIndexAt } from './sim/terrain'
 import { sonarRange, SPAWN_SHIELD, World, type Fish, type PlayerInput } from './sim/world'
 
 export interface HudState {
@@ -14,6 +14,8 @@ export interface HudState {
   zone: number
   /** 在洞窟裡。 */
   cave: boolean
+  /** 目前所在的生態域名稱。 */
+  biome: string
   stamina: number
   threat: boolean
   shield: boolean
@@ -35,7 +37,7 @@ export interface DeathInfo {
 export interface GameHooks {
   onHud(hud: HudState): void
   onDeath(info: DeathInfo): void
-  /** 某個魚種第一次出現在畫面上（每局每種只通知一次）。 */
+  /** 第一次吃到某個魚種：收進圖鑑。 */
   onDiscover?(species: number): void
   /** 玩家吃掉了某個魚種。 */
   onEat?(species: number): void
@@ -64,8 +66,8 @@ export class Game {
   private raf = 0
   private last = 0
   private acc = 0
-  /** 這一局已經通知過圖鑑的魚種。 */
-  private readonly reported = new Set<number>()
+  /** 已經收進圖鑑（吃過）的魚種；其他魚種在海裡會發出彩色的光。 */
+  private readonly unlocked = new Set<number>([PLAYER_SPECIES])
   private fps = 60
   private hudTimer = 0
   private sonar: HTMLCanvasElement | null = null
@@ -79,6 +81,7 @@ export class Game {
   ) {
     this.renderer = new GameRenderer(canvas, lowPower)
     this.controls = new Controls(canvas)
+    this.renderer.unlocked = this.unlocked
     this.world.addPlayer(LOCAL_ID)
     this.world.step(STEP)
     this.raf = requestAnimationFrame(this.frame)
@@ -98,6 +101,15 @@ export class Game {
     this.world.respawnPlayer(LOCAL_ID)
     this.active = true
     this.controls.enabled = true
+  }
+
+  /** 圖鑑裡已經有的魚種（魚種 key）。 */
+  setUnlocked(keys: readonly string[]): void {
+    this.unlocked.clear()
+    SPECIES.forEach((sp, i) => {
+      if (i === PLAYER_SPECIES || keys.includes(sp.key)) this.unlocked.add(i)
+    })
+    this.renderer.unlocked = this.unlocked
   }
 
   setSonarCanvas(el: HTMLCanvasElement | null): void {
@@ -125,17 +137,23 @@ export class Game {
       if (!this.active && me) me.shield = SPAWN_SHIELD
       for (const ev of this.world.step(STEP, this.inputs)) {
         if (ev.type === 'eat' && ev.playerId === LOCAL_ID) {
+          if (!this.unlocked.has(ev.preySpecies)) {
+            this.unlocked.add(ev.preySpecies)
+            this.renderer.unlocked = this.unlocked
+            this.hooks.onDiscover?.(ev.preySpecies)
+          }
           this.hooks.onEat?.(ev.preySpecies)
           const f = this.world.playerFish(LOCAL_ID)
           this.sfx.gulp(f ? ev.preySize / f.size : 0.5)
         } else if (ev.type === 'splash') {
-          this.renderer.splash(ev.x, ev.size, ev.speed)
-          this.sfx.splash((ev.speed * Math.sqrt(ev.size)) / 25)
+          if (this.audible(ev.x, 0)) {
+            this.renderer.splash(ev.x, ev.size, ev.speed)
+            this.sfx.splash((ev.speed * Math.sqrt(ev.size)) / 25)
+          }
         } else if (ev.type === 'hurt') {
           const f = this.world.getFish(ev.fishId)
           this.renderer.hurtFlash(ev.x, ev.y, f?.size ?? 1, ev.kind)
           if (ev.playerId === LOCAL_ID) {
-            this.hooks.onDiscover?.(ev.sourceSpecies)
             this.hooks.onNotice?.(HURT_TEXT[ev.kind](SPECIES[ev.sourceSpecies]?.name ?? '牠'))
             if (ev.kind === 'venom') this.sfx.poison()
             else if (ev.kind === 'spike') this.sfx.hurt()
@@ -146,7 +164,6 @@ export class Game {
         } else if (ev.type === 'puff') {
           if (this.audible(ev.x, ev.y)) this.sfx.pop()
         } else if (ev.type === 'playerDied' && ev.playerId === LOCAL_ID) {
-          this.hooks.onDiscover?.(ev.killerSpecies)
           this.handleDeath(ev.killerSpecies)
         }
       }
@@ -161,7 +178,6 @@ export class Game {
     if (this.hudTimer <= 0 && focus) {
       this.hudTimer = 0.1
       this.pushHud(focus)
-      if (this.active) this.findNewSpecies()
       this.drawSonar(focus)
     }
   }
@@ -170,17 +186,6 @@ export class Game {
   private audible(x: number, y: number): boolean {
     const v = this.renderer.view
     return Math.abs(x - v.x) < v.halfW * 1.2 && Math.abs(y - v.y) < v.halfH * 1.2
-  }
-
-  /** 畫面上出現還沒通知過的魚種，就通知圖鑑。 */
-  private findNewSpecies(): void {
-    const v = this.renderer.view
-    for (const f of this.world.fish) {
-      if (f.playerId !== null || this.reported.has(f.species)) continue
-      if (Math.abs(f.x - v.x) > v.halfW || Math.abs(f.y - v.y) > v.halfH) continue
-      this.reported.add(f.species)
-      this.hooks.onDiscover?.(f.species)
-    }
   }
 
   private buildInput(me: Fish | undefined): PlayerInput {
@@ -229,6 +234,7 @@ export class Game {
       depth,
       zone: zoneIndexAt(depth),
       cave: inCave(me.x, me.y),
+      biome: me.y > 0 ? '海面上' : BIOME_NAMES[biomeHere(me.x, me.y)],
       stamina: me.stamina,
       threat,
       shield: me.shield > 0,

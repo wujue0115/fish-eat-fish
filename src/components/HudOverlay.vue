@@ -9,19 +9,21 @@ const props = defineProps<{ game: Game; isTouch: boolean }>()
 const store = useGameStore()
 const sonar = useTemplateRef<HTMLCanvasElement>('sonar')
 
-const MAX_DEPTH = 1000
-const depthPct = computed(() => Math.min(100, (store.hud.depth / MAX_DEPTH) * 100))
+// 深度條用開根號的刻度：淺海分得細，最深的海溝也放得下
+const MAX_DEPTH = 8000
+const scale = (d: number) => Math.min(100, Math.sqrt(Math.max(0, d) / MAX_DEPTH) * 100)
+const depthPct = computed(() => scale(store.hud.depth))
 const zones = ZONES.map((z, i) => ({
   name: z.name,
-  top: (z.top / MAX_DEPTH) * 100,
-  bottom: ((ZONES[i + 1]?.top ?? MAX_DEPTH) / MAX_DEPTH) * 100,
+  top: scale(z.top),
+  bottom: scale(ZONES[i + 1]?.top ?? MAX_DEPTH),
 }))
 
 onMounted(() => props.game.setSonarCanvas(sonar.value))
 onBeforeUnmount(() => props.game.setSonarCanvas(null))
 const isDev = import.meta.env.DEV
 
-// 發現新魚種時在畫面上方提示幾秒
+// 吃到新魚種時在畫面上方提示幾秒
 const toast = ref<{ name: string; id: number } | null>(null)
 let toastTimer = 0
 watch(
@@ -53,9 +55,10 @@ onBeforeUnmount(() => clearTimeout(noticeTimer))
 <template>
   <div class="hud">
     <div class="vignette" :class="{ on: store.hud.threat }" />
+    <div v-if="notice" :key="'hurt' + notice.id" class="hurt-flash" />
     <div v-if="toast" :key="toast.id" class="toast">
-      <small>新發現</small><b>{{ toast.name }}</b
-      ><span>已加入圖鑑</span>
+      <small>解鎖新魚種</small><b>{{ toast.name }}</b
+      ><span>已收進圖鑑</span>
     </div>
 
     <div class="stats">
@@ -63,6 +66,7 @@ onBeforeUnmount(() => clearTimeout(noticeTimer))
       <div class="depth-now">
         深度 <b>{{ Math.round(store.hud.depth) }}</b> m
         <span class="zone">{{ store.hud.cave ? '洞窟' : zones[store.hud.zone]?.name }}</span>
+        <span class="biome">{{ store.hud.biome }}</span>
       </div>
       <div class="row">分數 {{ store.hud.score.toLocaleString() }}</div>
       <div class="row">吃掉 {{ store.hud.kills }}</div>
@@ -114,7 +118,8 @@ onBeforeUnmount(() => clearTimeout(noticeTimer))
 .vignette {
   position: absolute;
   inset: 0;
-  box-shadow: inset 0 0 120px 30px rgba(255, 40, 60, 0.55);
+  /* 被追殺是黃色警示；受傷才閃紅色（hurt-flash） */
+  box-shadow: inset 0 0 120px 30px rgba(255, 200, 40, 0.5);
   opacity: 0;
   transition: opacity 0.3s;
 }
@@ -125,6 +130,21 @@ onBeforeUnmount(() => clearTimeout(noticeTimer))
 @keyframes pulse {
   50% {
     opacity: 0.45;
+  }
+}
+.hurt-flash {
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 140px 40px rgba(255, 30, 50, 0.7);
+  animation: hurt 0.7s ease-out both;
+  pointer-events: none;
+}
+@keyframes hurt {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
   }
 }
 .stats {
@@ -147,6 +167,13 @@ onBeforeUnmount(() => clearTimeout(noticeTimer))
 }
 .depth-now b {
   font-size: 22px;
+}
+.depth-now .biome {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.14);
+  font-size: 0.85em;
 }
 .depth-now .zone {
   margin-left: 6px;
@@ -296,7 +323,7 @@ onBeforeUnmount(() => clearTimeout(noticeTimer))
   left: 50%;
   transform: translateX(-50%);
   font-weight: 700;
-  color: #fecaca;
+  color: #fde68a;
 }
 .stamina {
   position: absolute;

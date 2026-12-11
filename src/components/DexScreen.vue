@@ -37,7 +37,8 @@ const selected = ref<Entry | null>(null)
 
 function depthText(sp: Species): string {
   if (sp.habitat === 'cave') return '只在洞窟裡'
-  return sp.maxDepth >= 2000 ? `${sp.minDepth} m 以下` : `${sp.minDepth}–${sp.maxDepth} m`
+  if (sp.habitat === 'air') return '海面上空'
+  return sp.maxDepth >= 4000 ? `${sp.minDepth} m 以下` : `${sp.minDepth}–${sp.maxDepth} m`
 }
 
 function onKey(e: KeyboardEvent): void {
@@ -65,7 +66,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         <div>
           <h2>魚類圖鑑</h2>
           <p class="progress">
-            已發現 <b>{{ found }}</b> / {{ entries.length }}
+            已收集 <b>{{ found }}</b> / {{ entries.length }}
             <span class="bar"><i :style="{ width: `${(found / entries.length) * 100}%` }" /></span>
           </p>
         </div>
@@ -89,7 +90,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           </button>
         </li>
       </ul>
-      <p class="foot">魚第一次出現在畫面上時就會記錄到圖鑑。</p>
+      <p class="foot">吃到一種魚才會把牠收進圖鑑。還沒收集的魚在海裡會發出彩色的光。</p>
     </section>
 
     <div v-if="selected" class="detail" @click.self="selected = null">

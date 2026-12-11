@@ -6,7 +6,7 @@ import { PLAYER_SPECIES, SPECIES } from '@/game/sim/species'
 const BEST_KEY = 'fish-eat-fish:best'
 const DEX_KEY = 'fish-eat-fish:dex'
 
-/** 圖鑑紀錄：發現過的魚種與各魚種吃掉的數量（依魚種 key 存，魚種順序改了也不會亂掉）。 */
+/** 圖鑑紀錄：收集到（吃過）的魚種與各魚種吃掉的數量（依魚種 key 存，魚種順序改了也不會亂掉）。 */
 interface DexRecord {
   seen: string[]
   eaten: Record<string, number>
@@ -15,7 +15,11 @@ interface DexRecord {
 function readDex(): DexRecord {
   try {
     const raw = JSON.parse(localStorage.getItem(DEX_KEY) ?? 'null') as Partial<DexRecord> | null
-    return { seen: raw?.seen ?? [], eaten: raw?.eaten ?? {} }
+    const eaten = raw?.eaten ?? {}
+    // 圖鑑改成吃到才算收集：舊紀錄裡只看過、沒吃過的魚種不算
+    const seen = (raw?.seen ?? []).filter((k) => (eaten[k] ?? 0) > 0)
+    for (const k of Object.keys(eaten)) if (!seen.includes(k)) seen.push(k)
+    return { seen, eaten }
   } catch {
     return { seen: [], eaten: {} }
   }
@@ -38,6 +42,7 @@ export const useGameStore = defineStore('game', () => {
     depth: 0,
     zone: 0,
     cave: false,
+    biome: '',
     stamina: 1,
     threat: false,
     shield: false,
