@@ -76,7 +76,7 @@ function waveMaterial(
 }
 
 /**
- * 天空的風景：天色漸層、太陽、兩層會飄動的卡通雲、遠方的海平面與島嶼剪影、幾隻海鷗。
+ * 天空的風景：天色漸層、太陽、兩層會飄動的卡通積雲、遠方的海平面與島嶼剪影。
  * 全部在 shader 裡依世界座標畫出來，尺寸以畫面半高為單位，鏡頭拉遠拉近時看起來一樣大；
  * 越遠的東西跟著鏡頭走得越多（視差），看起來才有遠近。
  */
@@ -156,20 +156,38 @@ const SKY_FRAG = `
     col += uSun * 0.45 * exp(-ds * ds * 18.0);
     col = mix(col, uSun, smoothstep(0.062, 0.056, ds));
 
-    // 雲：遠的一層小而淡、近的一層大而白；邊緣清楚，底部帶一點陰影
-    for (int i = 0; i < 2; i++) {
-      float fi = float(i);
-      float f = 0.08 + fi * 0.18;
-      vec2 q = vec2(px(f) + uTime * (0.006 + fi * 0.006), y);
-      float lo = 0.16 + fi * 0.16;
-      float band = smoothstep(lo, lo + 0.1, y) * smoothstep(lo + 0.5, lo + 0.25, y);
-      vec2 sc = vec2(0.9 - fi * 0.35, 3.2 - fi * 1.2);
-      float n = fbm(q * sc + fi * 31.0) * band;
-      float a = smoothstep(0.47, 0.5, n);
-      float under = fbm((q + vec2(0.0, 0.035)) * sc + fi * 31.0) * band;
-      vec3 cc = mix(uCloudShade, uCloud, smoothstep(0.45, 0.56, under));
-      cc = mix(cc, uHorizon, (1.0 - fi) * 0.35);
-      col = mix(col, cc, a);
+    // 雲：一朵朵由幾個圓疊成的積雲，底部平、頂部蓬鬆；遠的一層小而淡，近的一層大而白
+    for (int L = 0; L < 2; L++) {
+      float fl = float(L);
+      float f = 0.06 + fl * 0.14;
+      float u = px(f) + uTime * (0.004 + fl * 0.004);
+      float cellW = 0.7 + fl * 0.5;
+      float ci = floor(u / cellW);
+      for (int k = -1; k <= 1; k++) {
+        float id = ci + float(k) + fl * 101.0;
+        if (hash1(id * 1.7) > 0.55) continue;
+        float s = (0.07 + hash1(id * 2.3) * 0.06) * (1.0 + fl * 0.7);
+        vec2 cc = vec2((ci + float(k) + 0.25 + hash1(id * 3.1) * 0.5) * cellW,
+                       0.22 + fl * 0.14 + hash1(id * 4.7) * 0.22);
+        vec2 q = vec2(u, y) - cc;
+        // 幾個圓：中間大、兩側小，底部切平
+        float d = 1e3;
+        for (int j = 0; j < 5; j++) {
+          float fj = float(j);
+          float ox = (fj - 2.0) * s * 0.75 + (hash1(id + fj * 9.1) - 0.5) * s * 0.3;
+          float r = s * (1.0 - abs(fj - 2.0) * 0.22) * (0.8 + hash1(id + fj * 5.3) * 0.35);
+          float oy = r * 0.35;
+          d = min(d, length(q - vec2(ox, oy)) - r);
+        }
+        d = max(d, -q.y - s * 0.05);
+        float aa = fwidth(d) * 1.5;
+        float a = 1.0 - smoothstep(-aa, aa, d);
+        if (a <= 0.0) continue;
+        // 頂部亮、底部帶一點藍灰陰影
+        vec3 cl = mix(uCloudShade, uCloud, smoothstep(-s * 0.05, s * 0.6, q.y));
+        cl = mix(cl, uHorizon, (1.0 - fl) * 0.35);
+        col = mix(col, cl, a);
+      }
     }
 
     // 遠方的島嶼：兩層剪影，遠的偏藍灰、近的偏青綠，都站在海平線上
@@ -190,18 +208,6 @@ const SKY_FRAG = `
       col = mix(col, vec3(1.0), glint * 0.35 * (1.0 - k * 0.5));
     }
 
-    // 海鷗：幾隻在天上慢慢飛、拍翅膀
-    for (int i = 0; i < 3; i++) {
-      float fi = float(i);
-      float bx = uCam.x + (fract(hash1(fi * 7.1) + uTime * (0.012 + fi * 0.004)) * 2.6 - 1.3) * uCam.z;
-      float by = (0.28 + hash1(fi * 3.3) * 0.25 + sin(uTime * 0.7 + fi) * 0.02) * H;
-      vec2 d = (vW - vec2(bx, by)) / (0.022 * H);
-      float flap = 0.35 + 0.35 * sin(uTime * 7.0 + fi * 2.0);
-      float wing = abs(d.x) * flap - abs(d.x) * abs(d.x) * 0.25;
-      float bird = step(abs(d.x), 1.2) * step(abs(d.y - wing), 0.16);
-      col = mix(col, vec3(0.16, 0.2, 0.26), bird * 0.85);
-    }
-
     gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -219,6 +225,8 @@ export class WaterSurface {
     const sky = new THREE.Mesh(
       strip(400, 0, new THREE.Color(0xffffff), new THREE.Color(0xffffff)),
       new THREE.ShaderMaterial({
+        // 不寫入深度、最先畫：冰山這類比遊玩平面遠、露出水面的東西才畫得在天空前面
+        depthWrite: false,
         vertexShader: SKY_VERT,
         fragmentShader: SKY_FRAG,
         uniforms: {
@@ -255,6 +263,7 @@ export class WaterSurface {
       ),
     )
     glow.position.z = -0.5
+    sky.renderOrder = -10
     this.meshes = [sky, line, glow]
     for (const m of this.meshes) m.frustumCulled = false
     scene.add(sky, line, glow)
