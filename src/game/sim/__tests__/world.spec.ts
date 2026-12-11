@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { SpatialHash } from '../spatialHash'
 import { SPECIES } from '../species'
 import { column, floorY, hasRoof, SPAWN_POINT, waterSpan } from '../terrain'
-import { growSize, World } from '../world'
+import { growSize, sonarRange, World } from '../world'
 
 const sardine = SPECIES.findIndex((s) => s.key === 'sardine')
 const shark = SPECIES.findIndex((s) => s.key === 'shark')
@@ -139,5 +139,24 @@ describe('World', () => {
     r.y = -0.4
     for (let i = 0; i < 60; i++) w2.step(1 / 60, new Map([['p3', { x: 0, y: 0.15, boost: false }]]))
     expect(r.y).toBeLessThanOrEqual(0)
+  })
+
+  it('開局之後，新生成的魚不會出現在雷達範圍（也就是畫面）裡', () => {
+    const w = new World(5)
+    const p = w.addPlayer('p1')
+    p.shield = 1e9
+    w.step(1 / 60)
+    const known = new Set(w.fish.map((f) => f.id))
+    let spawned = 0
+    for (let i = 0; i < 60 * 40; i++) {
+      w.step(1 / 60, new Map([['p1', { x: 1, y: 0, boost: true }]]))
+      for (const f of w.fish) {
+        if (known.has(f.id)) continue
+        known.add(f.id)
+        spawned++
+        expect(Math.hypot(f.x - p.x, f.y - p.y)).toBeGreaterThan(sonarRange(p.size))
+      }
+    }
+    expect(spawned).toBeGreaterThan(50)
   })
 })

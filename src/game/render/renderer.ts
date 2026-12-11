@@ -9,8 +9,8 @@ import { buildFishGeometry } from './fishGeometry'
 import { FishOutlinePass, fishMaskMaterial } from './outlinePass'
 import { haloTexture, toonGradient, WIGGLE_GLSL, type StyleUniforms } from './style'
 
-/** 鏡頭略微俯視，讓側視角也看得出立體感與魚尾擺動。 */
-const CAMERA_TILT = 0.14
+/** 鏡頭略微俯視，讓側視角也看得出立體感與魚尾擺動；太俯視的話沙地會佔掉大半個畫面。 */
+const CAMERA_TILT = 0.07
 
 interface Pose {
   yaw: number

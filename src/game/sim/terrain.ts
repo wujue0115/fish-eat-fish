@@ -154,12 +154,17 @@ export function biomeAt(x: number): Biome {
   return n < -0.35 ? 'meadow' : n < 0.05 ? 'reef' : n < 0.4 ? 'kelp' : 'rocky'
 }
 
-/** 洞窟背壁所在的 z：比它更靠鏡頭的海床就是洞窟地板。 */
+/** 洞窟背壁平均所在的 z：比它更靠鏡頭的海床就是洞窟地板。 */
 export const CAVE_BACK_Z = -7
 /** 洞頂岩層往後延伸到這裡，蓋住背壁的上半部。 */
-export const CAVE_ROOF_BACK_Z = -11
-/** 洞頂岩層的切面（面向鏡頭）的 z。 */
-export const CAVE_ROOF_FRONT_Z = 1.5
+export const CAVE_ROOF_BACK_Z = -12.5
+/** 洞頂岩層面向鏡頭的岩面平均所在的 z。 */
+export const CAVE_ROOF_FRONT_Z = 1.6
+
+/** 洞窟背壁在 x 處的 z：前後彎曲，牆才不會是一直線。 */
+export function caveBackZ(x: number): number {
+  return CAVE_BACK_Z + valueNoise2(x * 0.06, 0.3, 621) * 1.6 + valueNoise2(x * 0.25, 0.7, 622) * 0.5
+}
 
 /**
  * 背景與前景的海床（只用於畫面）。z = 0 是遊玩平面；z < 0 在後方，地勢起伏、慢慢隆起；
@@ -167,12 +172,18 @@ export const CAVE_ROOF_FRONT_Z = 1.5
  */
 export function backdropFloorY(x: number, z: number): number {
   const c = column(x)
-  const caveHere = c.cave && z > CAVE_BACK_Z - 2.5
-  const f = caveHere
-    ? z > CAVE_BACK_Z
-      ? c.floor
-      : lerp(c.seabed, c.floor, (z - CAVE_BACK_Z + 2.5) / 2.5)
-    : c.seabed
+  const wall = c.cave ? caveBackZ(x) : 0
+  const caveHere = c.cave && z > wall - 2.5
+  let f = c.seabed
+  if (caveHere) {
+    if (z > wall) {
+      // 洞窟地板凹凸不平（遊玩平面上保持和碰撞一致；只往下凹，才不會從岩頂穿出）
+      const away = Math.min(1, Math.abs(z) / 2.5)
+      f = c.floor - (valueNoise2(x * 0.35, z * 0.45, 623) + 1) * 0.3 * away
+    } else {
+      f = lerp(c.seabed, c.floor, smoothstep(wall - 2.5, wall, z))
+    }
+  }
   if (z >= 0) return f - z * 0.15
   const back = -z
   // 洞窟旁的海床要接得上洞頂岩層，起伏從岩層後方才開始

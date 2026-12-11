@@ -4,7 +4,7 @@ import { GameRenderer } from './render/renderer'
 import { clamp } from './sim/math'
 import { SPECIES } from './sim/species'
 import { inCave, zoneIndexAt } from './sim/terrain'
-import { SPAWN_SHIELD, World, type Fish, type PlayerInput } from './sim/world'
+import { sonarRange, SPAWN_SHIELD, World, type Fish, type PlayerInput } from './sim/world'
 
 export interface HudState {
   size: number
@@ -230,7 +230,7 @@ export class Game {
       ctx.stroke()
     }
 
-    const range = 80 + me.size * 8
+    const range = sonarRange(me.size)
     const scale = (r - 4) / range
     // 所有魚同一個顏色：能不能吃要自己看體型判斷，雷達不替你分辨
     ctx.fillStyle = '#9fdcff'

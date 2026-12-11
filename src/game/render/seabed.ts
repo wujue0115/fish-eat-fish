@@ -1,8 +1,8 @@
 import * as THREE from 'three'
-import { fbm2, smoothstep } from '../sim/math'
+import { fbm2, smoothstep, valueNoise2 } from '../sim/math'
 import {
   backdropFloorY,
-  CAVE_BACK_Z,
+  caveBackZ,
   CAVE_ROOF_BACK_Z,
   CAVE_ROOF_FRONT_Z,
   column,
@@ -20,22 +20,22 @@ const STEP = 2.5
 /** 鏡頭左右各保留這麼遠的海床。 */
 const RANGE = 760
 /**
- * 海床的 z 取樣（後方 → 鏡頭）：遊玩平面附近很密，洞窟背壁（-9.5～-7）才畫得出來；越遠越稀。
+ * 海床的 z 取樣（後方 → 鏡頭）：遊玩平面附近很密，洞窟背壁才畫得出來；越遠越稀。
+ * 後方只到 -36：再後面交給遠景剪影，剪影上的海草才不會像插在沙地上。
  */
 const ZS = [
-  -60, -45, -34, -26, -20, -15, -12, -10.5, -9.5, -8.5, -7.5, -7, -6, -4.5, -3, -1.5, 0, 1.5, 3, 5,
-  8, 12, 18, 26, 38, 55, 80, 115, 160, 220, 300, 420,
+  -36, -28, -21, -16, -13, -11.5, -10.5, -9.5, -8.75, -8, -7.25, -6.5, -5.5, -4.5, -3, -1.5, 0, 1.5,
+  3, 5, 8, 12, 18, 26, 38, 55, 80, 115, 160, 220, 300, 420,
 ]
 
-const SAND = new THREE.Color(0xf0d9a0)
+const SAND = new THREE.Color(0xe9d6a6)
+const SAND_DARK = new THREE.Color(0xc9b383)
 const MUD = new THREE.Color(0x6f8a96)
 const DEEP = new THREE.Color(0x1c2240)
 const ROCK = new THREE.Color(0x7d7468)
 const DEEP_ROCK = new THREE.Color(0x2c2a3a)
-const CAVE_ROCK = new THREE.Color(0x4a4250)
-const STRATA_A = new THREE.Color(0x6d5e52)
-const STRATA_B = new THREE.Color(0x544841)
-const CAVE_CEIL = new THREE.Color(0x3b3438)
+const CAVE_ROCK = new THREE.Color(0x5a5250)
+const CAVE_ROCK_DARK = new THREE.Color(0x3a3436)
 
 function groundColor(depth: number, out: THREE.Color): THREE.Color {
   if (depth < 250) return out.lerpColors(SAND, MUD, smoothstep(70, 250, depth))
@@ -46,8 +46,17 @@ function rockColor(depth: number, out: THREE.Color): THREE.Color {
   return out.lerpColors(ROCK, DEEP_ROCK, smoothstep(80, 450, depth))
 }
 
+/** 洞窟岩石的顏色：一塊塊深淺不一，越深越暗。 */
+function caveRock(x: number, y: number, z: number, out: THREE.Color): THREE.Color {
+  const n =
+    valueNoise2(x * 0.15 + z * 0.1, y * 0.2, 941) * 0.5 +
+    valueNoise2(x * 0.6, y * 0.7 + z * 0.3, 942) * 0.25
+  out.lerpColors(CAVE_ROCK_DARK, CAVE_ROCK, 0.5 + n)
+  return out.lerp(DEEP_ROCK, smoothstep(80, 500, -y) * 0.5)
+}
+
 /**
- * 海床材質：卡通明暗＋淺海的水波光紋（caustics）。光紋只出現在朝上、沒有岩頂遮住的地面，
+ * 海床材質：卡通明暗＋淺海柔和、慢慢晃動的光斑。光斑只出現在朝上、沒有岩頂遮住的地面，
  * 越深越淡。
  */
 function floorMaterial(u: StyleUniforms): THREE.MeshToonMaterial {
@@ -75,22 +84,19 @@ function floorMaterial(u: StyleUniforms): THREE.MeshToonMaterial {
         uniform float uTime;
         varying float vLit;
         varying vec3 vWPos;
-        float caustic(vec2 p) {
-          float t = uTime * 0.55;
-          vec2 q = p * 0.42;
-          float v = 0.0;
-          for (int i = 0; i < 3; i++) {
-            q += vec2(sin(q.y * 1.3 + t), cos(q.x * 1.1 - t * 0.8)) * 0.75;
-            v += sin(q.x * 1.7) * sin(q.y * 1.9);
-          }
-          return pow(clamp(1.0 - abs(v) * 0.9, 0.0, 1.0), 6.0);
+        // 兩層慢慢漂移的柔和光斑，只留下亮的部分，沒有銳利的線條
+        float dapple(vec2 p) {
+          float t = uTime * 0.25;
+          float a = sin(p.x * 0.21 + t) * sin(p.y * 0.27 - t * 0.8);
+          float b = sin(p.x * 0.13 - p.y * 0.09 - t * 0.6) * sin(p.y * 0.17 + t * 0.5);
+          return smoothstep(0.15, 0.9, a * 0.6 + b * 0.6 + 0.2);
         }`,
       )
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
-        float cFade = vLit * (1.0 - smoothstep(6.0, 110.0, -vWPos.y));
-        if (cFade > 0.01) totalEmissiveRadiance += vec3(0.55, 0.85, 1.0) * caustic(vWPos.xz) * cFade * 0.38;`,
+        float cFade = vLit * (1.0 - smoothstep(5.0, 70.0, -vWPos.y));
+        if (cFade > 0.01) totalEmissiveRadiance += vec3(0.75, 0.92, 1.0) * dapple(vWPos.xz) * cFade * 0.12;`,
       )
   }
   mat.customProgramCacheKey = () => 'seabed'
@@ -102,21 +108,22 @@ function buildFloor(x0: number): THREE.BufferGeometry {
   const nz = ZS.length
   const count = (nx + 1) * nz
   const pos = new Float32Array(count * 3)
+  /** 0：一般海床；1：洞窟入口的凹地（有陽光）；2：有岩頂的洞窟地板，包括往鏡頭下斜的部分。 */
   const caveFlag = new Uint8Array(count)
   const col: Column = { seabed: 0, cave: false, ceil: 0, floor: 0 }
   for (let i = 0; i <= nx; i++) {
     const x = x0 + i * STEP
     column(x, col)
     const roof = hasRoof(col)
+    const wall = col.cave ? caveBackZ(x) : 0
     for (let j = 0; j < nz; j++) {
       const z = ZS[j]!
       const k = i * nz + j
       pos[k * 3] = x
       pos[k * 3 + 1] = backdropFloorY(x, z)
       pos[k * 3 + 2] = z
-      // 1：洞窟地板（或入口凹地），2：上面還有岩頂
-      // 洞窟前方往鏡頭下斜的地面也算洞窟地板（同樣沒有陽光）
-      if (col.cave && z > CAVE_BACK_Z - 2.5) caveFlag[k] = roof && z > CAVE_ROOF_BACK_Z ? 2 : 1
+      if (col.cave && z > wall - 2.5)
+        caveFlag[k] = roof && z > CAVE_ROOF_BACK_Z ? 2 : 1
     }
   }
   const idx: number[] = []
@@ -144,12 +151,14 @@ function buildFloor(x0: number): THREE.BufferGeometry {
     const ny = nor.getY(k)
     const d = -y
     groundColor(d, c)
-    // 沙紋：卡通風的條紋明暗
-    c.multiplyScalar(0.94 + Math.sin(x * 0.6 + fbm2(x * 0.05, z * 0.05, 2, 91) * 6) * 0.04)
+    // 沙地上一片片深淺不一的斑塊，和細細的沙紋
+    const patch = fbm2(x * 0.035, z * 0.05, 3, 93)
+    c.lerp(SAND_DARK, smoothstep(-0.1, 0.5, patch) * 0.45 * (1 - smoothstep(70, 200, d)))
+    c.multiplyScalar(0.97 + Math.sin(x * 0.6 + fbm2(x * 0.05, z * 0.05, 2, 91) * 6) * 0.03)
     // 陡坡露出岩石
     c.lerp(rockColor(d, r), smoothstep(0.8, 0.45, ny))
-    if (caveFlag[k]) c.lerp(CAVE_ROCK, 0.55)
-    if (caveFlag[k] === 2) c.multiplyScalar(0.7)
+    if (caveFlag[k] === 2) c.copy(caveRock(x, y, z, r)).multiplyScalar(0.85)
+    else if (caveFlag[k] === 1) c.lerp(caveRock(x, y, z, r), 0.45)
     colors.set([c.r, c.g, c.b], k * 3)
     lit[k] = caveFlag[k] === 2 ? 0 : smoothstep(0.5, 0.95, ny)
   }
@@ -158,8 +167,29 @@ function buildFloor(x0: number): THREE.BufferGeometry {
   return g
 }
 
+/** 洞頂岩層面向鏡頭的岩面在 (x, y) 處的 z：凹凸起伏，不是一刀切齊的平面。 */
+function faceZ(x: number, y: number): number {
+  return (
+    CAVE_ROOF_FRONT_Z +
+    valueNoise2(x * 0.16, y * 0.2, 931) * 0.7 +
+    valueNoise2(x * 0.55, y * 0.6, 932) * 0.3
+  )
+}
+
+/** 洞頂底面往下凸的岩塊；遊玩平面附近收平，才和碰撞的洞頂一致。 */
+function ceilBump(x: number, z: number): number {
+  const away = smoothstep(0.5, 3, Math.abs(z))
+  return (
+    (valueNoise2(x * 0.22, z * 0.3, 933) + 1) * 0.45 * away +
+    (valueNoise2(x * 0.7, z * 0.8, 934) + 1) * 0.15 * away
+  )
+}
+
+const FACE_ROWS = 6
+const CEIL_ROWS = 6
+
 /**
- * 洞頂岩層：面向鏡頭的切面（岩層紋理）、洞頂的底面，以及上面接著外側海床的頂面。
+ * 洞頂岩層：面向鏡頭的岩面、凹凸的洞頂底面，以及上面接著外側海床的頂面。
  * 這一段沒有洞窟就回傳 null。
  */
 function buildRoof(x0: number): THREE.BufferGeometry | null {
@@ -183,53 +213,66 @@ function buildRoof(x0: number): THREE.BufferGeometry | null {
   const colors: number[] = []
   const idx: number[] = []
   const c = new THREE.Color()
-  const F = CAVE_ROOF_FRONT_Z
   const B = CAVE_ROOF_BACK_Z
-  /** 每個面一組頂點（每欄兩個），法線才會分開，稜角清楚。 */
-  const face = (
-    vert: (i: number) => [number, number, number, number, number, number],
-    color: (i: number, upper: boolean) => THREE.Color,
+  const x = (i: number) => x0 + i * STEP
+
+  /** 一片 (nx + 1) × (rows + 1) 的網格，每片自己一組頂點，稜角才清楚。 */
+  const grid = (
+    rows: number,
+    vert: (i: number, r: number) => [number, number, number],
+    color: (px: number, py: number, pz: number, r: number) => THREE.Color,
     flip: boolean,
   ) => {
     const base = pos.length / 3
     for (let i = 0; i <= nx; i++) {
-      const v = vert(i)
-      pos.push(...v)
-      const c0 = color(i, true)
-      colors.push(c0.r, c0.g, c0.b)
-      const c1 = color(i, false)
-      colors.push(c1.r, c1.g, c1.b)
+      for (let r = 0; r <= rows; r++) {
+        const v = vert(i, r)
+        pos.push(...v)
+        const cc = color(v[0], v[1], v[2], r)
+        colors.push(cc.r, cc.g, cc.b)
+      }
     }
+    const w = rows + 1
     for (let i = 0; i < nx; i++) {
       if (!roof[i] && !roof[i + 1]) continue
-      const a = base + i * 2
-      const b = a + 2
-      // a：第一個頂點，a + 1：第二個頂點
-      if (flip) idx.push(a, b, a + 1, a + 1, b, b + 1)
-      else idx.push(a, a + 1, b, b, a + 1, b + 1)
+      for (let r = 0; r < rows; r++) {
+        const a = base + i * w + r
+        const b = a + w
+        const up = a + 1
+        const d = b + 1
+        if (flip) idx.push(a, up, b, b, up, d)
+        else idx.push(a, b, up, up, b, d)
+      }
     }
   }
-  const x = (i: number) => x0 + i * STEP
-  // 切面：上緣（海床）在前，下緣（洞頂）在後
-  face(
-    (i) => [x(i), ceil[i]!, F, x(i), top[i]!, F],
-    (i, upper) => {
-      const y = upper ? ceil[i]! : top[i]!
-      const band = Math.sin(y * 0.9 + fbm2(x(i) * 0.02, 3.1, 2, 77) * 3) > 0
-      return c.copy(band ? STRATA_A : STRATA_B).lerp(DEEP_ROCK, smoothstep(80, 450, -y) * 0.6)
+
+  // 面向鏡頭的岩面：由下（洞頂）往上（海床），越接近洞口越暗
+  grid(
+    FACE_ROWS,
+    (i, r) => {
+      const y = ceil[i]! + ((top[i]! - ceil[i]!) * r) / FACE_ROWS
+      return [x(i), y, faceZ(x(i), y)]
     },
+    (px, py, pz, r) => caveRock(px, py, pz, c).multiplyScalar(0.75 + (r / FACE_ROWS) * 0.35),
+    false,
+  )
+  // 洞頂底面：從岩面往後延伸，凹凸不平
+  grid(
+    CEIL_ROWS,
+    (i, r) => {
+      const z0 = faceZ(x(i), ceil[i]!)
+      const z = z0 + ((B - z0) * r) / CEIL_ROWS
+      const bump = roof[i] ? ceilBump(x(i), z) : 0
+      return [x(i), ceil[i]! - bump, z]
+    },
+    (px, py, pz) => caveRock(px, py, pz, c).multiplyScalar(0.7),
     true,
   )
-  // 頂面：接外側海床，從前緣延伸到背壁後方
-  face(
-    (i) => [x(i), top[i]! + 0.05, F, x(i), top[i]! + 0.05, B],
-    (i) => groundColor(-top[i]!, c),
-    true,
-  )
-  // 洞頂底面
-  face(
-    (i) => [x(i), ceil[i]!, F, x(i), ceil[i]!, B],
-    () => c.copy(CAVE_CEIL),
+  // 頂面：接外側海床，從岩面上緣延伸到背壁後方
+  grid(
+    1,
+    (i, r) => [x(i), top[i]! + 0.15, r === 0 ? faceZ(x(i), top[i]!) : B],
+    (_px, py) => groundColor(-py, c),
     false,
   )
 

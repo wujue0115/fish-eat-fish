@@ -118,12 +118,16 @@ export function canEat(eater: Fish, prey: Fish): boolean {
   return true
 }
 
+/** 小地圖（雷達）看得到的半徑。魚只在這個範圍外生成，才不會憑空出現在畫面或雷達上。 */
+export function sonarRange(size: number): number {
+  return 80 + size * 8
+}
+
 export interface WorldConfig {
   /** 每位玩家周圍維持多少條魚。 */
   targetPopulation: number
-  /** 在玩家 spawnMinBase + 體長 × spawnMinPerSize 以外生成，避免魚憑空出現在畫面裡。 */
-  spawnMinBase: number
-  spawnMinPerSize: number
+  /** 生成帶的內緣在雷達範圍外再多這麼遠。 */
+  spawnMargin: number
   /** 生成帶的寬度。 */
   spawnBand: number
   /** 超出生成帶再遠多少就回收。 */
@@ -134,10 +138,9 @@ export class World {
   readonly fish: Fish[] = []
   readonly players = new Map<string, PlayerState>()
   readonly config: WorldConfig = {
-    targetPopulation: 110,
-    spawnMinBase: 45,
-    spawnMinPerSize: 4,
-    spawnBand: 70,
+    targetPopulation: 170,
+    spawnMargin: 15,
+    spawnBand: 80,
     despawnExtra: 60,
   }
   time = 0
@@ -147,6 +150,8 @@ export class World {
   private readonly queryBuf: Fish[] = []
   private readonly rng: () => number
   private nextId = 1
+  /** 已經做過開局補魚的玩家；開局（在選單或剛重生）時才會在玩家身邊直接補滿。 */
+  private readonly filled = new Set<string>()
   private populationTimer = 0
 
   constructor(seed = 1, config: Partial<WorldConfig> = {}) {
@@ -223,13 +228,14 @@ export class World {
     const f = this.playerFish(playerId)
     if (f) f.alive = false
     this.players.delete(playerId)
+    this.filled.delete(playerId)
     this.removeDead()
   }
 
   /** 某體型玩家周圍的生成範圍：[內半徑, 外半徑, 回收半徑]。 */
   populationRadii(size: number): [number, number, number] {
     const c = this.config
-    const min = c.spawnMinBase + size * c.spawnMinPerSize
+    const min = sonarRange(size) + c.spawnMargin
     const max = min + c.spawnBand
     return [min, max, max + c.despawnExtra]
   }
@@ -569,24 +575,40 @@ export class World {
       }
       const deficit = targetPopulation - count
       if (deficit <= 0) continue
-      const initial = count < targetPopulation * 0.5
-      let budget = initial ? deficit : Math.min(deficit, 12)
-      for (let attempt = 0; budget > 0 && attempt < 80; attempt++) {
-        budget -= this.spawnAround(a, initial)
+      // 開局直接在身邊補滿；之後只在畫面與雷達範圍外補，游得快時一次補多一點
+      const first = !this.filled.has(a.playerId!)
+      if (first) this.filled.add(a.playerId!)
+      let budget = first ? deficit : Math.min(deficit, 30)
+      for (let attempt = 0; budget > 0 && attempt < 100; attempt++) {
+        budget -= this.spawnAround(a, first, anchors)
       }
     }
   }
 
-  private spawnAround(anchor: Fish, anywhere: boolean): number {
+  /** (x, y) 是不是在任何一位玩家的雷達範圍裡。 */
+  private nearAnyPlayer(x: number, y: number, anchors: readonly Fish[]): boolean {
+    for (const a of anchors) {
+      const r = sonarRange(a.size) + 2
+      if ((x - a.x) ** 2 + (y - a.y) ** 2 < r * r) return true
+    }
+    return false
+  }
+
+  /**
+   * 在玩家左右兩側的生成帶裡放一群魚，偏向玩家游動的前方，讓前方的魚提早準備好。
+   * anywhere（開局）時才會放在玩家身邊。
+   */
+  private spawnAround(anchor: Fish, anywhere: boolean, anchors: readonly Fish[]): number {
     const [spawnMin, pop] = this.populationRadii(anchor.size)
     const minR = anywhere ? 8 + anchor.size * 2 : spawnMin
-    const r = minR + this.rng() * (pop - minR)
-    const a = this.rng() * Math.PI * 2
-    const x = anchor.x + Math.cos(a) * r
-    const [lo, hi] = waterSpan(x, anchor.y + Math.sin(a) * r * 0.6, span)
+    const ahead = Math.abs(anchor.vx) > 1 ? Math.sign(anchor.vx) : 0
+    const side = ahead !== 0 && this.rng() < 0.75 ? ahead : this.rng() < 0.5 ? -1 : 1
+    const x = anchor.x + side * (minR + this.rng() * (pop - minR))
+    const wantY = anchor.y + (this.rng() * 2 - 1) * pop * 0.5
+    const [lo, hi] = waterSpan(x, wantY, span)
     if (hi - lo < 3) return 0
     const cave = hi < 0
-    const y = clamp(anchor.y + Math.sin(a) * r * 0.6, lo + 1.5, hi - 1.5)
+    const y = clamp(wantY, lo + 1.5, hi - 1.5)
     const species = this.pickSpecies(-y, anchor.size, cave ? hi - lo : 0)
     if (species < 0) return 0
     const sp = SPECIES[species]!
@@ -598,9 +620,11 @@ export class World {
       const fx = x + (this.rng() - 0.5) * spread * 2
       const fy = y + (this.rng() - 0.5) * spread
       const size = sp.size * (0.8 + this.rng() * 0.4)
-      // 散開後落在岩層另一側或擠不下的就不要
+      // 散開後落在岩層另一側、擠不下，或跑進玩家的雷達範圍就不要
       if (this.fits(size, fx, fy) !== (cave ? 2 : 1)) continue
-      this.spawnFish(species, fx, clamp(fy, span[0], span[1]), size, dir)
+      const sy = clamp(fy, span[0], span[1])
+      if (!anywhere && this.nearAnyPlayer(fx, sy, anchors)) continue
+      this.spawnFish(species, fx, sy, size, dir)
       n++
     }
     return n

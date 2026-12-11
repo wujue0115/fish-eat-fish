@@ -3,7 +3,7 @@ import { hash2, lerp, smoothstep } from '../sim/math'
 import {
   backdropFloorY,
   biomeAt,
-  CAVE_BACK_Z,
+  caveBackZ,
   CAVE_ROOF_BACK_Z,
   CAVE_ROOF_FRONT_Z,
   column,
@@ -249,6 +249,8 @@ export class Environment {
       stalactite: kind(stalactiteGeometry(4, true), 220, 0, [0.03, 0.04]),
       stalagmite: kind(stalactiteGeometry(9, false), 160, 0, [0.03, 0.04]),
       wreck: kind(wreckGeometry(), 4, 0, [0.06, 0.08]),
+      // 洞口的大石塊：放大很多倍，外框也會跟著變粗，所以不畫外框
+      caveRock: new PropKind(scene, rockGeometry(6, false), propMaterial(u), 220, null),
     }
 
     // 前景剪影：靠近鏡頭的深色石頭和海草，框住畫面下緣
@@ -665,7 +667,10 @@ export class Environment {
         }
       }
 
-      if (caveHere) this.caveProps(cx, x0, placeAt, pick)
+      if (caveHere) {
+        this.caveProps(cx, x0, placeAt, pick)
+        this.caveBoulders(cx, x0, placeAt)
+      }
 
       // 前景剪影：偶爾在鏡頭前方擺一塊石頭或一小叢海草（洞窟前面不擺，才看得到洞裡）
       if (r(600) < 0.22 && !caveHere) {
@@ -731,7 +736,7 @@ export class Environment {
       if (height < 1.5) continue
       const t = r(1)
       // 後半段靠背壁，前半段在遊玩平面前後
-      const z = lerp(CAVE_BACK_Z + 0.5, 0.8, r(2) * r(2))
+      const z = lerp(caveBackZ(x) + 0.5, 0.8, r(2) * r(2))
       const groundY = backdropFloorY(x, z)
       if (hasRoof(c) && t < 0.4) {
         // 鐘乳石只長在比較寬的地方，最多佔洞高的三分之一
@@ -772,6 +777,68 @@ export class Environment {
           s.setScalar(sc),
           pick(MUSHROOM_COLORS, r(5)),
           r(4) * 6.28,
+        )
+      }
+    }
+  }
+
+  /**
+   * 洞口與岩面前的大石塊：沿著岩頂的前緣擺一排，打散岩面的輪廓，
+   * 入口兩側也堆幾塊，看起來像崩落的岩石圍出來的洞口。
+   */
+  private caveBoulders(
+    cx: number,
+    x0: number,
+    placeAt: (
+      kind: PropKind,
+      x: number,
+      y: number,
+      z: number,
+      scale: THREE.Vector3,
+      color?: THREE.Color,
+      rotY?: number,
+    ) => void,
+  ): void {
+    const s = new THREE.Vector3()
+    const col = new THREE.Color()
+    const c: Column = { seabed: 0, cave: false, ceil: 0, floor: 0 }
+    for (let i = 0; i < 6; i++) {
+      const r = (j: number) => hash2(cx, i * 8 + j, 580)
+      const x = x0 + (r(0) - 0.5) * CLUSTER
+      column(x, c)
+      if (!c.cave) continue
+      const thick = c.seabed - c.ceil
+      col.setScalar(0.45 + r(1) * 0.2)
+      if (hasRoof(c) && thick > 1.2) {
+        // 岩面前緣：石塊下緣不能低於石塊寬度範圍內任何一處的洞頂，否則會垂進洞裡擋住魚
+        const w = Math.min(thick * 0.5, 2.5) * (0.7 + r(2) * 0.5)
+        const cl = column(x - w, { seabed: 0, cave: false, ceil: 0, floor: 0 })
+        const cr = column(x + w, { seabed: 0, cave: false, ceil: 0, floor: 0 })
+        if (!hasRoof(cl) || !hasRoof(cr)) continue
+        const bottom = Math.max(c.ceil, cl.ceil, cr.ceil) + 0.3
+        const top = Math.min(c.seabed, cl.seabed, cr.seabed) + 0.4
+        if (top - bottom < 1) continue
+        placeAt(
+          this.kinds.caveRock!,
+          x,
+          bottom,
+          CAVE_ROOF_FRONT_Z + 0.2 + r(3) * 0.5,
+          s.set(w * 0.85, (top - bottom) / 1.35, w * 0.6),
+          col,
+          r(5) * 6.28,
+        )
+      } else if (!hasRoof(c) && r(6) < 0.6) {
+        // 入口凹地旁的崩落岩塊，放在背壁前和洞口兩側
+        const sc = 1 + r(2) * 2.2
+        const z = r(3) < 0.5 ? caveBackZ(x) - 1 : lerp(-4, -1, r(4))
+        placeAt(
+          this.kinds.caveRock!,
+          x,
+          backdropFloorY(x, z) - sc * 0.2,
+          z,
+          s.set(sc * 1.3, sc * 0.9, sc),
+          col,
+          r(5) * 6.28,
         )
       }
     }
@@ -830,8 +897,8 @@ export class Environment {
     waterColor(depth, this.fogColor).lerp(CAVE_WATER, cave * 0.85)
     const fog = this.scene.fog as THREE.Fog
     fog.color.copy(this.fogColor)
-    fog.near = dist * lerp(0.85, 0.7, cave)
-    fog.far = dist + lerp(lerp(150, 70, smoothstep(0, 500, depth)), 45, cave)
+    fog.near = dist * lerp(0.85, 0.9, cave)
+    fog.far = dist + lerp(lerp(150, 70, smoothstep(0, 500, depth)), 60, cave)
     ;(this.scene.background as THREE.Color).copy(this.fogColor)
 
     this.hemi.intensity = lerp(1.4, 0.06, smoothstep(0, 450, depth)) * (1 - cave * 0.75)
