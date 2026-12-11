@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { clamp, smoothstep } from '../sim/math'
 import { hasTrait, PLAYER_SPECIES, SPECIES, type Species } from '../sim/species'
 import { floorY, inCave } from '../sim/terrain'
-import type { Fish, World } from '../sim/world'
+import { isAirborne, type Fish, type World } from '../sim/world'
 import { Environment, type Focus } from './environment'
 import { Effects } from './effects'
 import { Splashes } from './splash'
@@ -301,8 +301,15 @@ export class GameRenderer {
       const targetYaw = f.vx > 0.2 ? 0 : f.vx < -0.2 ? Math.PI : pose.yaw
       const dy = targetYaw - pose.yaw
       pose.yaw += Math.sign(dy) * Math.min(Math.abs(dy), dt * turnRate)
-      const targetPitch = clamp(Math.atan2(f.vy, Math.max(Math.abs(f.vx), 0.5)), -1.1, 1.1)
-      pose.pitch += (targetPitch - pose.pitch) * Math.min(1, dt * 6)
+      // 在空中時身體完全順著拋物線轉，水裡則限制在比較平的角度
+      const air = f.playerId !== null && isAirborne(f)
+      const maxPitch = air ? 1.45 : 1.1
+      const targetPitch = clamp(
+        Math.atan2(f.vy, Math.max(Math.abs(f.vx), 0.5)),
+        -maxPitch,
+        maxPitch,
+      )
+      pose.pitch += (targetPitch - pose.pitch) * Math.min(1, dt * (air ? 10 : 6))
       // 麻痺時全身抖動
       const pitch = pose.pitch + (f.stun > 0 ? Math.sin(time * 45 + f.id) * 0.3 : 0)
       const cp = Math.cos(pitch)

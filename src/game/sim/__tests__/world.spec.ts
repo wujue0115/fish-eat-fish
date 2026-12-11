@@ -119,7 +119,7 @@ describe('World', () => {
     expect(!hasRoof(bs) || big.y > bs.ceil).toBe(true)
   })
 
-  it('玩家往上衝夠快會躍出水面，再落回水裡；慢慢游只會停在水面下', () => {
+  it('玩家衝刺往上會躍出水面，再落回水裡；不衝刺只會停在水面下', () => {
     const w = emptyWorld()
     const p = w.addPlayer('p1')
     p.shield = 1e9
@@ -137,8 +137,33 @@ describe('World', () => {
     const w2 = new World(1, { targetPopulation: 0 })
     const r = w2.addPlayer('p3')
     r.y = -0.4
-    for (let i = 0; i < 60; i++) w2.step(1 / 60, new Map([['p3', { x: 0, y: 0.15, boost: false }]]))
+    // 全速往上游但不衝刺：停在水面下，不會在水面上一直彈跳
+    let out = 0
+    for (let i = 0; i < 120; i++) {
+      out += w2
+        .step(1 / 60, new Map([['p3', { x: 0, y: 1, boost: false }]]))
+        .filter((e) => e.type === 'splash').length
+    }
+    expect(out).toBe(0)
     expect(r.y).toBeLessThanOrEqual(0)
+  })
+
+  it('落回水裡後會順著慣性往下鑽一段，而不是馬上被拉回水面', () => {
+    const w = emptyWorld()
+    const p = w.addPlayer('p1')
+    p.shield = 1e9
+    p.y = -6
+    let entered = false
+    let minAfter = Infinity
+    for (let i = 0; i < 240; i++) {
+      const ev = w.step(1 / 60, new Map([['p1', { x: 0, y: 1, boost: true }]]))
+      const back = ev.some((e) => e.type === 'splash' && p.vy <= 0)
+      if (back) entered = true
+      if (entered) minAfter = Math.min(minAfter, p.y)
+    }
+    expect(entered).toBe(true)
+    // 一直按著往上，落水後仍會先往下沉超過一個身長
+    expect(minAfter).toBeLessThan(-0.2 - p.size * 0.15 - p.size)
   })
 
   it('開局之後，新生成的魚不會出現在雷達範圍（也就是畫面）裡', () => {

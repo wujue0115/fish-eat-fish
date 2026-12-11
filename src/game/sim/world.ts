@@ -45,6 +45,8 @@ export interface Fish {
   dashCooldown: number
   /** 放電等特殊能力的冷卻。 */
   cooldown: number
+  /** 剛從空中落回水裡的剩餘秒數：這段時間順著慣性往下鑽，不會馬上被拉回水面。 */
+  reentry: number
   /** 上一個模擬步的位置，畫面用來在兩步之間插值，讓移動平滑。 */
   px: number
   py: number
@@ -126,10 +128,10 @@ const DASH_MULTIPLIER = 2.2
 /** 共用的暫存，避免每條魚每步都配置陣列。 */
 const span: [number, number] = [0, 0]
 const BOOST_MULTIPLIER = 1.7
-/** 離開水面後的重力加速度。 */
-const GRAVITY = 30
-/** 往上衝出水面需要的最低速度；慢慢游到水面只會停在水面下。 */
-const BREACH_SPEED = 5
+/** 衝出水面需要的垂直速度是正常游速的幾倍：只有衝刺往上才跳得出去，慢慢游只會停在水面下。 */
+const BREACH_FACTOR = 1.1
+/** 落回水裡後順著慣性的時間。 */
+const REENTRY_TIME = 0.5
 const ZERO_INPUT: PlayerInput = { x: 0, y: 0, boost: false }
 
 export const PLAYER_START_SIZE = 1
@@ -144,8 +146,21 @@ export function playerSpeed(size: number): number {
 }
 
 /** 魚身中心可以到的水面高度（再高就是露出水面）。 */
-function surfaceTop(size: number): number {
+export function surfaceTop(size: number): number {
   return -0.2 - size * 0.15
+}
+
+/** 魚在空中。 */
+export function isAirborne(f: Fish): boolean {
+  return f.y > surfaceTop(f.size)
+}
+
+/**
+ * 空中的重力加速度。鏡頭隨體長拉遠、速度也隨體長變快，重力跟著變大，
+ * 大魚小魚跳出水面的弧線在畫面上看起來差不多。
+ */
+export function airGravity(size: number): number {
+  return 12 + 10 * size
 }
 
 /** 吃掉獵物後的新體長：依體積累加，吸收率 40%。 */
@@ -292,6 +307,7 @@ export class World {
       dash: 0,
       dashCooldown: 0,
       cooldown: 0,
+      reentry: 0,
       px: x,
       py: y,
     }
@@ -379,6 +395,7 @@ export class World {
     f.dash = Math.max(0, f.dash - dt)
     f.dashCooldown = Math.max(0, f.dashCooldown - dt)
     f.cooldown = Math.max(0, f.cooldown - dt)
+    f.reentry = Math.max(0, f.reentry - dt)
   }
 
   private updatePlayer(f: Fish, input: PlayerInput, dt: number): void {
@@ -397,7 +414,7 @@ export class World {
     f.stamina = clamp(f.stamina + (boosting ? -dt / 2.5 : dt / 5), 0, 1)
     if (airborne) {
       // 在空中無法控制，只受重力影響
-      f.vy -= GRAVITY * dt
+      f.vy -= airGravity(f.size) * dt
       return
     }
     if (f.stun > 0) {
@@ -409,7 +426,8 @@ export class World {
     }
     const speed =
       playerSpeed(f.size) * (boosting ? BOOST_MULTIPLIER : 1) * (f.poison > 0 ? POISON_SLOW : 1)
-    const k = Math.min(1, dt * 4)
+    // 剛落水：順著慣性往下鑽，水的阻力慢慢把魚停下來，之後才恢復控制
+    const k = Math.min(1, dt * (f.reentry > 0 ? 1.2 : 4))
     f.vx += (ix * speed - f.vx) * k
     f.vy += (iy * speed - f.vy) * k
   }
@@ -661,11 +679,12 @@ export class World {
       // 玩家的魚可以衝出水面：往上夠快就不擋，落回水面時也發出水花
       const top = span[1]
       const wasAir = f.py > top
-      if (f.y > top && (wasAir || f.vy >= BREACH_SPEED)) {
+      if (f.y > top && (wasAir || f.vy >= playerSpeed(f.size) * BREACH_FACTOR)) {
         if (!wasAir) events.push({ type: 'splash', x: f.x, size: f.size, speed: f.vy })
         span[1] = Infinity
       } else if (wasAir && f.y <= top) {
         events.push({ type: 'splash', x: f.x, size: f.size, speed: -f.vy })
+        f.reentry = REENTRY_TIME
       }
     }
     if (f.y < span[0]) {
