@@ -937,7 +937,7 @@ export class Environment {
       mat.color.copy(this.fogColor).multiplyScalar(lerp(0.35, 0.15, deep))
 
     this.backdrop.update(this.fogColor, deep, focus.x)
-    this.surface.update(dist, camera.position.x)
+    this.surface.update(dist, camera.position.x, halfW, halfH)
     this.seabed.update(focus.x)
     this.updateRays(focus, depth, halfW, cave)
     this.refreshProps(focus.x)

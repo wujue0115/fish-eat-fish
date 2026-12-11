@@ -75,17 +75,167 @@ function waveMaterial(
   return mat
 }
 
+/**
+ * 天空的風景：天色漸層、太陽、兩層會飄動的卡通雲、遠方的海平面與島嶼剪影、幾隻海鷗。
+ * 全部在 shader 裡依世界座標畫出來，尺寸以畫面半高為單位，鏡頭拉遠拉近時看起來一樣大；
+ * 越遠的東西跟著鏡頭走得越多（視差），看起來才有遠近。
+ */
+const SKY_VERT = `
+  uniform float uTime;
+  uniform float uWaveAmp;
+  varying vec2 vW;
+  ${WAVE_GLSL}
+  void main() {
+    vec3 p = position;
+    p.y += wave(p.x + modelMatrix[3].x);
+    vec4 w = modelMatrix * vec4(p, 1.0);
+    vW = w.xy;
+    gl_Position = projectionMatrix * viewMatrix * w;
+  }`
+
+const SKY_FRAG = `
+  uniform float uTime;
+  /** x：鏡頭 x；y：畫面半高；z：畫面半寬。 */
+  uniform vec3 uCam;
+  uniform vec3 uZenith;
+  uniform vec3 uHorizon;
+  uniform vec3 uSea;
+  uniform vec3 uSeaFar;
+  uniform vec3 uIslandFar;
+  uniform vec3 uIslandNear;
+  uniform vec3 uCloud;
+  uniform vec3 uCloudShade;
+  uniform vec3 uSun;
+  varying vec2 vW;
+
+  float hash1(float n) { return fract(sin(n) * 43758.5453); }
+  float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float noise1(float x) {
+    float i = floor(x);
+    float f = fract(x);
+    return mix(hash1(i), hash1(i + 1.0), f * f * (3.0 - 2.0 * f));
+  }
+  float noise2(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash2(i), hash2(i + vec2(1.0, 0.0)), u.x),
+               mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), u.x), u.y);
+  }
+  float fbm(vec2 p) {
+    float s = 0.0;
+    float a = 0.5;
+    for (int i = 0; i < 4; i++) {
+      s += a * noise2(p);
+      p = p * 2.03 + 17.0;
+      a *= 0.5;
+    }
+    return s;
+  }
+  /** 視差座標：f 越小越遠，越跟著鏡頭走。 */
+  float px(float f) { return (vW.x - uCam.x * (1.0 - f)) / uCam.y; }
+
+  /** 島嶼剪影的高度；沒有島的地方是 0。 */
+  float island(float u, float seed, float rarity) {
+    float m = noise1(u * 0.7 + seed);
+    float k = max(0.0, m - rarity) / (1.0 - rarity);
+    if (k <= 0.0) return 0.0;
+    return pow(k, 0.6) * 0.16 + k * (noise1(u * 6.0 + seed * 3.0) - 0.5) * 0.04;
+  }
+
+  void main() {
+    float H = max(uCam.y, 1.0);
+    float y = vW.y / H;
+    const float h0 = 0.04;
+    // 天色：海平線附近偏白，往上越來越藍
+    vec3 col = mix(uHorizon, uZenith, smoothstep(h0, 0.85, y));
+
+    // 太陽與光暈（幾乎跟著鏡頭走）
+    vec2 sun = vec2(uCam.x + uCam.z * 0.32, 0.36 * H);
+    float ds = length(vW - sun) / H;
+    col += uSun * 0.45 * exp(-ds * ds * 18.0);
+    col = mix(col, uSun, smoothstep(0.062, 0.056, ds));
+
+    // 雲：遠的一層小而淡、近的一層大而白；邊緣清楚，底部帶一點陰影
+    for (int i = 0; i < 2; i++) {
+      float fi = float(i);
+      float f = 0.08 + fi * 0.18;
+      vec2 q = vec2(px(f) + uTime * (0.006 + fi * 0.006), y);
+      float lo = 0.16 + fi * 0.16;
+      float band = smoothstep(lo, lo + 0.1, y) * smoothstep(lo + 0.5, lo + 0.25, y);
+      vec2 sc = vec2(0.9 - fi * 0.35, 3.2 - fi * 1.2);
+      float n = fbm(q * sc + fi * 31.0) * band;
+      float a = smoothstep(0.47, 0.5, n);
+      float under = fbm((q + vec2(0.0, 0.035)) * sc + fi * 31.0) * band;
+      vec3 cc = mix(uCloudShade, uCloud, smoothstep(0.45, 0.56, under));
+      cc = mix(cc, uHorizon, (1.0 - fi) * 0.35);
+      col = mix(col, cc, a);
+    }
+
+    // 遠方的島嶼：兩層剪影，遠的偏藍灰、近的偏青綠，都站在海平線上
+    float far = island(px(0.05), 3.0, 0.5);
+    if (y > h0 && y < h0 + far) col = mix(col, uIslandFar, 0.85);
+    float near = island(px(0.12), 11.0, 0.62) * 1.25;
+    if (y > h0 && y < h0 + near) {
+      // 近的島：頂上亮、底下暗一點，海平線上有一條白沙灘
+      col = mix(uIslandNear * 0.82, uIslandNear * 1.08, smoothstep(h0, h0 + near, y));
+      if (y < h0 + 0.006) col = vec3(0.93, 0.88, 0.72);
+    }
+
+    // 遠處的海面：從水線往海平線變淡，帶幾條反光
+    if (y < h0) {
+      float k = clamp(y / h0, 0.0, 1.0);
+      col = mix(uSea, uSeaFar, k);
+      float glint = step(0.86, noise2(vec2(px(0.3) * 14.0 + uTime * 0.2, y * 260.0)));
+      col = mix(col, vec3(1.0), glint * 0.35 * (1.0 - k * 0.5));
+    }
+
+    // 海鷗：幾隻在天上慢慢飛、拍翅膀
+    for (int i = 0; i < 3; i++) {
+      float fi = float(i);
+      float bx = uCam.x + (fract(hash1(fi * 7.1) + uTime * (0.012 + fi * 0.004)) * 2.6 - 1.3) * uCam.z;
+      float by = (0.28 + hash1(fi * 3.3) * 0.25 + sin(uTime * 0.7 + fi) * 0.02) * H;
+      vec2 d = (vW - vec2(bx, by)) / (0.022 * H);
+      float flap = 0.35 + 0.35 * sin(uTime * 7.0 + fi * 2.0);
+      float wing = abs(d.x) * flap - abs(d.x) * abs(d.x) * 0.25;
+      float bird = step(abs(d.x), 1.2) * step(abs(d.y - wing), 0.16);
+      col = mix(col, vec3(0.16, 0.2, 0.26), bird * 0.85);
+    }
+
+    gl_FragColor = vec4(col, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }`
+
 export class WaterSurface {
   private readonly waveAmp = { value: 1 }
   private readonly lineThick = { value: 1 }
   private readonly glowThick = { value: 1 }
+  private readonly cam = { value: new THREE.Vector3(0, 30, 50) }
   private readonly meshes: THREE.Mesh[]
 
   constructor(scene: THREE.Scene, u: StyleUniforms) {
     // 天空：底邊貼著水線
     const sky = new THREE.Mesh(
-      strip(260, 0, new THREE.Color(0x6cc6f2), new THREE.Color(0xe3f8ff)),
-      waveMaterial(u, this.waveAmp, null, { depthWrite: true }, 'sky'),
+      strip(400, 0, new THREE.Color(0xffffff), new THREE.Color(0xffffff)),
+      new THREE.ShaderMaterial({
+        vertexShader: SKY_VERT,
+        fragmentShader: SKY_FRAG,
+        uniforms: {
+          uTime: u.uTime,
+          uWaveAmp: this.waveAmp,
+          uCam: this.cam,
+          uZenith: { value: new THREE.Color(0x4fb3ec) },
+          uHorizon: { value: new THREE.Color(0xe6f7ff) },
+          uSea: { value: new THREE.Color(0x2f8fc4) },
+          uSeaFar: { value: new THREE.Color(0x8fd0ec) },
+          uIslandFar: { value: new THREE.Color(0xa9cfdc) },
+          uIslandNear: { value: new THREE.Color(0x6aa79c) },
+          uCloud: { value: new THREE.Color(0xffffff) },
+          uCloudShade: { value: new THREE.Color(0xc9e2f0) },
+          uSun: { value: new THREE.Color(0xfff6d6) },
+        },
+      }),
     )
     // 水線：白色的浪花線，遠近都看得清楚
     const line = new THREE.Mesh(
@@ -110,8 +260,9 @@ export class WaterSurface {
     scene.add(sky, line, glow)
   }
 
-  /** dist：鏡頭到遊玩平面的距離；focusX：鏡頭對準的 x。 */
-  update(dist: number, focusX: number): void {
+  /** dist：鏡頭到遊玩平面的距離；focusX：鏡頭對準的 x；halfW、halfH：畫面在遊玩平面上的半寬與半高。 */
+  update(dist: number, focusX: number, halfW: number, halfH: number): void {
+    this.cam.value.set(focusX, halfH, halfW)
     const x = Math.round(focusX / SNAP) * SNAP
     for (const m of this.meshes) m.position.x = x
     // 水線至少要有好幾個像素厚，太細的線一移動就會閃爍
