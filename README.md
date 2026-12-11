@@ -18,6 +18,18 @@ pnpm build        # 型別檢查＋建置
 const f = __game.world.playerFish('local'); f.x = 1800; f.y = -520; f.size = 8
 ```
 
+## 部署（Cloudflare Workers）
+
+建置後的 `dist/` 以 Workers 靜態資源發布，設定在 `wrangler.jsonc`；
+找不到的路徑一律回 `index.html`，Vue Router 的 history 模式才能直接開任何網址。
+
+```sh
+pnpm exec wrangler login   # 第一次使用時登入 Cloudflare
+pnpm run deploy            # 型別檢查＋建置，再用 wrangler deploy 發布（pnpm deploy 是 pnpm 內建指令，要加 run）
+```
+
+發布後網址為 `https://fish-eat-fish.<你的 workers 子網域>.workers.dev`，要改名稱就改 `wrangler.jsonc` 的 `name`。
+
 ## 架構
 
 ```
