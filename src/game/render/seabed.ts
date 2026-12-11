@@ -122,8 +122,7 @@ function buildFloor(x0: number): THREE.BufferGeometry {
       pos[k * 3] = x
       pos[k * 3 + 1] = backdropFloorY(x, z)
       pos[k * 3 + 2] = z
-      if (col.cave && z > wall - 2.5)
-        caveFlag[k] = roof && z > CAVE_ROOF_BACK_Z ? 2 : 1
+      if (col.cave && z > wall - 2.5) caveFlag[k] = roof && z > CAVE_ROOF_BACK_Z ? 2 : 1
     }
   }
   const idx: number[] = []

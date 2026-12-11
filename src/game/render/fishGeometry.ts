@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { taper } from '../sim/bodyShape'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { clamp, mulberry32, smoothstep } from '../sim/math'
 import type { Species } from '../sim/species'
@@ -42,11 +43,6 @@ function sphere(r: number, x: number, y: number, z: number): THREE.BufferGeometr
 }
 
 /** 身體沿體長方向的粗細（t：頭 +1、尾 -1）。 */
-function taper(t: number, eel: boolean): number {
-  if (eel) return t < 0 ? 1 - Math.pow(-t, 2.2) * 0.85 : 1 - Math.pow(t, 3) * 0.45
-  return t < 0 ? 1 - Math.pow(-t, 1.3) * 0.72 : 1 - t * t * 0.2
-}
-
 /** 花紋：回傳 true 表示這個點（單位球座標，z 為頭尾方向）要塗上花紋色。 */
 function patternAt(sp: Species, x: number, y: number, z: number): boolean {
   const b = sp.body

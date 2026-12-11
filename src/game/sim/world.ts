@@ -1,3 +1,4 @@
+import { mouthRadius, profileHalfHeight, snoutReach } from './bodyShape'
 import { clamp, mulberry32 } from './math'
 import { PLAYER_SPECIES, SPECIES, type Species } from './species'
 import { SpatialHash } from './spatialHash'
@@ -105,6 +106,37 @@ function surfaceTop(size: number): number {
 /** 吃掉獵物後的新體長：依體積累加，吸收率 40%。 */
 export function growSize(size: number, preySize: number): number {
   return Math.cbrt(size ** 3 + preySize ** 3 * 0.4)
+}
+
+/**
+ * 魚頭朝向的單位向量，和畫面上魚的姿勢一致：左右看水平速度，上下的傾角有上限。
+ */
+export function heading(f: Fish): [number, number] {
+  const pitch = clamp(Math.atan2(f.vy, Math.max(Math.abs(f.vx), 0.5)), -1.1, 1.1)
+  const side = f.vx < 0 ? -1 : 1
+  return [side * Math.cos(pitch), Math.sin(pitch)]
+}
+
+/**
+ * 半徑 r 的圓（中心在 (x, y)）是否碰到魚 f 的身體。身形照該魚種的模型：
+ * 沿著頭尾方向逐段算體高，包含吻部和尾鰭，所以細長的鰻、高身的翻車魚都各自不同。
+ */
+export function touchesBody(f: Fish, x: number, y: number, r: number): boolean {
+  const sp = SPECIES[f.species]!
+  const [hx, hy] = heading(f)
+  const dx = (x - f.x) / f.size
+  const dy = (y - f.y) / f.size
+  const rr = r / f.size
+  const z = dx * hx + dy * hy
+  const v = -dx * hy + dy * hx
+  // 圓碰到輪廓：在圓的前後幾個位置取樣輪廓高度
+  for (let i = -2; i <= 2; i++) {
+    const oz = (i / 2) * rr
+    const reach = Math.sqrt(Math.max(0, rr * rr - oz * oz))
+    const h = profileHalfHeight(sp, z + oz, v)
+    if (h > 0 && Math.abs(v) < h + reach) return true
+  }
+  return false
 }
 
 export function canEat(eater: Fish, prey: Fish): boolean {
@@ -367,8 +399,11 @@ export class World {
       f.targetId = -1
     } else if (prey) {
       const lead = Math.min(1, preyD / sp.speed)
-      dirX = prey.x + prey.vx * lead - f.x
-      dirY = prey.y + prey.vy * lead - f.y
+      // 用嘴巴（吻端）去對準獵物，不是用身體中心，否則會繞著獵物打轉
+      const [hx, hy] = heading(f)
+      const tip = snoutReach(sp) * f.size * 0.8
+      dirX = prey.x + prey.vx * lead - (f.x + hx * tip)
+      dirY = prey.y + prey.vy * lead - (f.y + hy * tip)
       speed = sp.speed * 0.95
       f.targetId = prey.id
       f.chaseTime += THINK_INTERVAL
@@ -405,7 +440,8 @@ export class World {
       // 在洞窟裡：洞穴魚不出洞，其他魚不在意深度
       // 前方快到洞口（沒有岩頂了）就掉頭
       if (caveFish && !hasRoof(column(f.x + f.wanderDir * 25))) f.wanderDir = -f.wanderDir
-    } else {
+    } else if (f.targetId < 0) {
+      // 追獵物時不管偏好的深度
       if (f.y > -sp.minDepth - 2) dirY -= 0.8
       else if (f.y < -sp.maxDepth) dirY += 0.8
     }
@@ -475,18 +511,17 @@ export class World {
       if (!e.alive) continue
       const isPlayer = e.playerId !== null
       if (!isPlayer && e.targetId < 0) continue
-      const sp = Math.hypot(e.vx, e.vy)
-      const hx = sp > 0.01 ? e.vx / sp : 0
-      const hy = sp > 0.01 ? e.vy / sp : 0
-      // 嘴巴在頭部前方，要面向獵物才吃得到
-      const mx = e.x + hx * e.size * 0.45
-      const my = e.y + hy * e.size * 0.45
-      const reach = e.size * (isPlayer ? 0.4 : 0.35)
-      const near = this.grid.query(mx, my, reach + e.size * 0.5, this.queryBuf)
+      // 嘴巴在吻端；只有嘴巴真的碰到獵物的身體才算吃到
+      const [hx, hy] = heading(e)
+      const esp = SPECIES[e.species]!
+      const tip = snoutReach(esp) * e.size
+      const mouth = mouthRadius(esp) * e.size
+      const mx = e.x + hx * (tip - mouth * 0.5)
+      const my = e.y + hy * (tip - mouth * 0.5)
+      const near = this.grid.query(mx, my, mouth + e.size * 0.5, this.queryBuf)
       for (const o of near) {
         if (!canEat(e, o)) continue
-        const d = Math.hypot(o.x - mx, o.y - my)
-        if (d < reach + o.size * 0.35) {
+        if (touchesBody(o, mx, my, mouth)) {
           this.eat(e, o, events)
           if (!isPlayer) break
         }

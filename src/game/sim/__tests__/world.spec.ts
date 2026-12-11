@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { SpatialHash } from '../spatialHash'
 import { SPECIES } from '../species'
 import { column, floorY, hasRoof, SPAWN_POINT, waterSpan } from '../terrain'
-import { growSize, sonarRange, World } from '../world'
+import { growSize, sonarRange, touchesBody, World } from '../world'
 
 const sardine = SPECIES.findIndex((s) => s.key === 'sardine')
 const shark = SPECIES.findIndex((s) => s.key === 'shark')
@@ -158,5 +158,37 @@ describe('World', () => {
       }
     }
     expect(spawned).toBeGreaterThan(50)
+  })
+  it('碰撞照各魚種的身形：細長的鰻和高身的魚，碰得到的範圍不同', () => {
+    const w = emptyWorld()
+    const sunfish = SPECIES.findIndex((s) => s.key === 'sunfish')
+    const moray = SPECIES.findIndex((s) => s.key === 'moray')
+    const tall = w.spawnFish(sunfish, 0, -20, 4, 1)
+    const thin = w.spawnFish(moray, 100, -20, 4, 1)
+    // 身體正上方體長 0.3 倍處：高身的魚碰得到，細長的鰻碰不到
+    expect(touchesBody(tall, 0, -20 + 4 * 0.3, 0.05)).toBe(true)
+    expect(touchesBody(thin, 100, -20 + 4 * 0.3, 0.05)).toBe(false)
+    // 正中央都碰得到；身體前後很遠都碰不到
+    expect(touchesBody(thin, 100, -20, 0.05)).toBe(true)
+    expect(touchesBody(tall, 4, -20, 0.05)).toBe(false)
+  })
+
+  it('嘴巴還沒碰到獵物就不會吃掉牠', () => {
+    const w = emptyWorld()
+    const p = w.addPlayer('p1', { x: 0, y: -20 })
+    p.size = 2
+    p.shield = 1e9
+    // 獵物在玩家前方，頭尾之間隔了一個身長，不應該被吃
+    const prey = w.spawnFish(sardine, p.x + 2 + 2, p.y, 0.6, 1)
+    prey.vx = 0
+    w.step(1 / 60, new Map([['p1', { x: 0, y: 0, boost: false }]]))
+    expect(w.getFish(prey.id)).toBeDefined()
+    // 游過去碰到了才吃得到
+    let eaten = false
+    for (let i = 0; i < 120 && !eaten; i++) {
+      const ev = w.step(1 / 60, new Map([['p1', { x: 1, y: 0, boost: false }]]))
+      eaten = ev.some((e) => e.type === 'eat')
+    }
+    expect(eaten).toBe(true)
   })
 })
