@@ -176,7 +176,7 @@ export class Game {
     })
   }
 
-  /** 雷達（側視）：綠＝吃得下、紅＝危險、灰＝比你大但不會攻擊。範圍比畫面大，看得到畫面外的威脅。 */
+  /** 雷達（側視）：只標出附近魚的位置與大小，不分能不能吃。範圍比畫面大，看得到畫面外的魚。 */
   private drawSonar(me: Fish): void {
     const c = this.sonar
     if (!c) return
@@ -206,15 +206,13 @@ export class Game {
 
     const range = 80 + me.size * 8
     const scale = (r - 4) / range
+    // 所有魚同一個顏色：能不能吃要自己看體型判斷，雷達不替你分辨
+    ctx.fillStyle = '#9fdcff'
     for (const f of this.world.fish) {
       if (f === me) continue
       const dx = f.x - me.x
       const dy = f.y - me.y
       if (dx * dx + dy * dy > range * range) continue
-      const edible = f.size <= me.size * 0.9
-      const danger =
-        !edible && f.size > me.size * 1.15 && (f.playerId !== null || SPECIES[f.species]!.hunter)
-      ctx.fillStyle = edible ? '#5eead4' : danger ? '#f87171' : '#cbd5e1'
       ctx.beginPath()
       ctx.arc(
         r + dx * scale,
