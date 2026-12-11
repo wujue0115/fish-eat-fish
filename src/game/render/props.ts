@@ -271,3 +271,320 @@ export function anemoneGeometry(seed: number): THREE.BufferGeometry {
   }
   return merge(parts)
 }
+
+/** 扇形柳珊瑚：在同一個平面上分叉的細枝，像一面網狀的扇子。 */
+export function seaFanGeometry(seed: number): THREE.BufferGeometry {
+  const rand = mulberry32(seed)
+  const parts: THREE.BufferGeometry[] = []
+  const stem = c(0xd0d0d0)
+  const tipColor = c(0xffffff)
+  const grow = (a: THREE.Vector3, ang: number, len: number, r: number, depth: number) => {
+    const b = a.clone().add(new THREE.Vector3(Math.sin(ang) * len, Math.cos(ang) * len, 0))
+    parts.push(part(cylinderBetween(a, b, r, r * 0.8, 4), depth > 1 ? stem : tipColor))
+    if (depth === 0) return
+    const spread = 0.35 + rand() * 0.25
+    for (const s of [-1, 1])
+      grow(b, ang + s * spread, len * (0.72 + rand() * 0.12), r * 0.75, depth - 1)
+  }
+  grow(new THREE.Vector3(), 0, 0.55, 0.07, 5)
+  return merge(parts)
+}
+
+/** 桶狀海綿：上寬下窄的厚壁桶子，頂端是深色的開口。 */
+export function barrelSpongeGeometry(seed: number): THREE.BufferGeometry {
+  const pts: THREE.Vector2[] = []
+  for (let i = 0; i <= 8; i++) {
+    const t = i / 8
+    pts.push(new THREE.Vector2(0.35 + t * 0.35 + Math.sin(t * 9 + seed) * 0.02, t * 1.3))
+  }
+  const outer = new THREE.LatheGeometry(pts, 12)
+  const light = c(0xffffff)
+  const dark = c(0xb5b5b5)
+  const hole = new THREE.CircleGeometry(0.66, 12).rotateX(-Math.PI / 2).translate(0, 1.22, 0)
+  return merge([
+    part(outer, (x, y, z) =>
+      dark.clone().lerp(light, 0.5 + 0.5 * Math.sin(Math.atan2(z, x) * 12 + y * 3)),
+    ),
+    part(hole, c(0x3a2a2a)),
+  ])
+}
+
+/** 管狀海綿：一叢高低不一的管子，管口是深色的洞。 */
+export function tubeSpongeGeometry(seed: number): THREE.BufferGeometry {
+  const rand = mulberry32(seed)
+  const parts: THREE.BufferGeometry[] = []
+  const n = 3 + Math.floor(rand() * 3)
+  for (let i = 0; i < n; i++) {
+    const a = new THREE.Vector3((rand() - 0.5) * 0.7, 0, (rand() - 0.5) * 0.7)
+    const h = 0.8 + rand() * 1.4
+    const r = 0.13 + rand() * 0.08
+    const b = a.clone().add(new THREE.Vector3((rand() - 0.5) * 0.4, h, (rand() - 0.5) * 0.4))
+    parts.push(part(cylinderBetween(a, b, r * 0.85, r, 8), c(0xffffff)))
+    const hole = new THREE.CircleGeometry(r * 0.75, 8)
+    hole.applyQuaternion(
+      new THREE.Quaternion().setFromUnitVectors(
+        new THREE.Vector3(0, 0, 1),
+        b.clone().sub(a).normalize(),
+      ),
+    )
+    hole.translate(b.x, b.y + 0.01, b.z)
+    parts.push(part(hole, c(0x2a1e24)))
+  }
+  return merge(parts)
+}
+
+/** 柱狀珊瑚：一叢圓頂的直立柱子。 */
+export function pillarCoralGeometry(seed: number): THREE.BufferGeometry {
+  const rand = mulberry32(seed)
+  const parts: THREE.BufferGeometry[] = []
+  const n = 4 + Math.floor(rand() * 4)
+  for (let i = 0; i < n; i++) {
+    const x = (rand() - 0.5) * 1.1
+    const z = (rand() - 0.5) * 1.1
+    const h = 0.6 + rand() * 1.6
+    const r = 0.12 + rand() * 0.08
+    parts.push(
+      part(new THREE.CylinderGeometry(r, r * 1.1, h, 8).translate(x, h / 2, z), c(0xe8e8e8)),
+    )
+    parts.push(part(ball(r, new THREE.Vector3(x, h, z), 8, 5), c(0xffffff)))
+  }
+  return merge(parts)
+}
+
+/** 海星：扁平的五角星，中間微微隆起。 */
+export function starfishGeometry(): THREE.BufferGeometry {
+  const shape = new THREE.Shape()
+  for (let i = 0; i <= 10; i++) {
+    const a = (i / 10) * Math.PI * 2 + Math.PI / 2
+    const r = i % 2 === 0 ? 0.5 : 0.2
+    if (i === 0) shape.moveTo(Math.cos(a) * r, Math.sin(a) * r)
+    else shape.lineTo(Math.cos(a) * r, Math.sin(a) * r)
+  }
+  const g = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.04,
+    bevelEnabled: true,
+    bevelThickness: 0.05,
+    bevelSize: 0.05,
+    bevelSegments: 1,
+  })
+  g.rotateX(-Math.PI / 2)
+  g.translate(0, 0.05, 0)
+  return merge([part(g, c(0xffffff))])
+}
+
+/** 扇貝：放射狀紋路的半圓殼。 */
+export function shellGeometry(): THREE.BufferGeometry {
+  const g = new THREE.SphereGeometry(0.5, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2)
+  g.scale(1, 0.45, 0.8)
+  const pos = g.getAttribute('position')
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i)
+    const z = pos.getZ(i)
+    const k = 1 + Math.sin(Math.atan2(z, x) * 11) * 0.05
+    pos.setX(i, x * k)
+    pos.setZ(i, z * k)
+  }
+  g.computeVertexNormals()
+  const light = c(0xffffff)
+  const dark = c(0xc8b8a8)
+  return merge([
+    part(g, (x, _y, z) => dark.clone().lerp(light, 0.5 + 0.5 * Math.sin(Math.atan2(z, x) * 11))),
+  ])
+}
+
+/** 海膽：深紫色的球，長滿細刺。 */
+export function urchinGeometry(seed: number): THREE.BufferGeometry {
+  const rand = mulberry32(seed)
+  const body = c(0x3a1f4a)
+  const spine = c(0x5b2d6e)
+  const parts = [part(new THREE.SphereGeometry(0.3, 10, 7).translate(0, 0.22, 0), body)]
+  const n = 34
+  for (let i = 0; i < n; i++) {
+    const u = rand() * 2 - 1
+    const a = rand() * Math.PI * 2
+    const s = Math.sqrt(1 - u * u)
+    const dir = new THREE.Vector3(
+      Math.cos(a) * s,
+      Math.abs(u) * 0.9 + 0.1,
+      Math.sin(a) * s,
+    ).normalize()
+    const from = dir
+      .clone()
+      .multiplyScalar(0.25)
+      .add(new THREE.Vector3(0, 0.22, 0))
+    const to = from.clone().addScaledVector(dir, 0.35 + rand() * 0.25)
+    parts.push(part(cylinderBetween(from, to, 0.025, 0.004, 3), spine))
+  }
+  return merge(parts)
+}
+
+/** 一叢海草：細長、會擺動的葉片。 */
+export function seagrassGeometry(seed: number): THREE.BufferGeometry {
+  const rand = mulberry32(seed)
+  const base = c(0x3f8f3a)
+  const tip = c(0xb5e07a)
+  const parts: THREE.BufferGeometry[] = []
+  const n = 9 + Math.floor(rand() * 6)
+  for (let i = 0; i < n; i++) {
+    const h = 0.6 + rand() * 1.1
+    const blade = new THREE.PlaneGeometry(0.07, h, 1, 4).translate(0, h / 2, 0)
+    const pos = blade.getAttribute('position')
+    const bend = (rand() - 0.5) * 0.6
+    for (let j = 0; j < pos.count; j++) {
+      const y = pos.getY(j) / h
+      pos.setX(j, pos.getX(j) * (1 - y * 0.7) + bend * y * y)
+    }
+    blade.rotateY(rand() * Math.PI)
+    blade.translate((rand() - 0.5) * 0.6, 0, (rand() - 0.5) * 0.6)
+    blade.computeVertexNormals()
+    parts.push(part(blade, (_x, y) => base.clone().lerp(tip, Math.min(1, y / 1.5))))
+  }
+  return merge(parts)
+}
+
+/** 海鰓：深海泥地上會發光的羽毛狀生物。 */
+export function seaPenGeometry(seed: number): THREE.BufferGeometry {
+  const rand = mulberry32(seed)
+  const stem = c(0xd8c8b0)
+  const leaf = c(0xffffff)
+  const h = 1.2 + rand() * 0.6
+  const parts = [
+    part(cylinderBetween(new THREE.Vector3(), new THREE.Vector3(0, h, 0), 0.04, 0.03, 5), stem),
+  ]
+  for (let y = 0.4; y < h; y += 0.1) {
+    const len = 0.22 * Math.sin(((y - 0.3) / (h - 0.3)) * Math.PI) + 0.04
+    for (const s of [-1, 1]) {
+      const l = new THREE.SphereGeometry(1, 5, 3)
+      l.scale(len, 0.035, 0.05)
+      l.translate(s * len, y, 0)
+      parts.push(part(l, leaf, 0.8))
+    }
+  }
+  return merge(parts)
+}
+
+/** 發光水晶：一簇六角柱，尖端朝上。 */
+export function crystalGeometry(seed: number): THREE.BufferGeometry {
+  const rand = mulberry32(seed)
+  const parts: THREE.BufferGeometry[] = []
+  const n = 4 + Math.floor(rand() * 4)
+  for (let i = 0; i < n; i++) {
+    const h = 0.5 + rand() * 1.4
+    const r = 0.08 + rand() * 0.1
+    const g = new THREE.CylinderGeometry(r, r, h, 6).translate(0, h / 2, 0)
+    const tip = new THREE.ConeGeometry(r, r * 2.2, 6).translate(0, h + r * 1.1, 0)
+    const tilt = new THREE.Quaternion().setFromEuler(
+      new THREE.Euler((rand() - 0.5) * 0.9, rand() * 6.28, (rand() - 0.5) * 0.9),
+    )
+    for (const p of [g, tip]) {
+      p.applyQuaternion(tilt)
+      p.translate((rand() - 0.5) * 0.3, 0, (rand() - 0.5) * 0.3)
+      parts.push(part(p, (_x, y) => c(0xb0b0b0).lerp(c(0xffffff), Math.min(1, y / 1.2)), 1))
+    }
+  }
+  return merge(parts)
+}
+
+/** 發光蕈狀珊瑚：細柄頂著會發光的圓傘。 */
+export function glowMushroomGeometry(seed: number): THREE.BufferGeometry {
+  const rand = mulberry32(seed)
+  const parts: THREE.BufferGeometry[] = []
+  const n = 3 + Math.floor(rand() * 4)
+  for (let i = 0; i < n; i++) {
+    const x = (rand() - 0.5) * 0.8
+    const z = (rand() - 0.5) * 0.8
+    const h = 0.25 + rand() * 0.6
+    const r = 0.12 + rand() * 0.16
+    parts.push(
+      part(new THREE.CylinderGeometry(r * 0.25, r * 0.3, h, 5).translate(x, h / 2, z), c(0xcfc6b8)),
+    )
+    const cap = new THREE.SphereGeometry(r, 9, 5, 0, Math.PI * 2, 0, Math.PI / 2)
+    cap.scale(1, 0.6, 1)
+    cap.translate(x, h, z)
+    parts.push(part(cap, c(0xffffff), 1))
+  }
+  return merge(parts)
+}
+
+/** 鐘乳石（hanging）或石筍：一簇尖錐，hanging 時從 y = 0 往下長。 */
+export function stalactiteGeometry(seed: number, hanging: boolean): THREE.BufferGeometry {
+  const rand = mulberry32(seed)
+  const parts: THREE.BufferGeometry[] = []
+  const top = c(0x9a8e84)
+  const tip = c(0xd9cfc2)
+  const n = 3 + Math.floor(rand() * 4)
+  for (let i = 0; i < n; i++) {
+    const h = 0.6 + rand() * 1.8
+    const r = 0.12 + rand() * 0.2
+    const g = new THREE.ConeGeometry(r, h, 7).translate(0, h / 2, 0)
+    if (hanging) g.rotateX(Math.PI)
+    g.translate((rand() - 0.5) * 1.2, 0, (rand() - 0.5) * 1.2)
+    parts.push(part(g, (_x, y) => top.clone().lerp(tip, Math.min(1, Math.abs(y) / h))))
+  }
+  return merge(parts)
+}
+
+/** 沉船：傾斜的木造船身、斷掉的桅杆和船艙，長了一些青苔。長約 14 m。 */
+export function wreckGeometry(): THREE.BufferGeometry {
+  const wood = c(0x7a5234)
+  const darkWood = c(0x4f3420)
+  const moss = c(0x5f8f4a)
+  const mossy: ColorFn = (_x, y, _z, _nx, ny) =>
+    wood
+      .clone()
+      .lerp(darkWood, smoothstep(2, 0, y))
+      .lerp(moss, smoothstep(0.5, 0.95, ny) * 0.7)
+  const hull = new THREE.Shape()
+  hull.moveTo(-7, 3)
+  hull.quadraticCurveTo(-6.5, 0, -4, 0)
+  hull.lineTo(5, 0)
+  hull.quadraticCurveTo(7, 0.5, 7.6, 3.4)
+  hull.lineTo(-7, 3)
+  const h = new THREE.ExtrudeGeometry(hull, {
+    depth: 3.6,
+    bevelEnabled: true,
+    bevelThickness: 0.4,
+    bevelSize: 0.3,
+    bevelSegments: 2,
+    curveSegments: 8,
+  })
+  h.translate(0, 0, -1.8)
+  const parts = [part(h, mossy)]
+  // 甲板上的船艙
+  parts.push(part(new THREE.BoxGeometry(3, 1.8, 2.6).translate(-3.5, 4.2, 0), mossy))
+  parts.push(part(new THREE.BoxGeometry(3.4, 0.25, 3).translate(-3.5, 5.2, 0), darkWood))
+  // 斷掉的主桅與倒下的前桅
+  parts.push(
+    part(
+      cylinderBetween(new THREE.Vector3(1, 3, 0), new THREE.Vector3(1.3, 8.5, 0), 0.22, 0.17, 7),
+      wood,
+    ),
+  )
+  parts.push(
+    part(
+      cylinderBetween(
+        new THREE.Vector3(4.5, 3.3, 0.6),
+        new THREE.Vector3(9.5, 1, 2.2),
+        0.18,
+        0.14,
+        7,
+      ),
+      wood,
+    ),
+  )
+  parts.push(
+    part(
+      cylinderBetween(
+        new THREE.Vector3(0.1, 6.8, 0),
+        new THREE.Vector3(2.5, 7.1, 0),
+        0.08,
+        0.08,
+        5,
+      ),
+      darkWood,
+    ),
+  )
+  // 船身的破洞
+  parts.push(part(new THREE.CircleGeometry(0.9, 8).translate(2.2, 1.6, 2.25), c(0x1a120c)))
+  return merge(parts)
+}

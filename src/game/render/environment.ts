@@ -1,16 +1,39 @@
 import * as THREE from 'three'
-import { fbm2, hash2, lerp, smoothstep } from '../sim/math'
-import { backdropFloorY, floorY, WORLD_HALF } from '../sim/terrain'
+import { hash2, lerp, smoothstep } from '../sim/math'
+import {
+  backdropFloorY,
+  biomeAt,
+  CAVE_BACK_Z,
+  CAVE_ROOF_BACK_Z,
+  CAVE_ROOF_FRONT_Z,
+  column,
+  hasRoof,
+  type Column,
+} from '../sim/terrain'
 import { Backdrop } from './backdrop'
 import {
   anemoneGeometry,
+  barrelSpongeGeometry,
   brainCoralGeometry,
   branchCoralGeometry,
+  crystalGeometry,
+  glowMushroomGeometry,
   kelpGeometry,
+  pillarCoralGeometry,
   rockGeometry,
+  seaFanGeometry,
+  seagrassGeometry,
+  seaPenGeometry,
+  shellGeometry,
+  stalactiteGeometry,
+  starfishGeometry,
   tableCoralGeometry,
+  tubeSpongeGeometry,
   tubeWormGeometry,
+  urchinGeometry,
+  wreckGeometry,
 } from './props'
+import { Seabed } from './seabed'
 import { WaterSurface } from './surface'
 import {
   haloTexture,
@@ -18,7 +41,6 @@ import {
   propMaterial,
   rayTexture,
   silhouetteMaterial,
-  toonGradient,
   type StyleUniforms,
 } from './style'
 
@@ -55,7 +77,21 @@ const CORAL_COLORS = [0xff6f91, 0xff9a4a, 0xb57aff, 0xffd24a, 0x4fd6c8, 0xff5d73
 const MUTED_CORAL = [0xc98b6b, 0x8c7aa8, 0x9a6f7f].map((h) => new THREE.Color(h))
 const GLOW_CORAL = [0x5ffbf1, 0xff5ad1, 0x7dff9b, 0x8f7bff].map((h) => new THREE.Color(h))
 const ANEMONE_COLORS = [0xff8fc7, 0xffb347, 0xa78bfa].map((h) => new THREE.Color(h))
+const FAN_COLORS = [0xff5d8f, 0xffa94d, 0xc77dff, 0xffd166].map((h) => new THREE.Color(h))
+const DEEP_FAN_COLORS = [0xd9485f, 0xe07a3f, 0xb5838d, 0xf2e8cf].map((h) => new THREE.Color(h))
+const SPONGE_COLORS = [0xffb703, 0xfb8500, 0x9b5de5, 0xf15bb5, 0x4cc9f0].map(
+  (h) => new THREE.Color(h),
+)
+const STAR_COLORS = [0xff6b35, 0xe63946, 0xffbe0b, 0x8338ec, 0x3a86ff].map(
+  (h) => new THREE.Color(h),
+)
+const SHELL_COLORS = [0xffe5d9, 0xffcad4, 0xf4d6a0, 0xffffff].map((h) => new THREE.Color(h))
+const CRYSTAL_COLORS = [0x7df9ff, 0xb388ff, 0x69f0ae, 0xff80ab].map((h) => new THREE.Color(h))
+const MUSHROOM_COLORS = [0x76ff03, 0x18ffff, 0xffab40, 0xea80fc].map((h) => new THREE.Color(h))
 const WHITE = new THREE.Color(1, 1, 1)
+/** 洞窟裡的水色：幾乎全黑，只剩一點藍。 */
+const CAVE_WATER = new THREE.Color(0x04060e)
+const WRECK_CELL = 1700
 
 export interface Focus {
   x: number
@@ -125,6 +161,8 @@ export class Environment {
   private readonly surface: WaterSurface
   private readonly fogColor = new THREE.Color()
   private readonly kinds: Record<string, PropKind>
+  private readonly seabed: Seabed
+  private readonly col: Column = { seabed: 0, cave: false, ceil: 0, floor: 0 }
   private readonly fgRock: PropKind
   private readonly fgKelp: PropKind
   private readonly fgMats: THREE.MeshBasicMaterial[]
@@ -135,7 +173,7 @@ export class Environment {
     private readonly u: StyleUniforms,
   ) {
     scene.add(this.hemi, this.sun, this.sun.target, this.lamp)
-    scene.add(this.buildFloor())
+    this.seabed = new Seabed(scene, u)
     this.backdrop = new Backdrop(scene, u)
     this.surface = new WaterSurface(scene, u)
 
@@ -184,24 +222,33 @@ export class Environment {
           sway,
         }),
       )
+    const glowRim = new THREE.Color(0x2a6a8a)
     this.kinds = {
-      kelpS: kind(kelpGeometry(7, 11), 120, 0.05, [0.03, 0.04]),
-      kelpM: kind(kelpGeometry(13, 23), 120, 0.05, [0.03, 0.04]),
-      kelpL: kind(kelpGeometry(20, 37), 80, 0.05, [0.03, 0.04]),
-      branch: kind(branchCoralGeometry(5, false), 160),
-      branchGlow: kind(
-        branchCoralGeometry(9, true),
-        160,
-        0,
-        [0.035, 0.05],
-        new THREE.Color(0x2a6a8a),
-      ),
-      table: kind(tableCoralGeometry(3), 100),
-      brain: kind(brainCoralGeometry(7), 100),
-      rockMossy: kind(rockGeometry(2, true), 160, 0, [0.03, 0.04]),
-      rockPlain: kind(rockGeometry(4, false), 200, 0, [0.03, 0.04]),
-      tubeWorm: kind(tubeWormGeometry(6), 80),
-      anemone: kind(anemoneGeometry(8), 120, 0.25),
+      kelpS: kind(kelpGeometry(7, 11), 160, 0.05, [0.03, 0.04]),
+      kelpM: kind(kelpGeometry(13, 23), 160, 0.05, [0.03, 0.04]),
+      kelpL: kind(kelpGeometry(20, 37), 120, 0.05, [0.03, 0.04]),
+      seagrass: kind(seagrassGeometry(5), 700, 0.12, [0.015, 0.02]),
+      branch: kind(branchCoralGeometry(5, false), 200),
+      branchGlow: kind(branchCoralGeometry(9, true), 160, 0, [0.035, 0.05], glowRim),
+      table: kind(tableCoralGeometry(3), 120),
+      brain: kind(brainCoralGeometry(7), 140),
+      pillar: kind(pillarCoralGeometry(4), 120),
+      fan: kind(seaFanGeometry(6), 160, 0.02, [0.02, 0.03]),
+      barrel: kind(barrelSpongeGeometry(2), 120),
+      tubeSponge: kind(tubeSpongeGeometry(8), 140),
+      rockMossy: kind(rockGeometry(2, true), 200, 0, [0.03, 0.04]),
+      rockPlain: kind(rockGeometry(4, false), 260, 0, [0.03, 0.04]),
+      tubeWorm: kind(tubeWormGeometry(6), 120),
+      anemone: kind(anemoneGeometry(8), 160, 0.25),
+      starfish: kind(starfishGeometry(), 200, 0, [0.02, 0.03]),
+      shell: kind(shellGeometry(), 160, 0, [0.02, 0.03]),
+      urchin: kind(urchinGeometry(3), 200, 0, [0.015, 0.02]),
+      seaPen: kind(seaPenGeometry(5), 160, 0.03, [0.015, 0.02], glowRim),
+      crystal: kind(crystalGeometry(7), 160, 0, [0.025, 0.035], glowRim),
+      mushroom: kind(glowMushroomGeometry(3), 160, 0, [0.02, 0.03], glowRim),
+      stalactite: kind(stalactiteGeometry(4, true), 220, 0, [0.03, 0.04]),
+      stalagmite: kind(stalactiteGeometry(9, false), 160, 0, [0.03, 0.04]),
+      wreck: kind(wreckGeometry(), 4, 0, [0.06, 0.08]),
     }
 
     // 前景剪影：靠近鏡頭的深色石頭和海草，框住畫面下緣
@@ -210,39 +257,6 @@ export class Environment {
     this.fgMats = [fgRockMat, fgKelpMat]
     this.fgRock = new PropKind(scene, this.kinds.rockPlain!.mesh.geometry, fgRockMat, 40, null)
     this.fgKelp = new PropKind(scene, this.kinds.kelpS!.mesh.geometry, fgKelpMat, 60, null)
-  }
-
-  /** 遊玩平面附近的海床帶（更遠的地形交給剪影層），前方往鏡頭方向下斜。 */
-  private buildFloor(): THREE.Mesh {
-    const zMin = -50
-    const zMax = 420
-    const geo = new THREE.PlaneGeometry(WORLD_HALF * 2, zMax - zMin, 1200, 48)
-    geo.rotateX(-Math.PI / 2)
-    geo.translate(0, 0, (zMin + zMax) / 2)
-    const pos = geo.getAttribute('position')
-    const colors = new Float32Array(pos.count * 3)
-    const sand = new THREE.Color(0xf0d9a0)
-    const mud = new THREE.Color(0x6f8a96)
-    const deep = new THREE.Color(0x1c2240)
-    const c = new THREE.Color()
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i)
-      const z = pos.getZ(i)
-      const y = backdropFloorY(x, z)
-      pos.setY(i, y)
-      const d = -y
-      if (d < 250) c.lerpColors(sand, mud, smoothstep(70, 250, d))
-      else c.lerpColors(mud, deep, smoothstep(250, 550, d))
-      // 沙紋：卡通風的條紋明暗
-      c.multiplyScalar(0.94 + Math.sin(x * 0.6 + fbm2(x * 0.05, z * 0.05, 2, 91) * 6) * 0.04)
-      colors.set([c.r, c.g, c.b], i * 3)
-    }
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
-    geo.computeVertexNormals()
-    return new THREE.Mesh(
-      geo,
-      new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() }),
-    )
   }
 
   /** 淺海從海面斜射下來的光束，加法混合，越深越淡、到暮光層就消失。 */
@@ -262,8 +276,8 @@ export class Environment {
     return mesh
   }
 
-  private updateRays(focus: Focus, depth: number, halfW: number): void {
-    const strength = 1 - smoothstep(20, 130, depth)
+  private updateRays(focus: Focus, depth: number, halfW: number, cave: number): void {
+    const strength = (1 - smoothstep(20, 130, depth)) * (1 - cave)
     this.rays.visible = strength > 0.01
     if (!this.rays.visible) return
     ;(this.rays.material as THREE.MeshBasicMaterial).opacity = 0.12 * strength
@@ -288,8 +302,22 @@ export class Environment {
   }
 
   /**
-   * 依深度挑主題擺放造景聚落：
-   * 淺海是海草林＋珊瑚花園，暮光層是大石頭與暗色珊瑚，深海是熱泉管蟲與發光珊瑚。
+   * 造景要放的地面高度。洞窟那幾欄，岩層範圍內的造景放在洞頂岩層上面（外側海床），
+   * 沒有岩頂的入口凹地就不放（交給洞窟造景）。回傳 null 表示這裡不放。
+   */
+  private groundY(x: number, z: number): number | null {
+    const c = column(x, this.col)
+    if (c.cave && z > CAVE_ROOF_BACK_Z - 1.5) {
+      if (!hasRoof(c) || z > CAVE_ROOF_FRONT_Z - 0.4) return null
+      return c.seabed
+    }
+    return backdropFloorY(x, z)
+  }
+
+  /**
+   * 依深度與生物群落擺放造景聚落：
+   * 淺海有珊瑚礁、海草林、海草原、岩礁四種群落；暮光層是岩石、柳珊瑚與海綿；
+   * 深海是熱泉管蟲、發光珊瑚與海鰓。洞窟裡有鐘乳石、石筍、發光水晶與發光蕈。
    * 位置由格子座標決定，所以每次回來都一樣。
    */
   private refreshProps(focusX: number): void {
@@ -309,6 +337,9 @@ export class Environment {
     const s = new THREE.Vector3()
     const col = new THREE.Color()
     const span = Math.ceil(PROP_RANGE / CLUSTER)
+    const pick = <T>(arr: readonly T[], t: number): T => arr[Math.floor(t * arr.length)]!
+
+    /** 放一個造景；room 是可用高度（例如水深），放不下就不放。回傳是否放了。 */
     const place = (
       kind: PropKind,
       x: number,
@@ -317,168 +348,331 @@ export class Environment {
       color?: THREE.Color,
       sink = 0,
       rotY = 0,
+    ): boolean => {
+      const y = this.groundY(x, z)
+      if (y === null) return false
+      q.setFromEuler(e.set(0, rotY, 0))
+      m.compose(p.set(x, y - sink, z), q, scale)
+      kind.add(m, color)
+      return true
+    }
+    /** 直接指定 y（洞窟裡用）。 */
+    const placeAt = (
+      kind: PropKind,
+      x: number,
+      y: number,
+      z: number,
+      scale: THREE.Vector3,
+      color?: THREE.Color,
+      rotY = 0,
     ) => {
-      const y = backdropFloorY(x, z) - sink
       q.setFromEuler(e.set(0, rotY, 0))
       m.compose(p.set(x, y, z), q, scale)
       kind.add(m, color)
+    }
+    const rock = (x: number, z: number, sc: number, mossy: boolean, shade: number, rot: number) => {
+      col.setScalar(shade)
+      place(
+        mossy ? k.rockMossy! : k.rockPlain!,
+        x,
+        z,
+        s.set(sc * 1.3, sc * 0.8, sc),
+        col,
+        sc * 0.15,
+        rot,
+      )
     }
 
     for (let cx = cell - span; cx <= cell + span; cx++) {
       const r = (i: number) => hash2(cx, i, 500)
       const x0 = (cx + 0.5) * CLUSTER
-      const depth = -floorY(x0)
+      const c0 = column(x0, this.col)
+      const depth = -c0.seabed
+      const caveHere = c0.cave
+      const jitter = (i: number, w = 18) => x0 + (r(i) - 0.5) * w
 
       if (depth < 130) {
+        const biome = biomeAt(x0)
+        const kelpN =
+          biome === 'kelp'
+            ? 7 + Math.floor(r(2) * 6)
+            : biome === 'reef'
+              ? 2
+              : biome === 'rocky'
+                ? 2
+                : 0
         // 海草林：依可用水深挑高度
-        if (r(1) < 0.6) {
-          const n = 3 + Math.floor(r(2) * 5)
-          for (let i = 0; i < n; i++) {
-            const x = x0 + (r(10 + i) - 0.5) * 18
-            const z = lerp(-26, -3, r(20 + i))
-            const room = -backdropFloorY(x, z) - 2
-            const sc = 0.85 + r(30 + i) * 0.3
-            const pick = r(40 + i)
-            const kind =
-              room > 20 * sc && pick < 0.4
-                ? k.kelpL!
-                : room > 13 * sc && pick < 0.75
-                  ? k.kelpM!
-                  : room > 7 * sc
-                    ? k.kelpS!
-                    : null
-            if (kind) place(kind, x, z, s.setScalar(sc), undefined, 0.2, r(50 + i) * 6.28)
-          }
+        for (let i = 0; i < kelpN; i++) {
+          if (biome !== 'kelp' && r(1) > 0.5) break
+          const x = jitter(10 + i, 24)
+          const z = lerp(-28, -3, r(20 + i))
+          const room = -backdropFloorY(x, z) - 2
+          const sc = 0.85 + r(30 + i) * 0.3
+          const t = r(40 + i)
+          const kind =
+            room > 20 * sc && t < 0.45
+              ? k.kelpL!
+              : room > 13 * sc && t < 0.8
+                ? k.kelpM!
+                : room > 7 * sc
+                  ? k.kelpS!
+                  : null
+          if (kind) place(kind, x, z, s.setScalar(sc), undefined, 0.2, r(50 + i) * 6.28)
         }
-        // 珊瑚花園
-        if (r(3) < 0.7) {
-          const n = 2 + Math.floor(r(4) * 4)
-          for (let i = 0; i < n; i++) {
-            const x = x0 + (r(60 + i) - 0.5) * 16
-            const z = lerp(-12, -2, r(70 + i))
-            const t = r(80 + i)
-            const color = CORAL_COLORS[Math.floor(r(90 + i) * CORAL_COLORS.length)]!
-            const sc = 0.9 + r(100 + i) * 1.1
-            const kind = t < 0.45 ? k.branch! : t < 0.75 ? k.table! : k.brain!
-            place(kind, x, z, s.setScalar(sc), color, 0.05, r(110 + i) * 6.28)
-          }
-          if (r(5) < 0.6) {
-            const color = ANEMONE_COLORS[Math.floor(r(123) * ANEMONE_COLORS.length)]!
-            place(
-              k.anemone!,
-              x0 + (r(120) - 0.5) * 14,
-              lerp(-8, -2, r(121)),
-              s.setScalar(0.9 + r(122) * 0.8),
-              color,
-            )
-          }
-        }
-        if (r(6) < 0.55) {
-          const sc = 1 + r(130) * 2.2
-          const x = x0 + (r(131) - 0.5) * 18
+        // 海草原：一叢叢矮海草
+        const grassN = biome === 'meadow' ? 16 : biome === 'kelp' ? 5 : biome === 'reef' ? 3 : 1
+        for (let i = 0; i < grassN; i++) {
           place(
-            k.rockMossy!,
-            x,
-            lerp(-16, -3, r(132)),
-            s.set(sc * (1 + r(133) * 0.5), sc * 0.8, sc),
+            k.seagrass!,
+            jitter(300 + i, 28),
+            lerp(-16, -1, r(320 + i)),
+            s.setScalar(0.8 + r(340 + i) * 0.7),
             undefined,
-            sc * 0.15,
-            r(134) * 6.28,
+            0.05,
+            r(360 + i) * 6.28,
+          )
+        }
+        // 珊瑚
+        const coralN =
+          biome === 'reef'
+            ? 5 + Math.floor(r(4) * 5)
+            : biome === 'rocky'
+              ? 1
+              : biome === 'meadow'
+                ? r(4) < 0.3
+                  ? 1
+                  : 0
+                : 0
+        for (let i = 0; i < coralN; i++) {
+          const x = jitter(60 + i, 22)
+          const z = lerp(-14, -2, r(70 + i))
+          const t = r(80 + i)
+          const color = pick(CORAL_COLORS, r(90 + i))
+          const sc = 0.9 + r(100 + i) * 1.2
+          const kind = t < 0.3 ? k.branch! : t < 0.5 ? k.table! : t < 0.75 ? k.brain! : k.pillar!
+          place(kind, x, z, s.setScalar(sc), color, 0.05, r(110 + i) * 6.28)
+        }
+        // 柳珊瑚與海綿
+        const fanN = biome === 'reef' ? 2 : biome === 'rocky' ? 2 : 0
+        for (let i = 0; i < fanN; i++) {
+          if (r(130 + i) < 0.35) continue
+          place(
+            k.fan!,
+            jitter(140 + i),
+            lerp(-16, -4, r(150 + i)),
+            s.setScalar(1.2 + r(160 + i) * 1.6),
+            pick(FAN_COLORS, r(170 + i)),
+            0,
+            (r(180 + i) - 0.5) * 0.8,
+          )
+        }
+        if ((biome === 'reef' || biome === 'rocky') && r(5) < 0.55) {
+          const sponge = r(190) < 0.5 ? k.barrel! : k.tubeSponge!
+          place(
+            sponge,
+            jitter(191),
+            lerp(-12, -2, r(192)),
+            s.setScalar(0.8 + r(193) * 0.8),
+            pick(SPONGE_COLORS, r(194)),
+            0.05,
+            r(195) * 6.28,
+          )
+        }
+        // 海葵
+        if (biome !== 'meadow' && r(6) < (biome === 'rocky' ? 0.7 : 0.5)) {
+          place(
+            k.anemone!,
+            jitter(120, 14),
+            lerp(-8, -2, r(121)),
+            s.setScalar(0.9 + r(122) * 0.8),
+            pick(ANEMONE_COLORS, r(123)),
+          )
+        }
+        // 石頭
+        const rockN = biome === 'rocky' ? 3 + Math.floor(r(7) * 3) : r(7) < 0.5 ? 1 : 0
+        for (let i = 0; i < rockN; i++) {
+          rock(
+            jitter(200 + i, 24),
+            lerp(-18, -3, r(210 + i)),
+            1 + r(220 + i) * (biome === 'rocky' ? 3.5 : 2.2),
+            true,
+            0.85 + r(230 + i) * 0.15,
+            r(240 + i) * 6.28,
+          )
+        }
+        // 小東西：海星、貝殼、海膽
+        const smallN = biome === 'meadow' ? 4 : biome === 'rocky' ? 4 : 2
+        for (let i = 0; i < smallN; i++) {
+          const t = r(400 + i)
+          const kind =
+            biome === 'rocky'
+              ? t < 0.6
+                ? k.urchin!
+                : k.starfish!
+              : biome === 'meadow'
+                ? t < 0.55
+                  ? k.shell!
+                  : k.starfish!
+                : t < 0.4
+                  ? k.starfish!
+                  : t < 0.7
+                    ? k.urchin!
+                    : k.shell!
+          const color =
+            kind === k.starfish
+              ? pick(STAR_COLORS, r(410 + i))
+              : kind === k.shell
+                ? pick(SHELL_COLORS, r(410 + i))
+                : undefined
+          place(
+            kind,
+            jitter(420 + i, 24),
+            lerp(-10, -1, r(430 + i)),
+            s.setScalar(0.7 + r(440 + i) * 0.6),
+            color,
+            0,
+            r(450 + i) * 6.28,
           )
         }
       } else if (depth < 350) {
-        // 暮光層：大石頭、暗色珊瑚、零星海葵
+        // 暮光層：大石頭、柳珊瑚、海綿、海鰓、零星海葵
         const n = 1 + Math.floor(r(1) * 3)
         for (let i = 0; i < n; i++) {
-          const sc = 1.5 + r(10 + i) * 4
-          col.setScalar(0.75 + r(20 + i) * 0.2)
-          const x = x0 + (r(30 + i) - 0.5) * 20
-          place(
-            k.rockPlain!,
-            x,
+          rock(
+            jitter(30 + i, 20),
             lerp(-22, -3, r(40 + i)),
-            s.set(sc * (1 + r(50 + i) * 0.6), sc * 0.75, sc),
-            col,
-            sc * 0.15,
+            1.5 + r(10 + i) * 4,
+            false,
+            0.75 + r(20 + i) * 0.2,
             r(60 + i) * 6.28,
           )
         }
-        if (r(2) < 0.5) {
-          const color = MUTED_CORAL[Math.floor(r(70) * MUTED_CORAL.length)]!
+        for (let i = 0; i < 2; i++) {
+          if (r(70 + i) < 0.4) continue
           place(
-            k.branch!,
-            x0 + (r(71) - 0.5) * 14,
-            lerp(-10, -2, r(72)),
-            s.setScalar(1 + r(73)),
-            color,
-            0.05,
-            r(74) * 6.28,
+            k.fan!,
+            jitter(71 + i * 5),
+            lerp(-16, -3, r(72 + i * 5)),
+            s.setScalar(1.4 + r(73 + i * 5) * 2),
+            pick(DEEP_FAN_COLORS, r(74 + i * 5)),
+            0,
+            (r(75 + i * 5) - 0.5) * 0.8,
           )
         }
-        if (r(3) < 0.3) {
+        if (r(2) < 0.55) {
+          const sponge = r(80) < 0.5 ? k.barrel! : k.tubeSponge!
+          col.copy(pick(SPONGE_COLORS, r(81))).multiplyScalar(0.75)
+          place(
+            sponge,
+            jitter(82),
+            lerp(-12, -2, r(83)),
+            s.setScalar(1 + r(84)),
+            col,
+            0.05,
+            r(85) * 6.28,
+          )
+        }
+        if (r(3) < 0.5) {
+          place(
+            k.branch!,
+            jitter(90, 14),
+            lerp(-10, -2, r(91)),
+            s.setScalar(1 + r(92)),
+            pick(MUTED_CORAL, r(93)),
+            0.05,
+            r(94) * 6.28,
+          )
+        }
+        for (let i = 0; i < 3; i++) {
+          if (r(100 + i) < 0.5) continue
+          place(
+            k.seaPen!,
+            jitter(110 + i, 24),
+            lerp(-10, -1, r(120 + i)),
+            s.setScalar(0.9 + r(130 + i) * 0.6),
+            pick(GLOW_CORAL, r(140 + i)),
+            0.1,
+          )
+        }
+        if (r(4) < 0.3) {
           place(
             k.anemone!,
-            x0 + (r(80) - 0.5) * 14,
-            lerp(-8, -2, r(81)),
-            s.setScalar(0.8 + r(82) * 0.6),
+            jitter(150, 14),
+            lerp(-8, -2, r(151)),
+            s.setScalar(0.8 + r(152) * 0.6),
             MUTED_CORAL[1]!,
           )
         }
       } else {
-        // 深海：暗色岩石＋熱泉管蟲＋發光珊瑚
+        // 深海：暗色岩石＋熱泉管蟲＋發光珊瑚＋海鰓
+        const vents = hash2(Math.floor(x0 / 200), 0, 520) < 0.45
         if (r(1) < 0.7) {
-          const sc = 1.5 + r(10) * 5
-          col.setScalar(0.4 + r(11) * 0.15)
-          const x = x0 + (r(12) - 0.5) * 20
-          place(
-            k.rockPlain!,
-            x,
+          rock(
+            jitter(12, 20),
             lerp(-22, -3, r(13)),
-            s.set(sc * (1 + r(14) * 0.6), sc * 0.8, sc),
-            col,
-            sc * 0.15,
+            1.5 + r(10) * 5,
+            false,
+            0.4 + r(11) * 0.15,
             r(15) * 6.28,
           )
         }
-        if (r(2) < 0.5) {
-          const n = 1 + Math.floor(r(20) * 3)
-          for (let i = 0; i < n; i++) {
-            const x = x0 + (r(30 + i) - 0.5) * 10
-            place(
-              k.tubeWorm!,
-              x,
-              lerp(-10, -2, r(40 + i)),
-              s.setScalar(0.9 + r(50 + i) * 0.8),
-              undefined,
-              0,
-              r(60 + i) * 6.28,
-            )
-          }
+        const wormN = vents ? 3 + Math.floor(r(20) * 4) : r(2) < 0.3 ? 1 : 0
+        for (let i = 0; i < wormN; i++) {
+          place(
+            k.tubeWorm!,
+            jitter(30 + i, 14),
+            lerp(-10, -2, r(40 + i)),
+            s.setScalar(0.9 + r(50 + i) * 0.9),
+            undefined,
+            0,
+            r(60 + i) * 6.28,
+          )
         }
-        if (r(3) < 0.65) {
-          const n = 1 + Math.floor(r(70) * 3)
-          for (let i = 0; i < n; i++) {
-            const color = GLOW_CORAL[Math.floor(r(80 + i) * GLOW_CORAL.length)]!
-            const x = x0 + (r(90 + i) - 0.5) * 16
-            place(
-              k.branchGlow!,
-              x,
-              lerp(-12, -2, r(100 + i)),
-              s.setScalar(0.9 + r(110 + i) * 1.2),
-              color,
-              0.05,
-              r(120 + i) * 6.28,
-            )
-          }
+        const glowN = vents ? 1 : 1 + Math.floor(r(70) * 3)
+        for (let i = 0; i < glowN; i++) {
+          if (r(75 + i) < 0.3) continue
+          place(
+            k.branchGlow!,
+            jitter(90 + i, 16),
+            lerp(-12, -2, r(100 + i)),
+            s.setScalar(0.9 + r(110 + i) * 1.2),
+            pick(GLOW_CORAL, r(80 + i)),
+            0.05,
+            r(120 + i) * 6.28,
+          )
+        }
+        for (let i = 0; i < 4; i++) {
+          if (r(130 + i) < 0.55) continue
+          place(
+            k.seaPen!,
+            jitter(140 + i, 24),
+            lerp(-10, -1, r(150 + i)),
+            s.setScalar(1 + r(160 + i) * 0.8),
+            pick(GLOW_CORAL, r(170 + i)),
+            0.1,
+          )
+        }
+        if (r(5) < 0.15) {
+          place(
+            k.crystal!,
+            jitter(180, 16),
+            lerp(-14, -3, r(181)),
+            s.setScalar(1 + r(182) * 1.2),
+            pick(CRYSTAL_COLORS, r(183)),
+            0.1,
+            r(184) * 6.28,
+          )
         }
       }
 
-      // 前景剪影：偶爾在鏡頭前方擺一塊石頭或一小叢海草
-      if (r(200) < 0.22) {
-        const x = x0 + (r(201) - 0.5) * CLUSTER
-        const z = lerp(5, 10, r(202))
-        if (r(203) < 0.5 || depth > 140) {
-          const sc = 1.2 + r(204) * 1.8
+      if (caveHere) this.caveProps(cx, x0, placeAt, pick)
+
+      // 前景剪影：偶爾在鏡頭前方擺一塊石頭或一小叢海草（洞窟前面不擺，才看得到洞裡）
+      if (r(600) < 0.22 && !caveHere) {
+        const x = x0 + (r(601) - 0.5) * CLUSTER
+        const z = lerp(5, 10, r(602))
+        if (r(603) < 0.5 || depth > 140) {
+          const sc = 1.2 + r(604) * 1.8
           place(
             this.fgRock,
             x,
@@ -486,7 +680,7 @@ export class Environment {
             s.set(sc * 1.4, sc * 0.7, sc),
             undefined,
             sc * 0.2,
-            r(205) * 6.28,
+            r(605) * 6.28,
           )
         } else {
           for (let i = 0; i < 3; i++) {
@@ -494,41 +688,161 @@ export class Environment {
               this.fgKelp,
               x + i * 0.8,
               z + i * 0.3,
-              s.setScalar(0.45 + r(206 + i) * 0.2),
+              s.setScalar(0.45 + r(606 + i) * 0.2),
               undefined,
               0.2,
-              r(210 + i) * 6.28,
+              r(610 + i) * 6.28,
             )
           }
         }
       }
     }
+    this.placeWrecks(cell, placeAt)
+
     for (const kd of Object.values(k)) kd.commit()
     this.fgRock.commit()
     this.fgKelp.commit()
   }
 
-  /** dist：鏡頭到遊玩平面的距離；halfW/halfH：遊玩平面上可見範圍的一半。 */
-  update(camera: THREE.Camera, focus: Focus, dist: number, halfW: number, halfH: number): void {
+  /** 洞窟造景：洞頂垂下的鐘乳石、地上的石筍、發光水晶與發光蕈。 */
+  private caveProps(
+    cx: number,
+    x0: number,
+    placeAt: (
+      kind: PropKind,
+      x: number,
+      y: number,
+      z: number,
+      scale: THREE.Vector3,
+      color?: THREE.Color,
+      rotY?: number,
+    ) => void,
+    pick: <T>(arr: readonly T[], t: number) => T,
+  ): void {
+    const k = this.kinds
+    const s = new THREE.Vector3()
+    const c: Column = { seabed: 0, cave: false, ceil: 0, floor: 0 }
+    for (let i = 0; i < 14; i++) {
+      const r = (j: number) => hash2(cx, i * 16 + j, 540)
+      const x = x0 + (r(0) - 0.5) * CLUSTER
+      column(x, c)
+      if (!c.cave) continue
+      const height = (hasRoof(c) ? c.ceil : c.seabed) - c.floor
+      if (height < 1.5) continue
+      const t = r(1)
+      // 後半段靠背壁，前半段在遊玩平面前後
+      const z = lerp(CAVE_BACK_Z + 0.5, 0.8, r(2) * r(2))
+      const groundY = backdropFloorY(x, z)
+      if (hasRoof(c) && t < 0.4) {
+        // 鐘乳石只長在比較寬的地方，最多佔洞高的三分之一
+        const sc = Math.min(0.6 + r(3) * 1.2, (height * 0.33) / 2.4)
+        if (sc > 0.25)
+          placeAt(
+            k.stalactite!,
+            x,
+            c.ceil + 0.1,
+            Math.min(z, 0),
+            s.setScalar(sc),
+            undefined,
+            r(4) * 6.28,
+          )
+      } else if (t < 0.6) {
+        const sc = Math.min(0.6 + r(3), (height * 0.3) / 2.4)
+        if (sc > 0.25)
+          placeAt(k.stalagmite!, x, groundY - 0.1, z, s.setScalar(sc), undefined, r(4) * 6.28)
+      } else if (t < 0.8) {
+        const sc = Math.min(0.7 + r(3) * 0.9, (height * 0.35) / 2)
+        if (sc > 0.25)
+          placeAt(
+            k.crystal!,
+            x,
+            groundY - 0.1,
+            z,
+            s.setScalar(sc),
+            pick(CRYSTAL_COLORS, r(5)),
+            r(4) * 6.28,
+          )
+      } else {
+        const sc = Math.min(0.8 + r(3) * 0.8, (height * 0.4) / 1)
+        placeAt(
+          k.mushroom!,
+          x,
+          groundY - 0.05,
+          z,
+          s.setScalar(sc),
+          pick(MUSHROOM_COLORS, r(5)),
+          r(4) * 6.28,
+        )
+      }
+    }
+  }
+
+  /** 沉船：每 WRECK_CELL 公尺最多一艘，放在遊玩平面後方，當作探索時的地標。 */
+  private placeWrecks(
+    cell: number,
+    placeAt: (
+      kind: PropKind,
+      x: number,
+      y: number,
+      z: number,
+      scale: THREE.Vector3,
+      color?: THREE.Color,
+      rotY?: number,
+    ) => void,
+  ): void {
+    const fx = (cell + 0.5) * CLUSTER
+    const lo = Math.floor((fx - PROP_RANGE) / WRECK_CELL)
+    const hi = Math.floor((fx + PROP_RANGE) / WRECK_CELL)
+    for (let w = lo; w <= hi; w++) {
+      if (hash2(w, 0, 560) > 0.55) continue
+      const x = (w + 0.2 + hash2(w, 0, 561) * 0.6) * WRECK_CELL
+      if (Math.abs(x - fx) > PROP_RANGE) continue
+      const c = column(x, this.col)
+      if (c.cave || -c.seabed < 20 || -c.seabed > 500) continue
+      const z = -17
+      const y = backdropFloorY(x, z)
+      placeAt(
+        this.kinds.wreck!,
+        x,
+        y - 1.2,
+        z,
+        new THREE.Vector3(1, 1, 1),
+        undefined,
+        (hash2(w, 0, 562) - 0.5) * 0.6,
+      )
+    }
+  }
+
+  /**
+   * dist：鏡頭到遊玩平面的距離；halfW/halfH：遊玩平面上可見範圍的一半；
+   * cave：鏡頭跟隨的魚在洞窟裡的程度（0..1，平滑過渡）。
+   */
+  update(
+    camera: THREE.Camera,
+    focus: Focus,
+    dist: number,
+    halfW: number,
+    halfH: number,
+    cave: number,
+  ): void {
     const depth = Math.max(0, -focus.y)
     const deep = this.u.uDeep.value
-    waterColor(depth, this.fogColor)
+    waterColor(depth, this.fogColor).lerp(CAVE_WATER, cave * 0.85)
     const fog = this.scene.fog as THREE.Fog
     fog.color.copy(this.fogColor)
-    fog.near = dist * 0.85
-    fog.far = dist + lerp(150, 70, smoothstep(0, 500, depth))
+    fog.near = dist * lerp(0.85, 0.7, cave)
+    fog.far = dist + lerp(lerp(150, 70, smoothstep(0, 500, depth)), 45, cave)
     ;(this.scene.background as THREE.Color).copy(this.fogColor)
 
-    this.hemi.intensity = lerp(1.4, 0.06, smoothstep(0, 450, depth))
-    this.sun.intensity = lerp(1.7, 0, smoothstep(0, 320, depth))
+    this.hemi.intensity = lerp(1.4, 0.06, smoothstep(0, 450, depth)) * (1 - cave * 0.75)
+    this.sun.intensity = lerp(1.7, 0, smoothstep(0, 320, depth)) * (1 - cave * 0.9)
     this.sun.position.set(focus.x + 20, 0, 60)
     this.sun.target.position.set(focus.x, focus.y - 100, 0)
 
-    // 深處靠自己身上的光看清周圍
-    this.lamp.intensity = smoothstep(60, 350, depth) * 2.4
+    // 深處與洞窟裡靠自己身上的光看清周圍
+    this.lamp.intensity = Math.max(smoothstep(60, 350, depth) * 2.4, cave * 2.2)
     this.lamp.distance = 25 + focus.size * 6
     this.lamp.position.set(focus.x, focus.y + focus.size * 0.8, focus.size * 1.5)
-
     // 海中懸浮微粒：在鏡頭與遊玩平面之間的盒子裡循環，不會跑到水面上
     const cp = camera.position
     const box = [Math.max(60, halfW * 2.6), Math.max(40, halfH * 2.6), dist + 40]
@@ -556,8 +870,9 @@ export class Environment {
       mat.color.copy(this.fogColor).multiplyScalar(lerp(0.35, 0.15, deep))
 
     this.backdrop.update(this.fogColor, deep, focus.x)
-    this.surface.update(dist)
-    this.updateRays(focus, depth, halfW)
+    this.surface.update(dist, camera.position.x)
+    this.seabed.update(focus.x)
+    this.updateRays(focus, depth, halfW, cave)
     this.refreshProps(focus.x)
   }
 }
