@@ -7,10 +7,12 @@ import type { StyleUniforms } from './style'
  */
 const WAVE_GLSL = `
   float wave(float x) {
-    return (sin(x * 0.35 + uTime * 1.6) * 0.3 + sin(x * 0.13 - uTime * 0.9) * 0.5) * uWaveAmp;
+    return (sin(x * 0.05 + uTime * 0.45) * 0.5
+      + sin(x * 0.11 - uTime * 0.6) * 0.3
+      + sin(x * 0.23 + uTime * 0.8) * 0.12) * uWaveAmp;
   }`
 
-/** 海面帶子的寬度：跟著鏡頭移動，所以只要比畫面寬就好。 */
+/** 海面帶子的寬度：跟著鏡頭移動，所以只要比畫面寬就好。波浪長而緩，看起來才不會抖。 */
 const WIDTH = 2000
 const SEGMENTS = 1000
 /** 帶子每次對齊到這個倍數，避免每幀移動造成頂點在波浪上滑動。 */
@@ -112,8 +114,9 @@ export class WaterSurface {
   update(dist: number, focusX: number): void {
     const x = Math.round(focusX / SNAP) * SNAP
     for (const m of this.meshes) m.position.x = x
-    this.waveAmp.value = Math.max(1, dist * 0.018)
-    this.lineThick.value = dist * 0.006
+    // 水線至少要有好幾個像素厚，太細的線一移動就會閃爍
+    this.waveAmp.value = Math.max(0.5, dist * 0.012)
+    this.lineThick.value = Math.max(0.15, dist * 0.011)
     this.glowThick.value = dist * 0.06
   }
 }
