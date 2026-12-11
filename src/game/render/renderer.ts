@@ -4,6 +4,7 @@ import { PLAYER_SPECIES, SPECIES, type Species } from '../sim/species'
 import { floorY, inCave } from '../sim/terrain'
 import type { Fish, World } from '../sim/world'
 import { Environment, type Focus } from './environment'
+import { Splashes } from './splash'
 import { buildFishGeometry } from './fishGeometry'
 import { FishOutlinePass, fishMaskMaterial } from './outlinePass'
 import { haloTexture, toonGradient, WIGGLE_GLSL, type StyleUniforms } from './style'
@@ -123,6 +124,7 @@ export class GameRenderer {
   private readonly env: Environment
   private readonly meshes: SpeciesMesh[]
   private readonly halos: THREE.InstancedMesh
+  private readonly splashes: Splashes
   private alpha = 1
   private readonly outline: FishOutlinePass
   private readonly drawSize = new THREE.Vector2()
@@ -181,6 +183,12 @@ export class GameRenderer {
     this.halos.frustumCulled = false
     this.halos.count = 0
     this.scene.add(this.halos)
+    this.splashes = new Splashes(this.scene)
+  }
+
+  /** 魚衝出或落回水面時噴出水花。 */
+  splash(x: number, size: number, speed: number): void {
+    this.splashes.spawn(x, size, speed)
   }
 
   /** 兩個模擬步之間的插值位置；一步內跳太遠（傳送、重生）就不插值。 */
@@ -243,6 +251,7 @@ export class GameRenderer {
     this.view.halfW = halfW
     this.view.halfH = halfH
     this.env.update(this.camera, this.lastFocus, this.dist, halfW, halfH, this.cave)
+    this.splashes.update(dt)
     this.outline.render(this.renderer, this.scene, this.camera)
   }
 
@@ -335,9 +344,11 @@ export class GameRenderer {
     this.lead +=
       (clamp(f.vx * 0.5, -halfW * 0.35, halfW * 0.35) - this.lead) * Math.min(1, dt * 1.5)
     const tx = f.x + this.lead
+    // 上下都盡量跟著魚，魚才會留在畫面中間附近，不會跑到下緣被手指蓋住；
+    // 只在貼近海床或海面時稍微收住，讓魚最多偏離中心約一成畫面
     let ty = f.y
-    ty = Math.max(ty, floorY(tx) + halfH * 0.65)
-    ty = Math.min(ty, -halfH * 0.75)
+    ty = Math.max(ty, floorY(tx) + halfH * 0.25)
+    ty = Math.min(ty, -halfH * 0.3)
 
     const desired = this.s.set(tx, ty + this.dist * CAMERA_TILT, this.dist)
     const look = this.v.set(tx, ty, 0)
