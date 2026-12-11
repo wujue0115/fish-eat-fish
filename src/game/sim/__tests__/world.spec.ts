@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { SpatialHash } from '../spatialHash'
 import { SPECIES } from '../species'
-import { column, floorY, hasRoof, SPAWN_POINT, waterSpan } from '../terrain'
+import { column, floorY, hasRoof, seabedY, SPAWN_POINT, waterSpan } from '../terrain'
 import { growSize, sonarRange, touchesBody, World } from '../world'
 
 const sardine = SPECIES.findIndex((s) => s.key === 'sardine')
 const shark = SPECIES.findIndex((s) => s.key === 'shark')
+const key = (k: string) => SPECIES.findIndex((s) => s.key === k)
 
 /** 不自動補魚的空世界，方便控制場景。 */
 function emptyWorld(): World {
@@ -78,13 +79,17 @@ describe('World', () => {
     expect(w.getFish(far.id)).toBeUndefined()
   })
 
-  it('魚不會穿過海床或跳出海面', () => {
+  it('魚不會穿過海床，跳出水面的魚和海鳥也不會飛得太高', () => {
     const w = new World(3, { targetPopulation: 110 })
     w.addPlayer('p1')
-    for (let i = 0; i < 300; i++) w.step(1 / 60)
-    for (const f of w.fish) {
-      expect(f.y).toBeLessThanOrEqual(0)
-      expect(f.y).toBeGreaterThanOrEqual(floorY(f.x) - 1e-6)
+    for (let i = 0; i < 300; i++) {
+      w.step(1 / 60)
+      for (const f of w.fish) {
+        expect(f.y).toBeGreaterThanOrEqual(floorY(f.x) - 1e-6)
+        // 海鳥最高飛到 30 m；躍出水面的魚往上衝的速度有限，跳不了多高
+        const ceiling = SPECIES[f.species]!.habitat === 'air' ? 30 : 25
+        expect(f.y).toBeLessThanOrEqual(ceiling)
+      }
     }
   })
 
@@ -199,7 +204,7 @@ describe('World', () => {
     expect(touchesBody(tall, 4, -20, 0.05)).toBe(false)
   })
 
-  it('嘴巴還沒碰到獵物就不會吃掉牠', () => {
+  it('還沒碰到獵物就不會吃掉牠', () => {
     const w = emptyWorld()
     const p = w.addPlayer('p1', { x: 0, y: -20 })
     p.size = 2
@@ -286,5 +291,124 @@ describe('World', () => {
     }
     expect(shocked).toBe(true)
     expect(p.stun).toBeGreaterThan(0)
+  })
+
+  it('身體任何部位碰到就能吃，不一定要用嘴', () => {
+    const w = emptyWorld()
+    const p = w.addPlayer('p1', { x: 0, y: -20 })
+    p.size = 2
+    p.shield = 1e9
+    p.vx = 1
+    // 獵物貼在玩家的尾巴後面
+    const prey = w.spawnFish(sardine, p.x - 0.9, p.y, 0.5, 1)
+    prey.vx = 0
+    const ev = w.step(1 / 60, new Map([['p1', { x: 0, y: 0, boost: false }]]))
+    expect(ev.some((e) => e.type === 'eat')).toBe(true)
+    expect(w.getFish(prey.id)).toBeUndefined()
+  })
+
+  it('會跳的魚靠近水面時會自己躍出海面', () => {
+    const w = emptyWorld()
+    const p = w.addPlayer('p1', { x: 0, y: -60 })
+    p.shield = 1e9
+    const ff = w.spawnFish(key('flyingfish'), p.x + 20, -1.5, 0.45, 1)
+    let maxY = -Infinity
+    for (let i = 0; i < 1800; i++) {
+      w.step(1 / 60)
+      if (!ff.alive) break
+      maxY = Math.max(maxY, ff.y)
+    }
+    expect(maxY).toBeGreaterThan(0.5)
+  })
+
+  it('夠大的玩家衝出水面可以吃掉天上的海鳥', () => {
+    const w = emptyWorld()
+    const p = w.addPlayer('p1', { x: 0, y: -4 })
+    p.size = 3
+    p.shield = 1e9
+    const gull = w.spawnFish(key('gull'), p.x + 0.5, 3, 0.6, 1)
+    let ate = false
+    for (let i = 0; i < 120 && !ate; i++) {
+      gull.x = p.x + 0.5
+      gull.y = 3
+      gull.vx = gull.vy = 0
+      const ev = w.step(1 / 60, new Map([['p1', { x: 0, y: 1, boost: true }]]))
+      ate = ev.some((e) => e.type === 'eat' && e.preySpecies === key('gull'))
+    }
+    expect(ate).toBe(true)
+  })
+
+  it('海鳥會俯衝下來抓水面附近的小魚，之後再飛回天上', () => {
+    const w = emptyWorld()
+    const p = w.addPlayer('p1', { x: 0, y: -80 })
+    p.shield = 1e9
+    const bird = w.spawnFish(key('gannet'), p.x, 10, 1.1, 1)
+    const fish = w.spawnFish(sardine, p.x + 4, -1.5, 0.3, 1)
+    let ate = false
+    for (let i = 0; i < 900 && !ate; i++) {
+      const ev = w.step(1 / 60)
+      ate = ev.some((e) => e.type === 'eat' && e.preyId === fish.id)
+    }
+    expect(ate).toBe(true)
+    for (let i = 0; i < 900; i++) w.step(1 / 60)
+    expect(bird.y).toBeGreaterThan(0)
+  })
+
+  it('咬盲鰻會被黏液噎住麻痺，盲鰻趁機溜走', () => {
+    const w = emptyWorld()
+    const p = w.addPlayer('p1', { x: 0, y: -20 })
+    p.size = 2
+    p.shield = 0
+    const hf = w.spawnFish(key('hagfish'), p.x + 1.6, p.y, 0.8, 1)
+    hf.vx = 0
+    let slimed = false
+    for (let i = 0; i < 120 && !slimed; i++) {
+      const ev = w.step(1 / 60, new Map([['p1', { x: 1, y: 0, boost: false }]]))
+      slimed = ev.some((e) => e.type === 'hurt' && e.kind === 'slime')
+    }
+    expect(slimed).toBe(true)
+    expect(p.stun).toBeGreaterThan(0)
+    expect(w.getFish(hf.id)).toBeDefined()
+  })
+
+  it('鯨鯊是濾食性的，碰到玩家也不會吃掉', () => {
+    const w = emptyWorld()
+    const p = w.addPlayer('p1', { x: 0, y: -20 })
+    p.size = 2
+    p.shield = 0
+    w.spawnFish(key('whaleshark'), p.x + 6, p.y, 16, -1)
+    let died = false
+    for (let i = 0; i < 240 && !died; i++) {
+      died = w.step(1 / 60).some((e) => e.type === 'playerDied')
+    }
+    expect(died).toBe(false)
+  })
+
+  it('離岸越遠海越深，最深處超過兩千公尺', () => {
+    let deepest = 0
+    for (let x = 0; x < 40000; x += 25) deepest = Math.max(deepest, -seabedY(x))
+    expect(deepest).toBeGreaterThan(2000)
+  })
+
+  it('洞窟會上下蜿蜒，不是一條直線', () => {
+    let found = false
+    for (let x = -30000; x < 30000 && !found; x += 4) {
+      const c = column(x)
+      if (!hasRoof(c)) continue
+      // 沿著這個洞往前走，量洞頂起伏的範圍
+      let lo = Infinity
+      let hi = -Infinity
+      let n = 0
+      let cx = x
+      for (; n < 400; n++, cx += 2) {
+        const d = column(cx)
+        if (!hasRoof(d)) break
+        lo = Math.min(lo, d.ceil)
+        hi = Math.max(hi, d.ceil)
+      }
+      x = cx
+      if (n > 150 && hi - lo > 25) found = true
+    }
+    expect(found).toBe(true)
   })
 })

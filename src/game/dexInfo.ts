@@ -2,14 +2,15 @@ import type { Trait } from './sim/species'
 import { ZONES } from './sim/terrain'
 
 export interface DexInfo {
-  /** 主要出沒的分區（DEX_ZONES 的索引）：0～3 是深度分區，4 是洞窟。 */
+  /** 主要出沒的分區（DEX_ZONES 的索引）：先是各深度分區，接著是洞窟與天空。 */
   zone: number
   desc: string
 }
 
 export const CAVE_ZONE = ZONES.length
-/** 圖鑑用的分區名稱：深度分區之外，多一個洞窟。 */
-export const DEX_ZONES: readonly string[] = [...ZONES.map((z) => z.name), '洞窟']
+export const SKY_ZONE = ZONES.length + 1
+/** 圖鑑用的分區名稱：深度分區之外，多了洞窟與天空。 */
+export const DEX_ZONES: readonly string[] = [...ZONES.map((z) => z.name), '洞窟', '天空']
 
 /** 特殊性質在圖鑑裡的名稱與說明。 */
 export const TRAIT_INFO: Readonly<Record<Trait, { name: string; desc: string }>> = {
@@ -23,6 +24,13 @@ export const TRAIT_INFO: Readonly<Record<Trait, { name: string; desc: string }>>
   ambush: { name: '伏擊', desc: '平常幾乎一動也不動，獵物靠近才突然出擊。' },
   lure: { name: '誘餌', desc: '頭上的光會把小魚吸引過去，自己送上門。' },
   gulp: { name: '大嘴', desc: '能吞下跟自己差不多大的獵物，不要以為體型接近就安全。' },
+  leap: { name: '躍出水面', desc: '靠近海面時會衝出水面，被追的時候更常跳。' },
+  glide: { name: '滑翔', desc: '跳出水面後張開翅膀般的胸鰭，在空中滑翔好一段距離。' },
+  filter: { name: '濾食', desc: '只吃很小的東西，體型再大也不會攻擊你。' },
+  slime: {
+    name: '黏液',
+    desc: '被咬時噴出大量黏液，咬牠的魚會噎住麻痺，牠自己趁機溜走。要大上很多才吞得下。',
+  },
 }
 
 /** 圖鑑裡每種魚的分區與介紹文字，依魚種 key 對應。 */
@@ -180,19 +188,78 @@ export const DEX_INFO: Readonly<Record<string, DexInfo>> = {
     desc: '深淵裡行動緩慢卻體型巨大的鯊魚。看起來昏昏欲睡，但一旦追上，什麼都吞得下。',
   },
   'crystal-tetra': {
-    zone: 4,
+    zone: CAVE_ZONE,
     desc: '住在洞窟深處的半透明小魚，身體會透出淡藍的光。成群在發光水晶附近游動，像一團飄動的星光。',
   },
   cavefish: {
-    zone: 4,
+    zone: CAVE_ZONE,
     desc: '一輩子活在黑暗中，眼睛已經退化消失的粉紅色小魚。靠身體兩側的感覺找路，總是待在洞裡不出去。',
   },
   'glow-eel': {
-    zone: 4,
+    zone: CAVE_ZONE,
     desc: '身上有一排綠色發光點的細長鰻魚，在洞窟裡緩緩游動。看起來很好欺負，大魚一靠近就會放出強烈電流。',
   },
   'cave-lurker': {
-    zone: 4,
+    zone: CAVE_ZONE,
     desc: '潛伏在洞窟深處的鰻形掠食者，下巴的發光觸鬚是陷阱。進洞探險時，看到橘色小光點要特別小心。',
   },
+  flyingfish: {
+    zone: 0,
+    desc: '胸鰭長得像翅膀的小魚，一被追就衝出水面，在空中滑翔幾十公尺。想吃牠得跟著跳出去。',
+  },
+  wrasse: { zone: 0, desc: '色彩鮮豔的珊瑚礁小魚，忙著在礁岩間鑽來鑽去，替大魚清理身上的寄生蟲。' },
+  triggerfish: {
+    zone: 0,
+    desc: '身體高而扁、背上有一根能豎起來卡住的硬棘。脾氣很差，會守著自己的地盤。',
+  },
+  boxfish: {
+    zone: 0,
+    desc: '身體像一個黃色的小盒子，游起來慢吞吞。皮膚會分泌毒素，小掠食者吃了會中毒。',
+  },
+  frogfish: {
+    zone: 0,
+    desc: '圓滾滾、幾乎不會游泳的伏擊者，頭上掛著小誘餌。獵物一靠近，大嘴瞬間把牠吸進去。',
+  },
+  hammerhead: {
+    zone: 0,
+    desc: '頭部像一把橫放的槌子，兩眼長在兩端，視野特別寬。成群在開闊海域巡游獵食。',
+  },
+  whaleshark: {
+    zone: 0,
+    desc: '世界上最大的魚，身上滿是白色斑點。只吃小魚和浮游生物，就算你游到牠嘴邊也很安全。',
+  },
+  icefish: {
+    zone: 0,
+    desc: '住在冰冷極地海水裡的半透明魚，血液裡幾乎沒有紅血球。只在冰海出沒。',
+  },
+  toothfish: { zone: 1, desc: '極地深海的大型掠食者，一口尖牙，在冰海的冷水裡追捕其他魚。' },
+  coelacanth: {
+    zone: 1,
+    desc: '被稱為活化石的古老魚類，胸鰭像四肢一樣粗壯。在大陸坡和海綿花園之間緩緩游動。',
+  },
+  fangtooth: { zone: 3, desc: '體型不大，卻有比例上全海洋最長的尖牙。在深海裡什麼都咬。' },
+  blobfish: { zone: 2, desc: '在深海裡其實長得像一般的魚，只是軟趴趴的，游得非常慢。' },
+  eelpout: { zone: 3, desc: '只住在熱泉噴口附近的粉紅色鰻形魚，靠熱泉周圍的生物過活。' },
+  hagfish: {
+    zone: 2,
+    desc: '沒有眼睛的古老鰻形魚，常聚在鯨落骨骸上。被咬時會噴出一大團黏液，讓掠食者噎住。',
+  },
+  snailfish: {
+    zone: 4,
+    desc: '住在海溝最深處的粉紅色小魚，身體半透明、軟綿綿的，能承受驚人的水壓。',
+  },
+  'abyssal-grenadier': {
+    zone: 4,
+    desc: '海溝底部的大型鼠尾鱈，發光的大眼睛在超深淵的黑暗中搜尋獵物。',
+  },
+  gull: {
+    zone: SKY_ZONE,
+    desc: '在海面上盤旋的海鳥，會俯衝下來叼走靠近水面的小魚。夠大的話，跳出水面就能反過來吃掉牠。',
+  },
+  tern: { zone: SKY_ZONE, desc: '翅膀細長的小型海鳥，在空中定點盤旋，看準了就一頭扎進水裡。' },
+  gannet: {
+    zone: SKY_ZONE,
+    desc: '從高空收起翅膀垂直俯衝的海鳥，能衝進水下好幾公尺深。小魚在水面附近要特別小心。',
+  },
+  pelican: { zone: SKY_ZONE, desc: '有巨大喉囊的海鳥，俯衝入水後一口兜起一大群魚。' },
 }

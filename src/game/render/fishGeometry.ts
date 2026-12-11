@@ -186,8 +186,11 @@ export function buildFishGeometry(sp: Species, opts: FishBuildOptions = {}): THR
       const ca = Math.cos(a)
       const sa = Math.sin(a)
       const k = (j * C + i) * 3
-      pos[k] = ca * hw
-      pos[k + 1] = sa * (sa >= 0 ? hu : hl)
+      // 箱魨的橫切面是圓角方形
+      const bx = b.boxy ? Math.sign(ca) * Math.pow(Math.abs(ca), 0.4) : ca
+      const by = b.boxy ? Math.sign(sa) * Math.pow(Math.abs(sa), 0.4) : sa
+      pos[k] = bx * hw
+      pos[k + 1] = by * (sa >= 0 ? hu : hl)
       pos[k + 2] = z
       // 顏色：背深腹淺，再疊上花紋（花紋用單位球座標算，各魚種才一致）
       const ux = ca * 0.5 * rr
@@ -526,16 +529,26 @@ export function buildFishGeometry(sp: Species, opts: FishBuildOptions = {}): THR
     parts.push(finalize(cone, inflated ? WHITE.clone().lerp(fin, 0.4) : fin, finGlow * 0.5))
   }
 
-  // ── 眼睛 ──
+  // ── 雙髻鯊的槌狀頭 ──
   const ez = zAt(b, eyeT)
+  const hammerX = b.hammer ? bodyHalfWidth(b, eyeT) + b.hammer : 0
+  if (b.hammer) {
+    const bar = new THREE.BoxGeometry(hammerX * 2, upper(ez) * 0.45, 0.09).translate(
+      0,
+      upper(ez) * 0.1,
+      ez,
+    )
+    parts.push(finalize(bar, back3, 0, 1))
+  }
+  // ── 眼睛 ──
   if (!b.eyeless) {
     const eyeR = (0.045 + sp.body.height * 0.12) * (b.eyeScale ?? 1) * (shark ? 0.55 : 1)
     const glowEye = sp.glow > 0.5
     // 鯊魚的眼睛是深色的，沒有卡通眼白
     const sclera = new THREE.Color(glowEye ? sp.fin : shark ? 0x23262b : 0xffffff)
     const pupil = new THREE.Color(0x05060a)
-    const ey = upper(ez) * (eel ? 0.35 : shark ? 0.3 : 0.4)
-    const ex = surfaceX(ez, ey)
+    const ey = b.hammer ? upper(ez) * 0.1 : upper(ez) * (eel ? 0.35 : shark ? 0.3 : 0.4)
+    const ex = b.hammer ? hammerX / 0.92 : surfaceX(ez, ey)
     for (const s of [1, -1]) {
       parts.push(finalize(sphere(eyeR, s * ex * 0.92, ey, ez), sclera, glowEye ? 0.9 : 0, 1))
       parts.push(
@@ -654,4 +667,104 @@ function stalk(
     finalize(rod(from, to, 0.012, 0.012), stemColor, 0),
     finalize(sphere(0.06, to.x, to.y, to.z), glowColor, 1.6),
   ]
+}
+
+/**
+ * 海鳥的模型：體長 1、朝 +z。橢圓身體、圓頭、喙、往後掠的長翅膀（翅尖是鰭色）、扇形尾羽。
+ * 翅膀在 |x| 大於身體寬的地方，畫面上用 FLAP_GLSL 依 |x| 上下拍動。
+ */
+export function buildBirdGeometry(sp: Species): THREE.BufferGeometry {
+  const b = sp.body
+  const h = b.height
+  const w = b.width
+  const back = new THREE.Color(sp.color)
+  const belly = new THREE.Color(sp.belly)
+  const tip = new THREE.Color(sp.fin)
+  const beakColor = new THREE.Color(b.patternColor ?? 0xf2b632)
+  const parts: THREE.BufferGeometry[] = []
+
+  // 身體：上深下淺
+  const body = new THREE.SphereGeometry(0.5, 18, 12)
+  body.scale(w * 2, h * 2, 0.8)
+  body.translate(0, 0, -0.05)
+  const bp = body.getAttribute('position')
+  const bc = new Float32Array(bp.count * 3)
+  const c = new THREE.Color()
+  for (let i = 0; i < bp.count; i++) {
+    c.lerpColors(belly, back, smoothstep(-0.3, 0.6, bp.getY(i) / h))
+    bc.set([c.r, c.g, c.b], i * 3)
+  }
+  body.setAttribute('color', new THREE.Float32BufferAttribute(bc, 3))
+  parts.push(finalize(body, null, 0, 1))
+
+  // 頭與眼睛
+  const hr = h * 1.05
+  const hz = 0.36
+  const hy = h * 0.55
+  parts.push(finalize(new THREE.SphereGeometry(hr, 14, 10).translate(0, hy, hz), back, 0, 1))
+  for (const s of [1, -1]) {
+    parts.push(
+      finalize(
+        sphere(hr * 0.22, s * hr * 0.78, hy + hr * 0.2, hz + hr * 0.35),
+        new THREE.Color(0x111111),
+        0,
+      ),
+    )
+  }
+  // 喙
+  const beak = b.beak ?? 0.14
+  const from = new THREE.Vector3(0, hy - hr * 0.1, hz + hr * 0.7)
+  parts.push(
+    finalize(
+      rod(from, from.clone().add(new THREE.Vector3(0, -beak * 0.12, beak)), hr * 0.32, 0.004),
+      beakColor,
+      0,
+      1,
+    ),
+  )
+
+  // 翅膀：水平的一片，翅根在身體兩側，往外往後掠
+  const span = (b.wingspan ?? 1.5) / 2
+  const y = h * 0.35
+  for (const s of [1, -1]) {
+    const pts: [number, number, number][] = [
+      [w * 0.7, 0.14, 0],
+      [span * 0.45, 0.12, 0.2],
+      [span, -0.12, 1],
+      [span * 0.55, -0.16, 0.6],
+      [w * 0.7, -0.2, 0],
+    ]
+    const v: number[] = []
+    const cc: number[] = []
+    for (let i = 1; i < pts.length - 1; i++) {
+      for (const p of [pts[0]!, pts[i]!, pts[i + 1]!]) {
+        v.push(s * p[0], y, p[1])
+        const col = back.clone().lerp(tip, smoothstep(0.3, 0.9, p[2]))
+        cc.push(col.r, col.g, col.b)
+      }
+    }
+    parts.push(finalize(tris(v, cc), null, 0))
+  }
+  // 尾羽
+  const tl = b.tail
+  parts.push(
+    finalize(
+      tris([0, h * 0.2, -0.38, tl * 0.6, h * 0.25, -0.42 - tl, -tl * 0.6, h * 0.25, -0.42 - tl]),
+      back,
+      0,
+    ),
+  )
+
+  const merged = mergeGeometries(parts)
+  for (const p of parts) p.dispose()
+  if (!merged) throw new Error(`無法合併海鳥的模型：${sp.key}`)
+  return merged
+}
+
+/** 依物種選模型：海鳥或魚。 */
+export function buildSpeciesGeometry(
+  sp: Species,
+  opts: FishBuildOptions = {},
+): THREE.BufferGeometry {
+  return sp.body.bird ? buildBirdGeometry(sp) : buildFishGeometry(sp, opts)
 }

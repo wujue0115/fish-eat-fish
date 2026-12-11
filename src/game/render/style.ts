@@ -72,6 +72,11 @@ export const WIGGLE_GLSL = `
   float tailW = clamp(-position.z * 1.6 + 0.2, 0.0, 1.0);
   transformed.x += sin(aPhase - position.z * 5.0) * (0.015 + 0.12 * tailW * tailW);`
 
+/** 海鳥拍翅膀：翅膀（|x| 超過身體寬的部分）依離身體的距離上下擺動。 */
+export const FLAP_GLSL = `
+  float wingOut = max(abs(position.x) - 0.1, 0.0);
+  transformed.y += sin(aPhase * 0.8) * wingOut * 0.9;`
+
 /** 水草類道具的擺動：越高擺幅越大，相位依位置錯開。 */
 export const SWAY_GLSL = `
   vec3 swayIp = vec3(0.0);

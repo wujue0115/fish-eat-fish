@@ -1,8 +1,17 @@
-import { mouthRadius, profileHalfHeight, snoutReach } from './bodyShape'
+import { profileHalfHeight, snoutReach } from './bodyShape'
 import { clamp, mulberry32 } from './math'
 import { hasTrait, PLAYER_SPECIES, SPECIES, type Species } from './species'
 import { SpatialHash } from './spatialHash'
-import { column, hasRoof, SPAWN_POINT, waterSpan } from './terrain'
+import {
+  type Biome,
+  biomeAt,
+  caveBiomeAt,
+  column,
+  floorY,
+  hasRoof,
+  SPAWN_POINT,
+  waterSpan,
+} from './terrain'
 
 /** 所有魚都在 x-y 垂直平面上（側視角），多人同步時每條魚只需要傳 x、y。 */
 export interface Fish {
@@ -45,6 +54,10 @@ export interface Fish {
   dashCooldown: number
   /** 放電等特殊能力的冷卻。 */
   cooldown: number
+  /** 飛魚還能滑翔的秒數。 */
+  glide: number
+  /** 正在往上衝準備躍出水面的剩餘秒數。 */
+  leap: number
   /** 剛從空中落回水裡的剩餘秒數：這段時間順著慣性往下鑽，不會馬上被拉回水面。 */
   reentry: number
   /** 上一個模擬步的位置，畫面用來在兩步之間插值，讓移動平滑。 */
@@ -97,7 +110,7 @@ export type WorldEvent =
       type: 'hurt'
       fishId: number
       playerId: string | null
-      kind: 'spike' | 'venom' | 'shock'
+      kind: HurtKind
       /** 造成傷害的魚種。 */
       sourceSpecies: number
       x: number
@@ -117,6 +130,9 @@ export type WorldEvent =
       y: number
       radius: number
     }
+
+/** 受傷的種類：被刺、中毒、被電、被黏液噎住。 */
+export type HurtKind = 'spike' | 'venom' | 'shock' | 'slime'
 
 const THINK_INTERVAL = 0.15
 /** 膨脹到這個程度以上就吃不下去，咬下去會被刺傷。 */
@@ -211,10 +227,29 @@ export function wouldEat(eater: Fish, prey: Fish): boolean {
   const gulp = hasTrait(SPECIES[eater.species]!, 'gulp')
   const ratio = gulp ? 1.05 : eater.playerId !== null ? 0.9 : 0.8
   if (prey.size > eater.size * ratio) return false
+  // 濾食性的魚只吃很小的東西
+  if (hasTrait(SPECIES[eater.species]!, 'filter') && prey.size > eater.size * 0.08) return false
   // AI 不吃同類
   if (eater.playerId === null && prey.playerId === null && prey.species === eater.species)
     return false
   return true
+}
+
+/**
+ * 兩條魚的身體有沒有碰在一起（任何部位都算）：把 a 的身體沿頭尾切成幾段圓，
+ * 逐一檢查有沒有碰到 b 的輪廓。
+ */
+export function bodiesTouch(a: Fish, b: Fish): boolean {
+  const sp = SPECIES[a.species]!
+  const [hx, hy] = heading(a)
+  const front = snoutReach(sp)
+  for (let i = 0; i <= 6; i++) {
+    const z = front - (i / 6) * (front + 0.45)
+    const r = Math.max(profileHalfHeight(sp, z, 1), profileHalfHeight(sp, z, -1)) * a.size
+    if (r <= 0) continue
+    if (touchesBody(b, a.x + hx * z * a.size, a.y + hy * z * a.size, r)) return true
+  }
+  return false
 }
 
 export function canEat(eater: Fish, prey: Fish): boolean {
@@ -308,6 +343,8 @@ export class World {
       dashCooldown: 0,
       cooldown: 0,
       reentry: 0,
+      glide: 0,
+      leap: 0,
       px: x,
       py: y,
     }
@@ -366,6 +403,7 @@ export class World {
     this.rebuildGrid()
     for (const f of this.fish) {
       if (f.playerId !== null) this.updatePlayer(f, inputs.get(f.playerId) ?? ZERO_INPUT, dt)
+      else if (SPECIES[f.species]!.habitat === 'air') this.updateBird(f, dt)
       else this.updateAI(f, dt)
     }
     for (const f of this.fish) this.integrate(f, dt, events)
@@ -441,10 +479,28 @@ export class World {
       f.puffTimer = Math.max(0, f.puffTimer - dt)
       f.puff = clamp(f.puff + (f.puffTimer > 0 ? dt * 6 : -dt * 0.6), 0, 1)
     }
+    if (isAirborne(f)) {
+      // 躍出水面：只受重力；飛魚張開胸鰭滑翔，慢慢往下飄
+      f.leap = 0
+      f.glide = Math.max(0, f.glide - dt)
+      const gliding = f.glide > 0 && f.vy < 0
+      f.vy -= airGravity(f.size) * (gliding ? 0.08 : 1) * dt
+      if (gliding) f.vy = Math.max(f.vy, -1.5)
+      return
+    }
     if (f.stun > 0) {
       const k = Math.min(1, dt * 2)
       f.vx -= f.vx * k
       f.vy -= f.vy * k
+      return
+    }
+    if (f.leap > 0) {
+      // 往斜上方全力衝刺，直到衝出水面
+      f.leap -= dt
+      const sp = SPECIES[f.species]!
+      const k = Math.min(1, dt * 6)
+      f.vx += ((f.vx < 0 ? -1 : 1) * sp.speed - f.vx) * k
+      f.vy += (sp.speed * 1.6 - f.vy) * k
       return
     }
     f.thinkTimer -= dt
@@ -456,7 +512,10 @@ export class World {
     if (f.poison > 0) mul *= POISON_SLOW
     if (f.puff > 0) mul *= 1 - f.puff * 0.8
     if (f.dash > 0) mul *= DASH_MULTIPLIER
-    const k = Math.min(1, dt * (1.5 + 3 / Math.sqrt(f.size)) * (f.dash > 0 ? 3 : 1))
+    const k = Math.min(
+      1,
+      dt * (1.5 + 3 / Math.sqrt(f.size)) * (f.dash > 0 ? 3 : 1) * (f.reentry > 0 ? 0.3 : 1),
+    )
     f.vx += (f.dx * mul - f.vx) * k
     f.vy += (f.dy * mul - f.vy) * k
   }
@@ -515,7 +574,11 @@ export class World {
       const oy = o.y - f.y
       const d = Math.hypot(ox, oy)
       const osp = SPECIES[o.species]!
-      const dangerous = o.size > f.size * 1.15 && (o.playerId !== null || osp.hunter)
+      const dangerous =
+        o.size > f.size * 1.15 &&
+        (o.playerId !== null || osp.hunter) &&
+        // 海鳥只威脅得到靠近水面的魚
+        (osp.habitat !== 'air' || f.y > -(osp.dive ?? 1) - 2)
       if (dangerous && (puffer || shocker) && f.stun <= 0) {
         // 天敵靠太近：河豚膨脹，電鰻放電
         const close = d < f.size * 2 + o.size
@@ -542,6 +605,8 @@ export class World {
       } else if (
         canHunt &&
         o.size > f.size * 0.05 &&
+        // 天上的鳥只有會跳的魚追得到
+        (o.y < 0 || hasTrait(sp, 'leap')) &&
         canEat(f, o) &&
         d < preyD &&
         (!ambush || d < strike || f.targetId === o.id)
@@ -647,6 +712,111 @@ export class World {
     len = Math.hypot(dirX, dirY) || 1
     f.dx = (dirX / len) * speed
     f.dy = (dirY / len) * speed
+
+    // 會跳的魚：靠近水面時偶爾（被追時更常）往上衝出水面
+    if (hasTrait(sp, 'leap') && f.cooldown <= 0 && f.y > surfaceTop(f.size) - 8 - f.size * 2) {
+      const fleeing = threat !== null && threatD < sense * 0.7
+      if (fleeing || this.rng() < 0.03) {
+        f.leap = 1.2
+        f.cooldown = 4 + this.rng() * 4
+        if (hasTrait(sp, 'glide')) f.glide = 2.5 + this.rng() * 1.5
+      }
+    }
+  }
+
+  /**
+   * 海鳥：在海面上空巡航，看到靠近水面、吃得下的魚就俯衝入水去抓；
+   * 入水後游不快，會慢慢浮回水面再飛起來，這時候最容易被大魚吃掉。
+   */
+  private updateBird(f: Fish, dt: number): void {
+    const sp = SPECIES[f.species]!
+    f.restTime = Math.max(0, f.restTime - dt)
+    this.tickTimers(f, dt)
+    const k = Math.min(1, dt * 3)
+    if (f.stun > 0) {
+      f.vy -= airGravity(f.size) * 0.5 * dt
+      return
+    }
+    const prey = f.targetId >= 0 ? this.byId.get(f.targetId) : undefined
+    const dive = sp.dive ?? 1
+    const preyOk = !!prey && prey.alive && prey.y > -dive - 1 && canEat(f, prey)
+    if (f.y < surfaceTop(f.size)) {
+      // 剛衝進水裡：還有一點時間追獵物
+      if (preyOk && f.leap > 0 && f.y > -dive) {
+        f.leap -= dt
+        const tx = prey!.x - f.x
+        const ty = prey!.y - f.y
+        const d = Math.hypot(tx, ty) || 1
+        f.vx += ((tx / d) * sp.speed * 1.3 - f.vx) * k
+        f.vy += ((ty / d) * sp.speed * 1.3 - f.vy) * k
+        return
+      }
+      // 之後靠浮力浮上去，衝出水面再飛
+      f.leap = 0
+      f.targetId = -1
+      f.vx += (f.wanderDir * sp.speed * 0.2 - f.vx) * k
+      f.vy += (sp.speed * 0.6 - f.vy) * k
+      return
+    }
+    let tx: number
+    let ty: number
+    if (preyOk) {
+      // 俯衝：瞄準獵物稍微前方；入水後還能追一小段（潛得越深的鳥追越久）
+      f.leap = 0.4 + dive * 0.12
+      tx = prey!.x + prey!.vx * 0.3 - f.x
+      ty = prey!.y - f.y
+      const d = Math.hypot(tx, ty) || 1
+      f.vx += ((tx / d) * sp.speed * 1.8 - f.vx) * k
+      f.vy += ((ty / d) * sp.speed * 1.8 - f.vy) * k
+      return
+    }
+    if (prey) {
+      f.targetId = -1
+      f.restTime = 3
+    }
+    // 巡航：在自己的高度上飛，偶爾掉頭
+    const alt = 5 + (f.id % 7) + f.size * 2
+    if (this.rng() < dt * 0.15) f.wanderDir = -f.wanderDir
+    f.vx += (f.wanderDir * sp.speed * 0.7 - f.vx) * k
+    f.vy += (clamp((alt - f.y) * 1.5, -sp.speed * 0.5, sp.speed * 0.5) - f.vy) * k
+    f.thinkTimer -= dt
+    if (f.thinkTimer > 0 || f.restTime > 0) return
+    f.thinkTimer = 0.25
+    const reach = 25 + f.size * 6
+    let best: Fish | null = null
+    let bestD = Infinity
+    for (const o of this.grid.query(f.x, f.y - reach * 0.5, reach, this.queryBuf)) {
+      if (SPECIES[o.species]!.habitat === 'air') continue
+      if (o.y < -(sp.dive ?? 1) || o.y > 0.5 || !canEat(f, o)) continue
+      const d = Math.abs(o.x - f.x) + Math.abs(o.y - f.y) * 0.5
+      if (d < bestD) {
+        bestD = d
+        best = o
+      }
+    }
+    if (best) f.targetId = best.id
+  }
+
+  /** 被咬的盲鰻噴出黏液：咬牠的魚被噎住麻痺，盲鰻趁機溜走。回傳 true 表示沒被吃掉。 */
+  private slimed(e: Fish, o: Fish, events: WorldEvent[]): boolean {
+    if (!hasTrait(SPECIES[o.species]!, 'slime') || o.cooldown > 0 || e.size > o.size * 6)
+      return false
+    o.cooldown = 8
+    e.stun = 1.5
+    e.targetId = -1
+    if (e.playerId === null) e.restTime = 4
+    e.vx *= -0.3
+    e.vy *= -0.3
+    events.push({
+      type: 'hurt',
+      fishId: e.id,
+      playerId: e.playerId,
+      kind: 'slime',
+      sourceSpecies: o.species,
+      x: e.x,
+      y: e.y,
+    })
+    return true
   }
 
   /**
@@ -662,6 +832,17 @@ export class World {
   }
 
   private integrate(f: Fish, dt: number, events: WorldEvent[]): void {
+    const sp = SPECIES[f.species]!
+    if (sp.habitat === 'air') {
+      // 海鳥不受水域限制：只是不能鑽進海床、飛太高；進出水面時濺起水花
+      const top = surfaceTop(f.size)
+      const wasAir = f.y > top
+      f.x += f.vx * dt
+      f.y = clamp(f.y + f.vy * dt, floorY(f.x) + f.size * 0.3, 30)
+      if (wasAir !== f.y > top)
+        events.push({ type: 'splash', x: f.x, size: f.size, speed: Math.abs(f.vy) })
+      return
+    }
     const nx = f.x + f.vx * dt
     if (this.fits(f.size, nx, f.y)) {
       f.x = nx
@@ -675,11 +856,12 @@ export class World {
     if (!where) {
       // 原地也放不下（洞頂往下壓）：寧可貼著地板
       span[1] = span[0]
-    } else if (where === 1 && f.playerId !== null) {
-      // 玩家的魚可以衝出水面：往上夠快就不擋，落回水面時也發出水花
+    } else if (where === 1) {
+      // 往上夠快就能衝出水面（玩家要衝刺、其他魚要全速往上衝），落回水面時也發出水花
       const top = span[1]
       const wasAir = f.py > top
-      if (f.y > top && (wasAir || f.vy >= playerSpeed(f.size) * BREACH_FACTOR)) {
+      const need = f.playerId !== null ? playerSpeed(f.size) * BREACH_FACTOR : sp.speed * 1.2
+      if (f.y > top && (wasAir || f.vy >= need)) {
         if (!wasAir) events.push({ type: 'splash', x: f.x, size: f.size, speed: f.vy })
         span[1] = Infinity
       } else if (wasAir && f.y <= top) {
@@ -701,23 +883,18 @@ export class World {
     for (const e of this.fish) {
       if (!e.alive) continue
       const isPlayer = e.playerId !== null
-      if (!isPlayer && e.targetId < 0) continue
-      // 嘴巴在吻端；只有嘴巴真的碰到獵物的身體才算吃到
-      const [hx, hy] = heading(e)
-      const esp = SPECIES[e.species]!
-      const tip = snoutReach(esp) * e.size
-      const mouth = mouthRadius(esp) * e.size
-      const mx = e.x + hx * (tip - mouth * 0.5)
-      const my = e.y + hy * (tip - mouth * 0.5)
-      const near = this.grid.query(mx, my, mouth + e.size * 0.5, this.queryBuf)
+      // 玩家碰到就吃；AI 只有掠食者會吃，而且不在休息
+      if (!isPlayer && (!SPECIES[e.species]!.hunter || e.restTime > 0)) continue
+      const near = this.grid.query(e.x, e.y, e.size * 1.5, this.queryBuf)
       for (const o of near) {
         if (!wouldEat(e, o)) continue
-        if (!touchesBody(o, mx, my, mouth)) continue
+        if (!bodiesTouch(e, o)) continue
         if (o.puff >= PUFF_GUARD) {
-          // 咬到膨脹的河豚：被刺傷、彈開
+          // 碰到膨脹的河豚：被刺傷、彈開
           this.prick(e, o, events)
           break
         }
+        if (this.slimed(e, o, events)) break
         this.eat(e, o, events)
         if (!isPlayer) break
       }
@@ -878,7 +1055,11 @@ export class World {
     if (hi - lo < 3) return 0
     const cave = hi < 0
     const y = clamp(wantY, lo + 1.5, hi - 1.5)
-    const species = this.pickSpecies(-y, anchor.size, cave ? hi - lo : 0)
+    // 靠近海面時偶爾換成一群海鳥
+    if (!cave && anchor.y > -80 && this.rng() < 0.07)
+      return this.spawnBirds(anchor, x, anywhere, anchors)
+    const biome = cave ? caveBiomeAt(x) : biomeAt(x)
+    const species = this.pickSpecies(-y, anchor.size, cave ? hi - lo : 0, biome)
     if (species < 0) return 0
     const sp = SPECIES[species]!
     const group = sp.school ? 4 + Math.floor(this.rng() * 9) : 1
@@ -903,7 +1084,33 @@ export class World {
    * 依深度挑魚種，並偏向挑玩家吃得下或差不多大的，讓每個階段都有食物。
    * caveHeight > 0 表示在洞窟裡：洞穴魚只在這裡出現，其他魚要擠得進去才行。
    */
-  private pickSpecies(depth: number, playerSize: number, caveHeight = 0): number {
+  /** 在 x 附近的海面上空放一小群海鳥。 */
+  private spawnBirds(anchor: Fish, x: number, anywhere: boolean, anchors: readonly Fish[]): number {
+    let total = 0
+    const weights = SPECIES.map((sp) => {
+      if (sp.habitat !== 'air') return 0
+      const rel = sp.size / anchor.size
+      const w = sp.spawnWeight * (rel < 0.9 ? 1.5 : rel < 3 ? 1 : 0.5)
+      total += w
+      return w
+    })
+    let pick = this.rng() * total
+    let species = weights.findIndex((w) => (pick -= w) <= 0)
+    if (species < 0) species = weights.length - 1
+    const sp = SPECIES[species]!
+    const group = 1 + Math.floor(this.rng() * 3)
+    let n = 0
+    for (let i = 0; i < group; i++) {
+      const fx = x + (this.rng() - 0.5) * 12
+      const fy = 4 + this.rng() * 8 + sp.size * 2
+      if (!anywhere && this.nearAnyPlayer(fx, fy, anchors)) continue
+      this.spawnFish(species, fx, fy, sp.size * (0.85 + this.rng() * 0.3))
+      n++
+    }
+    return n
+  }
+
+  private pickSpecies(depth: number, playerSize: number, caveHeight = 0, biome?: Biome): number {
     let total = 0
     const weights: number[] = []
     for (const sp of SPECIES) {
@@ -912,11 +1119,16 @@ export class World {
         caveHeight > 0
           ? sp.size * 1.3 < caveHeight && (sp.habitat === 'cave' || depth <= sp.maxDepth)
           : sp.habitat !== 'cave' && depth >= sp.minDepth && depth <= sp.maxDepth
-      if (sp.spawnWeight > 0 && habitatOk) {
+      if (sp.spawnWeight > 0 && habitatOk && sp.habitat !== 'air') {
         const rel = sp.size / playerSize
         w = sp.spawnWeight * (rel < 0.08 ? 0.4 : rel < 0.9 ? 1.6 : rel < 3 ? 1 : 0.6)
         // 洞窟裡以洞穴魚為主
         if (caveHeight > 0) w *= sp.habitat === 'cave' ? 4 : 0.35
+        // 生態域：偏好的地方多、其他地方少（或完全沒有）
+        if (sp.biomes && biome) {
+          if (sp.biomes.includes(biome)) w *= 4
+          else w *= sp.biomeOnly ? 0 : 0.25
+        }
       }
       weights.push(w)
       total += w

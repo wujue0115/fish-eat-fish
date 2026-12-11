@@ -1,3 +1,5 @@
+import type { Biome } from './terrain'
+
 export interface BodyShape {
   /** 半身高（相對於體長 1）。 */
   height: number
@@ -67,8 +69,18 @@ export interface BodyShape {
   whip?: number
   /** 鰭尖的顏色（黑鰭礁鯊的黑色鰭尖）。 */
   finTip?: number
-  /** 嘴巴大小倍率：影響畫出來的嘴長，也影響吃東西的範圍。 */
+  /** 嘴巴大小倍率（畫出來的嘴縫長度）。 */
   mouth?: number
+  /** 雙髻鯊的槌狀頭寬（左右各伸出多少）。 */
+  hammer?: number
+  /** 方方的箱形身體（箱魨）。 */
+  boxy?: boolean
+  /** 海鳥：身體、翅膀、喙，用另一套模型。 */
+  bird?: boolean
+  /** 海鳥的翼展（體長的倍數）。 */
+  wingspan?: number
+  /** 海鳥的喙長；喙的顏色用 patternColor。 */
+  beak?: number
 }
 
 /**
@@ -80,8 +92,23 @@ export interface BodyShape {
  * - ambush：平常幾乎不動，等獵物靠近才突襲。
  * - lure：用發光的誘餌把小魚引過來。
  * - gulp：大嘴，可以吞下跟自己差不多大的獵物。
+ * - leap：會躍出水面。
+ * - glide：躍出水面後張開胸鰭滑翔很遠（飛魚）。
+ * - filter：濾食，只吃很小的東西，對大魚無害（鯨鯊）。
+ * - slime：被咬時噴出大量黏液，讓對方噎住麻痺，自己趁機逃走（盲鰻）。
  */
-export type Trait = 'puff' | 'venom' | 'shock' | 'dash' | 'ambush' | 'lure' | 'gulp'
+export type Trait =
+  | 'puff'
+  | 'venom'
+  | 'shock'
+  | 'dash'
+  | 'ambush'
+  | 'lure'
+  | 'gulp'
+  | 'leap'
+  | 'glide'
+  | 'filter'
+  | 'slime'
 
 export interface Species {
   key: string
@@ -97,8 +124,14 @@ export interface Species {
   /** 會主動獵食比自己小的魚。 */
   hunter: boolean
   spawnWeight: number
-  /** cave：只住在洞窟裡（不看深度）。 */
-  habitat?: 'cave'
+  /** cave：只住在洞窟裡（不看深度）；air：海鳥，在海面上飛。 */
+  habitat?: 'cave' | 'air'
+  /** 偏好的生態域：在這些生態域出現得多，其他地方少見。 */
+  biomes?: readonly Biome[]
+  /** 只在偏好的生態域出現。 */
+  biomeOnly?: boolean
+  /** 海鳥俯衝入水能到的深度。 */
+  dive?: number
   traits?: readonly Trait[]
   color: number
   belly: number
@@ -110,7 +143,7 @@ export interface Species {
 
 export const PLAYER_SPECIES = 0
 
-const DEEP = 2000
+const DEEP = 4000
 
 type Def = Omit<Species, 'body' | 'glow' | 'school' | 'hunter'> & {
   glow?: number
@@ -285,6 +318,7 @@ export const SPECIES: readonly Species[] = [
     color: 0x3f7d8c,
     belly: 0xe8f1f2,
     fin: 0x6c8f96,
+    traits: ['leap'],
     body: {
       dorsal2: 0.06,
       finlets: 5,
@@ -467,6 +501,7 @@ export const SPECIES: readonly Species[] = [
     color: 0x2f9e55,
     belly: 0xf7e04a,
     fin: 0x2a7ad8,
+    traits: ['leap'],
     body: {
       brow: 0.9,
       height: 0.2,
@@ -490,6 +525,7 @@ export const SPECIES: readonly Species[] = [
     color: 0x1f3c6e,
     belly: 0xdde6ee,
     fin: 0xffd23a,
+    traits: ['leap'],
     body: {
       dorsal2: 0.12,
       finlets: 7,
@@ -582,7 +618,7 @@ export const SPECIES: readonly Species[] = [
     color: 0x24447a,
     belly: 0xd6e2ee,
     fin: 0x3a6fd1,
-    traits: ['dash'],
+    traits: ['leap', 'dash'],
     body: {
       bill: 0.35,
       height: 0.1,
@@ -990,6 +1026,7 @@ export const SPECIES: readonly Species[] = [
     school: true,
     spawnWeight: 6,
     habitat: 'cave',
+    biomes: ['crystal'],
     color: 0x8ad8ff,
     belly: 0xe0f6ff,
     fin: 0xb8f0ff,
@@ -1060,6 +1097,478 @@ export const SPECIES: readonly Species[] = [
       eel: true,
       barbel: true,
       eyeScale: 1.2,
+    },
+  }),
+  // ── 更多淺海魚 ──
+  fish({
+    key: 'flyingfish',
+    name: '飛魚',
+    size: 0.45,
+    minDepth: 0,
+    maxDepth: 30,
+    speed: 8,
+    school: true,
+    spawnWeight: 4,
+    traits: ['leap', 'glide'],
+    color: 0x2d4f8a,
+    belly: 0xdfe9f5,
+    fin: 0x9cc3ee,
+    body: { height: 0.11, width: 0.07, tail: 0.26, dorsal: 0.05, fanPectoral: 0.5 },
+  }),
+  fish({
+    key: 'wrasse',
+    name: '隆頭魚',
+    size: 0.5,
+    minDepth: 0,
+    maxDepth: 70,
+    speed: 5,
+    spawnWeight: 3,
+    biomes: ['reef', 'rocky'],
+    color: 0x3dbb6c,
+    belly: 0xa6f0c4,
+    fin: 0xff6fae,
+    body: {
+      height: 0.17,
+      width: 0.07,
+      tail: 0.2,
+      dorsal: 0.08,
+      tailShape: 'round',
+      pattern: 'stripes',
+      patternColor: 0x2a6fa0,
+    },
+  }),
+  fish({
+    key: 'triggerfish',
+    name: '炮彈魚',
+    size: 0.7,
+    minDepth: 0,
+    maxDepth: 90,
+    speed: 4.5,
+    spawnWeight: 2,
+    biomes: ['reef'],
+    color: 0x2b2f45,
+    belly: 0xf2e6c4,
+    fin: 0xffd25a,
+    body: {
+      height: 0.3,
+      width: 0.08,
+      tail: 0.2,
+      dorsal: 0.18,
+      dorsal2: 0.14,
+      tailShape: 'lunate',
+      pattern: 'spots',
+      patternColor: 0xffffff,
+      snout: 0.08,
+    },
+  }),
+  fish({
+    key: 'boxfish',
+    name: '黃箱魨',
+    size: 0.5,
+    minDepth: 0,
+    maxDepth: 60,
+    speed: 3,
+    spawnWeight: 1.5,
+    traits: ['venom'],
+    biomes: ['reef', 'meadow'],
+    color: 0xffd23a,
+    belly: 0xfff3b0,
+    fin: 0xffc21a,
+    body: {
+      height: 0.24,
+      width: 0.22,
+      tail: 0.16,
+      dorsal: 0.05,
+      boxy: true,
+      tailShape: 'round',
+      pattern: 'spots',
+      patternColor: 0x1a1a1a,
+      eyeScale: 1.2,
+    },
+  }),
+  fish({
+    key: 'frogfish',
+    name: '躄魚',
+    size: 0.6,
+    minDepth: 5,
+    maxDepth: 120,
+    speed: 2.5,
+    hunter: true,
+    spawnWeight: 1.2,
+    traits: ['ambush', 'lure', 'gulp'],
+    biomes: ['reef', 'sponge', 'sand'],
+    color: 0xe8902e,
+    belly: 0xf6c26b,
+    fin: 0xe07a1f,
+    body: {
+      height: 0.34,
+      width: 0.24,
+      tail: 0.16,
+      dorsal: 0.12,
+      tailShape: 'round',
+      pattern: 'spots',
+      patternColor: 0xb5531a,
+      lure: true,
+      mouth: 1.8,
+      brow: 0.3,
+      fanPectoral: 0.18,
+    },
+  }),
+  fish({
+    key: 'hammerhead',
+    name: '雙髻鯊',
+    size: 5,
+    minDepth: 10,
+    maxDepth: 300,
+    speed: 12,
+    hunter: true,
+    spawnWeight: 0.6,
+    color: 0x7d8a8f,
+    belly: 0xe6eaec,
+    fin: 0x6b777d,
+    body: {
+      height: 0.12,
+      width: 0.1,
+      tail: 0.38,
+      dorsal: 0.24,
+      snout: 0.05,
+      shark: true,
+      hammer: 0.16,
+    },
+  }),
+  fish({
+    key: 'whaleshark',
+    name: '鯨鯊',
+    size: 16,
+    minDepth: 0,
+    maxDepth: 700,
+    speed: 4,
+    hunter: true,
+    spawnWeight: 0.25,
+    traits: ['filter'],
+    color: 0x2f4a5e,
+    belly: 0xdde4e8,
+    fin: 0x2a4052,
+    body: {
+      height: 0.15,
+      width: 0.14,
+      tail: 0.34,
+      dorsal: 0.16,
+      shark: true,
+      mouth: 2.5,
+      pattern: 'spots',
+      patternColor: 0xf2f2f2,
+    },
+  }),
+  // ── 冰海 ──
+  fish({
+    key: 'icefish',
+    name: '冰魚',
+    size: 1.2,
+    minDepth: 0,
+    maxDepth: 1500,
+    speed: 6,
+    hunter: true,
+    spawnWeight: 3,
+    biomes: ['ice'],
+    biomeOnly: true,
+    color: 0xdfe9ee,
+    belly: 0xf6fbfd,
+    fin: 0xc9dbe4,
+    glow: 0.1,
+    body: {
+      height: 0.11,
+      width: 0.07,
+      tail: 0.22,
+      dorsal: 0.1,
+      snout: 0.15,
+      mouth: 1.5,
+      eyeScale: 1.3,
+    },
+  }),
+  fish({
+    key: 'toothfish',
+    name: '犬牙南極魚',
+    size: 2.2,
+    minDepth: 50,
+    maxDepth: 2500,
+    speed: 7,
+    hunter: true,
+    spawnWeight: 1.5,
+    biomes: ['ice'],
+    biomeOnly: true,
+    color: 0x4a4a52,
+    belly: 0x9a9aa4,
+    fin: 0x3e3e46,
+    body: {
+      height: 0.17,
+      width: 0.1,
+      tail: 0.24,
+      dorsal: 0.1,
+      dorsal2: 0.08,
+      fangs: 0.02,
+      mouth: 1.4,
+    },
+  }),
+  // ── 暮光層與深海 ──
+  fish({
+    key: 'coelacanth',
+    name: '腔棘魚',
+    size: 2,
+    minDepth: 150,
+    maxDepth: 700,
+    speed: 4,
+    spawnWeight: 0.8,
+    biomes: ['slope', 'sponge'],
+    color: 0x2c3e66,
+    belly: 0x55688f,
+    fin: 0x3a5285,
+    body: {
+      height: 0.17,
+      width: 0.11,
+      tail: 0.28,
+      dorsal: 0.12,
+      dorsal2: 0.1,
+      tailShape: 'round',
+      fanPectoral: 0.16,
+      pattern: 'spots',
+      patternColor: 0xe8eef8,
+    },
+  }),
+  fish({
+    key: 'fangtooth',
+    name: '角高體金眼鯛',
+    size: 0.8,
+    minDepth: 500,
+    maxDepth: 5000,
+    speed: 6,
+    hunter: true,
+    spawnWeight: 2,
+    color: 0x241c1c,
+    belly: 0x3a2c2c,
+    fin: 0x6a4a4a,
+    glow: 0.2,
+    body: {
+      height: 0.26,
+      width: 0.12,
+      tail: 0.2,
+      dorsal: 0.08,
+      fangs: 0.09,
+      mouth: 1.8,
+      eyeScale: 0.7,
+      brow: 0.3,
+    },
+  }),
+  fish({
+    key: 'blobfish',
+    name: '水滴魚',
+    size: 1,
+    minDepth: 600,
+    maxDepth: 1300,
+    speed: 1.5,
+    spawnWeight: 1.2,
+    biomes: ['plain', 'slope'],
+    color: 0xe9b3b0,
+    belly: 0xf3cfcc,
+    fin: 0xdba29e,
+    body: {
+      height: 0.28,
+      width: 0.22,
+      tail: 0.12,
+      dorsal: 0.02,
+      tailShape: 'round',
+      brow: 0.6,
+      eyeScale: 0.8,
+      mouth: 1.3,
+    },
+  }),
+  fish({
+    key: 'eelpout',
+    name: '熱泉綿鳚',
+    size: 1.2,
+    minDepth: 700,
+    maxDepth: DEEP,
+    speed: 4,
+    hunter: true,
+    spawnWeight: 3,
+    biomes: ['vents'],
+    biomeOnly: true,
+    color: 0xe7b7a8,
+    belly: 0xf6d6cc,
+    fin: 0xd99a8a,
+    body: { height: 0.07, width: 0.06, tail: 0.05, dorsal: 0.03, eel: true, tailShape: 'point' },
+  }),
+  fish({
+    key: 'hagfish',
+    name: '盲鰻',
+    size: 1,
+    minDepth: 300,
+    maxDepth: DEEP,
+    speed: 3.5,
+    spawnWeight: 3,
+    traits: ['slime'],
+    biomes: ['whalefall', 'plain'],
+    color: 0xc78c94,
+    belly: 0xe0b2b8,
+    fin: 0xc78c94,
+    body: {
+      height: 0.06,
+      width: 0.055,
+      tail: 0.04,
+      dorsal: 0.02,
+      eel: true,
+      eyeless: true,
+      barbel: true,
+      tailShape: 'point',
+    },
+  }),
+  fish({
+    key: 'snailfish',
+    name: '超深淵獅子魚',
+    size: 0.4,
+    minDepth: 2500,
+    maxDepth: 9000,
+    speed: 3,
+    school: true,
+    spawnWeight: 6,
+    biomes: ['hadal'],
+    color: 0xf2d6dc,
+    belly: 0xfbeaee,
+    fin: 0xf0cfd6,
+    glow: 0.15,
+    body: {
+      height: 0.16,
+      width: 0.09,
+      tail: 0.06,
+      dorsal: 0.05,
+      tailShape: 'point',
+      eyeScale: 0.7,
+    },
+  }),
+  fish({
+    key: 'abyssal-grenadier',
+    name: '超深淵鼠尾鱈',
+    size: 2.4,
+    minDepth: 2500,
+    maxDepth: 7000,
+    speed: 5,
+    hunter: true,
+    spawnWeight: 1.5,
+    biomes: ['hadal'],
+    color: 0x55566a,
+    belly: 0x9a9cb0,
+    fin: 0x7a7d96,
+    glow: 0.3,
+    body: {
+      height: 0.14,
+      width: 0.08,
+      tail: 0.04,
+      dorsal: 0.14,
+      tailShape: 'point',
+      whip: 0.4,
+      eyeScale: 1.6,
+    },
+  }),
+  // ── 海鳥 ──
+  fish({
+    key: 'gull',
+    name: '海鷗',
+    size: 0.6,
+    minDepth: 0,
+    maxDepth: 2,
+    speed: 7,
+    hunter: true,
+    spawnWeight: 3,
+    habitat: 'air',
+    dive: 1.5,
+    color: 0xf4f6f8,
+    belly: 0xffffff,
+    fin: 0x7a838c,
+    body: {
+      bird: true,
+      height: 0.14,
+      width: 0.12,
+      tail: 0.14,
+      dorsal: 0,
+      wingspan: 1.5,
+      beak: 0.14,
+      patternColor: 0xf2b632,
+    },
+  }),
+  fish({
+    key: 'tern',
+    name: '燕鷗',
+    size: 0.45,
+    minDepth: 0,
+    maxDepth: 3,
+    speed: 8,
+    hunter: true,
+    spawnWeight: 2,
+    habitat: 'air',
+    dive: 2.5,
+    color: 0xf7f7f7,
+    belly: 0xffffff,
+    fin: 0xb9c2cc,
+    body: {
+      bird: true,
+      height: 0.12,
+      width: 0.1,
+      tail: 0.22,
+      dorsal: 0,
+      wingspan: 1.7,
+      beak: 0.16,
+      patternColor: 0xe5452c,
+    },
+  }),
+  fish({
+    key: 'gannet',
+    name: '鰹鳥',
+    size: 1.1,
+    minDepth: 0,
+    maxDepth: 10,
+    speed: 10,
+    hunter: true,
+    spawnWeight: 1.5,
+    habitat: 'air',
+    dive: 9,
+    color: 0xfbfbfb,
+    belly: 0xffffff,
+    fin: 0x2b2b2b,
+    body: {
+      bird: true,
+      height: 0.14,
+      width: 0.13,
+      tail: 0.16,
+      dorsal: 0,
+      wingspan: 1.8,
+      beak: 0.2,
+      patternColor: 0x9fb0c0,
+    },
+  }),
+  fish({
+    key: 'pelican',
+    name: '鵜鶘',
+    size: 1.8,
+    minDepth: 0,
+    maxDepth: 4,
+    speed: 6,
+    hunter: true,
+    spawnWeight: 1,
+    habitat: 'air',
+    dive: 3,
+    traits: ['gulp'],
+    color: 0xe2ddd4,
+    belly: 0xf3efe8,
+    fin: 0x5a5650,
+    body: {
+      bird: true,
+      height: 0.17,
+      width: 0.15,
+      tail: 0.12,
+      dorsal: 0,
+      wingspan: 1.9,
+      beak: 0.42,
+      patternColor: 0xe8b24a,
     },
   }),
 ]

@@ -9,6 +9,7 @@ export function fishMaskMaterial(
   u: StyleUniforms,
   dark: THREE.Color,
   glow: THREE.Color,
+  deform = WIGGLE_GLSL,
 ): THREE.MeshBasicMaterial {
   const mat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, fog: false, toneMapped: false })
   mat.onBeforeCompile = (shader) => {
@@ -18,7 +19,7 @@ export function fishMaskMaterial(
     shader.uniforms.uGlow = { value: glow }
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aPhase;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${WIGGLE_GLSL}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${deform}`)
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
@@ -29,7 +30,7 @@ export function fishMaskMaterial(
         'vec4 diffuseColor = vec4( mix(uDark, uGlow, uDeep), 1.0 );',
       )
   }
-  mat.customProgramCacheKey = () => 'fish-mask'
+  mat.customProgramCacheKey = () => (deform === WIGGLE_GLSL ? 'fish-mask' : 'bird-mask')
   return mat
 }
 

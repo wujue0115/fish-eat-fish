@@ -2,13 +2,13 @@ import * as THREE from 'three'
 import { clamp, smoothstep } from '../sim/math'
 import { hasTrait, PLAYER_SPECIES, SPECIES, type Species } from '../sim/species'
 import { floorY, inCave } from '../sim/terrain'
-import { isAirborne, type Fish, type World } from '../sim/world'
+import { isAirborne, type Fish, type HurtKind, type World } from '../sim/world'
 import { Environment, type Focus } from './environment'
 import { Effects } from './effects'
 import { Splashes } from './splash'
-import { buildFishGeometry, type FishBuildOptions } from './fishGeometry'
+import { buildSpeciesGeometry, type FishBuildOptions } from './fishGeometry'
 import { FishOutlinePass, fishMaskMaterial } from './outlinePass'
-import { haloTexture, toonGradient, WIGGLE_GLSL, type StyleUniforms } from './style'
+import { FLAP_GLSL, haloTexture, toonGradient, WIGGLE_GLSL, type StyleUniforms } from './style'
 
 /** 鏡頭略微俯視，讓側視角也看得出立體感與魚尾擺動；太俯視的話沙地會佔掉大半個畫面。 */
 const CAMERA_TILT = 0.07
@@ -42,7 +42,8 @@ function createSpeciesMesh(
   isPlayer: boolean,
   opts: FishBuildOptions = {},
 ): SpeciesMesh {
-  const geo = buildFishGeometry(sp, opts)
+  const geo = buildSpeciesGeometry(sp, opts)
+  const deform = sp.body.bird ? FLAP_GLSL : WIGGLE_GLSL
   const phase = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1)
   geo.setAttribute('aPhase', phase)
   const mat = new THREE.MeshToonMaterial({
@@ -66,7 +67,7 @@ function createSpeciesMesh(
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-        ${WIGGLE_GLSL}
+        ${deform}
         vGlow = aGlow;`,
       )
     // 發光部位在深海更亮
@@ -84,7 +85,7 @@ function createSpeciesMesh(
         totalEmissiveRadiance += uGlowColor * vGlow * (0.35 + uDeep * 1.1);`,
       )
   }
-  mat.customProgramCacheKey = () => 'fish'
+  mat.customProgramCacheKey = () => (sp.body.bird ? 'bird' : 'fish')
   const mesh = new THREE.InstancedMesh(geo, mat, capacity)
   mesh.frustumCulled = false
   mesh.count = 0
@@ -97,7 +98,7 @@ function createSpeciesMesh(
       : new THREE.Color(sp.color).lerp(new THREE.Color(0x7fd8ff), 0.6).multiplyScalar(0.8)
   const mask = new THREE.InstancedMesh(
     geo,
-    fishMaskMaterial(u, isPlayer ? OUTLINE_PLAYER : OUTLINE_DARK, deepOutline),
+    fishMaskMaterial(u, isPlayer ? OUTLINE_PLAYER : OUTLINE_DARK, deepOutline, deform),
     capacity,
   )
   mask.instanceMatrix = mesh.instanceMatrix
@@ -129,7 +130,11 @@ export class GameRenderer {
   private readonly puffed = new Map<number, SpeciesMesh>()
   private readonly effects: Effects
   private readonly allMeshes: SpeciesMesh[] = []
+  /** 已經收進圖鑑的魚種；其他魚種會發出彩色的光，提醒玩家去吃。 */
+  unlocked: ReadonlySet<number> = new Set()
   private readonly halos: THREE.InstancedMesh
+  /** 未收集魚種的彩色光暈：一般混色，淺海的亮背景上也看得出顏色。 */
+  private readonly lockHalos: THREE.InstancedMesh
   private readonly splashes: Splashes
   private alpha = 1
   private readonly outline: FishOutlinePass
@@ -194,6 +199,20 @@ export class GameRenderer {
     this.halos.frustumCulled = false
     this.halos.count = 0
     this.scene.add(this.halos)
+    this.lockHalos = new THREE.InstancedMesh(
+      new THREE.PlaneGeometry(1, 1),
+      new THREE.MeshBasicMaterial({
+        map: haloTexture(),
+        transparent: true,
+        opacity: 0.85,
+        depthWrite: false,
+        fog: false,
+      }),
+      HALO_CAP,
+    )
+    this.lockHalos.frustumCulled = false
+    this.lockHalos.count = 0
+    this.scene.add(this.lockHalos)
     this.splashes = new Splashes(this.scene)
     this.effects = new Effects(this.scene)
   }
@@ -204,8 +223,15 @@ export class GameRenderer {
   }
 
   /** 受傷時的衝擊圈。 */
-  hurtFlash(x: number, y: number, size: number, kind: 'spike' | 'venom' | 'shock'): void {
-    const color = kind === 'venom' ? 0xb46cff : kind === 'shock' ? 0x9ff3ff : 0xff5a5a
+  hurtFlash(x: number, y: number, size: number, kind: HurtKind): void {
+    const color =
+      kind === 'venom'
+        ? 0xb46cff
+        : kind === 'shock'
+          ? 0x9ff3ff
+          : kind === 'slime'
+            ? 0xd8f0a0
+            : 0xff5a5a
     this.effects.ring(x, y, size * 1.6 + 0.6, color, 0.4)
   }
 
@@ -284,6 +310,7 @@ export class GameRenderer {
     const time = this.uniforms.uTime.value
     const deep = this.uniforms.uDeep.value
     let haloN = 0
+    let lockN = 0
     for (const f of world.fish) {
       // 河豚鼓到一半以上就換成刺球的模型
       const ball = f.puff >= 0.5 ? this.puffed.get(f.species) : undefined
@@ -327,6 +354,16 @@ export class GameRenderer {
       this.m.setPosition(x, y, 0)
       sm.mesh.setMatrixAt(i, this.m)
 
+      // 還沒收進圖鑑的魚種：彩虹色、一閃一閃慢慢變換顏色的光暈
+      if (f.playerId === null && !this.unlocked.has(f.species) && lockN < HALO_CAP) {
+        const pulse = 0.85 + 0.15 * Math.sin(time * 4 + f.id)
+        const r = f.size * 2.6 * pulse + 0.6
+        this.m.makeScale(r, r, 1).setPosition(x, y, -f.size * 0.45)
+        this.lockHalos.setMatrixAt(lockN, this.m)
+        this.col.setHSL((time * 0.15 + f.species * 0.137) % 1, 1, 0.55)
+        this.lockHalos.setColorAt(lockN, this.col)
+        lockN++
+      }
       const strength = sm.haloStrength * deep
       if (strength > 0.02 && haloN < HALO_CAP) {
         const r = f.size * (f.playerId !== null ? 3.2 : 2.4)
@@ -352,6 +389,9 @@ export class GameRenderer {
     this.halos.count = haloN
     this.halos.instanceMatrix.needsUpdate = true
     if (this.halos.instanceColor) this.halos.instanceColor.needsUpdate = true
+    this.lockHalos.count = lockN
+    this.lockHalos.instanceMatrix.needsUpdate = true
+    if (this.lockHalos.instanceColor) this.lockHalos.instanceColor.needsUpdate = true
 
     this.cleanupTimer -= dt
     if (this.cleanupTimer <= 0) {

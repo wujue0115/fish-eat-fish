@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { SPECIES } from '../sim/species'
-import { buildFishGeometry } from './fishGeometry'
+import { buildSpeciesGeometry } from './fishGeometry'
 import { toonGradient } from './style'
 
 const WIDTH = 360
@@ -38,7 +38,7 @@ export function speciesPortraits(): string[] {
   const center = new THREE.Vector3()
   const urls: string[] = []
   for (const sp of SPECIES) {
-    const geo = buildFishGeometry(sp)
+    const geo = buildSpeciesGeometry(sp)
     const mat = new THREE.MeshToonMaterial({
       vertexColors: true,
       side: THREE.DoubleSide,

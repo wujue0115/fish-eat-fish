@@ -90,10 +90,3 @@ export function profileHalfHeight(sp: Species, z: number, y: number): number {
 export function snoutReach(sp: Species): number {
   return bodyFront(sp.body)
 }
-
-/**
- * 嘴巴的大小（體長 1 的座標）：身體越高的魚嘴越大；巨口類的魚另外放大。
- */
-export function mouthRadius(sp: Species): number {
-  return Math.max(0.035, sp.body.height * 0.3 * (sp.body.mouth ?? 1))
-}

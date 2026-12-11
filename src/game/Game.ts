@@ -48,6 +48,7 @@ const HURT_TEXT = {
   spike: (name: string) => `被${name}的刺扎傷了！體型縮小`,
   venom: (name: string) => `吃到${name}中毒了！暫時變慢`,
   shock: (name: string) => `被${name}電到了！暫時麻痺`,
+  slime: (name: string) => `被${name}的黏液噎住了！`,
 } as const
 
 const LOCAL_ID = 'local'
