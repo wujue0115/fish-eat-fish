@@ -5,13 +5,13 @@ import type { Controls } from '@/game/input/controls'
 const props = defineProps<{ controls: Controls; stamina: number }>()
 
 /** 方向圈半徑：手指在這個範圍內只控制方向與力道。 */
-const RADIUS = 50
+const RADIUS = 100
 /** 手指離中心超過這個距離就衝刺（拖出方向圈）。 */
-const BOOST_AT = 68
+const BOOST_AT = 124
 /** 小圓點最遠畫到這裡，會凸出方向圈外，看得出正在衝刺。 */
-const KNOB_MAX = 78
+const KNOB_MAX = 112
 /** 超過這個距離，搖桿中心跟著手指走，讓手指能一直停在衝刺區。 */
-const FOLLOW_AT = 96
+const FOLLOW_AT = 168
 
 /** 浮動搖桿：手指按在哪裡，搖桿中心就在哪裡。拖出方向圈就衝刺，不需要另外的按鈕。 */
 const joy = reactive({ id: -1, ox: 0, oy: 0, dx: 0, dy: 0 })
@@ -80,7 +80,7 @@ onBeforeUnmount(() => {
       <div v-if="joy.id !== -1" class="joy" :style="{ left: joy.ox + 'px', top: joy.oy + 'px' }">
         <div class="ring" :class="{ boosting }" />
         <div
-          v-if="len > 12"
+          v-if="len > 20"
           class="arrows"
           :class="{ boosting, tired: stamina <= 0 }"
           :style="{ transform: `rotate(${angle}deg)` }"
@@ -119,10 +119,10 @@ onBeforeUnmount(() => {
 }
 .ring {
   position: absolute;
-  left: -50px;
-  top: -50px;
-  width: 100px;
-  height: 100px;
+  left: -100px;
+  top: -100px;
+  width: 200px;
+  height: 200px;
   box-sizing: border-box;
   border-radius: 50%;
   border: 2px solid rgba(220, 245, 255, 0.4);
@@ -134,10 +134,10 @@ onBeforeUnmount(() => {
 }
 .knob {
   position: absolute;
-  left: -22px;
-  top: -22px;
-  width: 44px;
-  height: 44px;
+  left: -32px;
+  top: -32px;
+  width: 64px;
+  height: 64px;
   border-radius: 50%;
   background: rgba(220, 245, 255, 0.7);
   transition: background 0.12s;
@@ -157,17 +157,17 @@ onBeforeUnmount(() => {
 }
 .arrows span {
   position: absolute;
-  top: -16px;
-  font-size: 28px;
-  line-height: 32px;
+  top: -20px;
+  font-size: 36px;
+  line-height: 40px;
   font-weight: 700;
   color: #e6f6ff;
 }
 .arrows span:nth-child(1) {
-  left: 104px;
+  left: 148px;
 }
 .arrows span:nth-child(2) {
-  left: 116px;
+  left: 164px;
 }
 .arrows.boosting {
   opacity: 1;
