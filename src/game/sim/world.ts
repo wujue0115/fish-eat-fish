@@ -789,9 +789,13 @@ export class World {
       const oy = o.y - f.y
       const d = Math.hypot(ox, oy)
       const osp = SPECIES[o.species]!
+      // 只怕真的吞得下自己的：體型差不多、嘴巴太小或濾食的大魚都不怕
+      const mouth = o.playerId !== null ? 0.9 : preyRatio(osp)
       const dangerous =
-        o.size > f.size * 1.15 &&
+        f.size <= o.size * mouth &&
         (o.playerId !== null || osp.hunter) &&
+        (o.playerId !== null || !hasTrait(osp, 'filter') || f.size <= o.size * 0.08) &&
+        f.size <= (osp.maxPreySize ?? Infinity) &&
         // 海鳥只威脅得到靠近水面、牠吞得下的魚
         (osp.habitat !== 'air' ||
           (f.y > -Math.min(osp.dive ?? 1, BIRD_DIVE_MAX) - 2 &&
@@ -851,28 +855,44 @@ export class World {
     let dirY: number
     let speed: number
 
-    // 真的魚要等掠食者靠近到大約牠一個多身長才逃；對方朝自己游過來才會早一點跑，
-    // 只是經過或停著不動就讓牠靠得更近。逃跑的魚會一直跑到拉開距離為止
+    // 真的魚看到掠食者不會馬上狂奔，而是分級反應：
+    // 1. 警戒：掠食者在一兩個身長外，只是慢慢游開、保持距離，速度跟著對方逼近的快慢
+    //    （對方停著或只是經過，就悠哉地避開；對方慢慢靠過來，就差不多的速度退開）；
+    // 2. 驚逃：真的被衝過來、或靠到快咬得到的距離，才爆發全速逃命。
+    // 睡覺（不是活動時段）的魚反應比較慢，讓掠食者靠得更近
     let fleeD = 0
+    let panic = false
+    let closing = 0
     if (threat) {
       const rx = f.x - threat.x
       const ry = f.y - threat.y
-      const closing = (threat.vx * rx + threat.vy * ry) / (Math.hypot(rx, ry) || 1)
+      closing = (threat.vx * rx + threat.vy * ry) / (Math.hypot(rx, ry) || 1)
       const pace =
         threat.playerId !== null
           ? playerSpeed(threat.size) * 0.5
           : topSpeed(SPECIES[threat.species]!, threat.size) * 0.3
       const coming = clamp(closing / Math.max(0.1, pace), 0, 1)
-      fleeD = (0.2 + threat.size * 1.8 + f.size * 1.0) * (0.55 + coming * 0.45)
-      if (f.fleeing) fleeD *= 1.6
+      fleeD = (0.2 + threat.size * 1.6 + f.size * 1.0) * (0.5 + coming * 0.5)
+      if (f.fleeing) fleeD *= 1.3
+      if (!awake) fleeD *= 0.6
       fleeD = Math.min(sense * 0.7, fleeD)
+      // 快被咬到的距離（大約對方半個身長加上自己），或對方正全力衝過來而且已經不遠
+      const bite = 0.3 + threat.size * 0.7 + f.size * 0.8
+      panic = threatD < bite || (coming > 0.8 && threatD < fleeD * 0.6)
     }
     const fleeing = threat !== null && threatD < fleeD
     f.fleeing = fleeing
     if (fleeing && threat) {
       dirX = f.x - threat.x
       dirY = f.y - threat.y
-      speed = sp.speed
+      if (panic) {
+        speed = sp.speed
+      } else {
+        // 警戒：往旁邊斜斜地避開，不是一直線背對著跑；速度比對方逼近得快一點就好
+        const cruise = (sp.speed * sp.cruise) / Math.max(sp.burst, 1e-3)
+        dirX += f.wanderDir * 0.4
+        speed = clamp(Math.max(cruise * 0.7, closing * 1.2), 0, sp.speed)
+      }
       f.targetId = -1
     } else if (prey) {
       const lead = Math.min(1, preyD / sp.speed)
@@ -978,7 +998,7 @@ export class World {
 
     // 會跳的魚：靠近水面時偶爾（被追時更常）往上衝出水面
     if (hasTrait(sp, 'leap') && f.cooldown <= 0 && f.y > surfaceTop(f.size) - 8 - f.size * 2) {
-      if (fleeing || this.rng() < 0.03) {
+      if ((fleeing && panic) || this.rng() < 0.03) {
         f.leap = 1.2
         f.cooldown = 4 + this.rng() * 4
         if (hasTrait(sp, 'glide')) f.glide = 2.5 + this.rng() * 1.5
