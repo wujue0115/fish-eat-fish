@@ -104,8 +104,8 @@ function moodFor(biome: Biome, depth: number): MoodName {
 
 /** 雷達上各種生物的顏色（和魚身上的光暈同色）。 */
 const SONAR_COLORS: Record<Threat, string> = {
-  prey: '#6ff0a8',
-  neutral: 'rgba(190, 225, 245, 0.75)',
+  prey: 'rgba(255, 255, 255, 0.92)',
+  neutral: 'rgba(255, 255, 255, 0.92)',
   hunter: '#ffc21a',
   poison: '#c58bff',
   'eats-you': '#ff4a4a',
@@ -399,7 +399,7 @@ export class Game {
 
     const range = sonarRange(me.size)
     const scale = (r - 4) / range
-    // 顏色和光暈一致：綠色吃得下、紅色吃得下你、黃色會吃魚、紫色有毒、灰藍色無害；
+    // 顏色和光暈一致：一般的魚白色，紅色吃得下你、黃色會吃魚、紫色有毒；
     // 點的大小照體型（看得出比你大多少），危險的畫在最上層
     for (const pass of SONAR_ORDER) {
       for (const f of this.world.fish) {

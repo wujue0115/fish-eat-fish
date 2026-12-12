@@ -53,7 +53,7 @@ function toggle(which: 'music' | 'sfx'): void {
   box-shadow: none;
 }
 .sound.beside {
-  right: calc(150px + var(--safe-r));
+  right: calc(118px + var(--safe-r));
 }
 .icon-btn {
   position: relative;
@@ -74,7 +74,7 @@ function toggle(which: 'music' | 'sfx'): void {
 /* 手機：排在雷達正下方，不跟左上的狀態卡搶位置 */
 @media (max-width: 640px) {
   .sound.beside {
-    top: calc(112px + var(--safe-t));
+    top: calc(88px + var(--safe-t));
     right: calc(14px + var(--safe-r));
   }
 }
