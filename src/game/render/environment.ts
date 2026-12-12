@@ -51,6 +51,7 @@ import { BIOME_LOOKS, LookBlend } from './biomeLook'
 import { Seabed } from './seabed'
 import { WaterSurface } from './surface'
 import {
+  CAMERA_TILT,
   haloTexture,
   outlineMaterial,
   propMaterial,
@@ -1230,7 +1231,15 @@ export class Environment {
       mat.color.copy(this.fogColor).multiplyScalar(lerp(0.35, 0.15, deep))
 
     this.backdrop.update(this.fogColor, deep, focus.x)
-    this.surface.update(dist, camera.position.x, halfW, halfH, phase, light)
+    this.surface.update(
+      dist,
+      camera.position.x,
+      camera.position.y - dist * CAMERA_TILT,
+      halfW,
+      halfH,
+      phase,
+      light,
+    )
     this.seabed.update(focus.x)
     this.updateRays(focus, depth, halfW, Math.max(cave, night), L.rays)
     this.refreshProps(focus.x)

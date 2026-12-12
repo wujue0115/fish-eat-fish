@@ -273,3 +273,6 @@ export function silhouetteMaterial(u: StyleUniforms, sway = 0): THREE.MeshBasicM
   }
   return mat
 }
+
+/** 鏡頭比對準的點高出鏡頭距離的這個比例（微微往下看）。 */
+export const CAMERA_TILT = 0.07

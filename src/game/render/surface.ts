@@ -88,16 +88,18 @@ const SKY_VERT = `
   ${WAVE_GLSL}
   void main() {
     vec3 p = position;
+    // 風景（海平線、島、雲）用沒有起伏的座標畫：遠方的海平線不會跟著近處的浪歪斜
+    vW = (modelMatrix * vec4(p, 1.0)).xy;
     p.y += wave(p.x + modelMatrix[3].x);
-    vec4 w = modelMatrix * vec4(p, 1.0);
-    vW = w.xy;
-    gl_Position = projectionMatrix * viewMatrix * w;
+    gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(p, 1.0);
   }`
 
 const SKY_FRAG = `
   uniform float uTime;
   /** x：鏡頭 x；y：畫面半高；z：畫面半寬。 */
   uniform vec3 uCam;
+  /** 鏡頭比平常的位置高了多少（跟著魚跳出水面時）。 */
+  uniform float uLift;
   uniform vec3 uZenith;
   uniform vec3 uHorizon;
   uniform vec3 uSea;
@@ -151,8 +153,12 @@ const SKY_FRAG = `
 
   void main() {
     float H = max(uCam.y, 1.0);
-    float y = vW.y / H;
     const float h0 = 0.04;
+    float y0 = vW.y / H;
+    // 遠方的景色幾乎不動：鏡頭跟著魚跳出水面往上移時，海平線、島、雲、太陽也跟著升高，
+    // 在畫面上看起來停在原處，只有近處的水線往下掉（和左右的視差一樣）
+    float hz = h0 + uLift * 0.9 / H;
+    float y = y0 - (hz - h0);
     // 天色：海平線附近偏白，往上越來越藍
     vec3 col = mix(uHorizon, uZenith, smoothstep(h0, 0.85, y));
 
@@ -172,13 +178,13 @@ const SKY_FRAG = `
     }
 
     // 太陽與光暈（幾乎跟著鏡頭走，隨時刻劃過天空）
-    vec2 sun = vec2(uCam.x + uCam.z * uSunPos.x, uSunPos.y * H);
+    vec2 sun = vec2(uCam.x + uCam.z * uSunPos.x, uSunPos.y * H + uLift * 0.9);
     float ds = length(vW - sun) / H;
     col += uSun * 0.45 * exp(-ds * ds * 18.0);
     col = mix(col, uSun, smoothstep(0.062, 0.056, ds));
 
     // 月亮：淡淡的光暈和幾個坑
-    vec2 moon = vec2(uCam.x + uCam.z * uMoonPos.x, uMoonPos.y * H);
+    vec2 moon = vec2(uCam.x + uCam.z * uMoonPos.x, uMoonPos.y * H + uLift * 0.9);
     vec2 dm = (vW - moon) / H;
     float lm = length(dm);
     float moonA = uNight;
@@ -237,9 +243,9 @@ const SKY_FRAG = `
 
     // 遠處的海面：從水線往海平線變淡，帶幾條反光
     if (y < h0) {
-      float k = clamp(y / h0, 0.0, 1.0);
+      float k = clamp(y0 / hz, 0.0, 1.0);
       col = mix(uSea, uSeaFar, k);
-      float glint = step(0.86, noise2(vec2(px(0.3) * 14.0 + uTime * 0.2, y * 260.0)));
+      float glint = step(0.86, noise2(vec2(px(0.3) * 14.0 + uTime * 0.2, y0 * 260.0)));
       col = mix(col, vec3(1.0), glint * 0.35 * (1.0 - k * 0.5));
     }
 
@@ -253,6 +259,7 @@ export class WaterSurface {
   private readonly lineThick = { value: 1 }
   private readonly glowThick = { value: 1 }
   private readonly cam = { value: new THREE.Vector3(0, 30, 50) }
+  private readonly lift = { value: 0 }
   private readonly meshes: THREE.Mesh[]
   private readonly sky: THREE.ShaderMaterial
   private readonly lineMat: THREE.MeshBasicMaterial
@@ -271,6 +278,7 @@ export class WaterSurface {
           uTime: u.uTime,
           uWaveAmp: this.waveAmp,
           uCam: this.cam,
+          uLift: this.lift,
           uZenith: { value: new THREE.Color(0x4fb3ec) },
           uHorizon: { value: new THREE.Color(0xe6f7ff) },
           uSea: { value: new THREE.Color(0x2f8fc4) },
@@ -313,22 +321,28 @@ export class WaterSurface {
     scene.add(sky, line, glow)
   }
 
-  /** dist：鏡頭到遊玩平面的距離；focusX：鏡頭對準的 x；halfW、halfH：畫面在遊玩平面上的半寬與半高。 */
+  /**
+   * dist：鏡頭到遊玩平面的距離；focusX、lookY：鏡頭對準的點；halfW、halfH：畫面在遊玩平面上的半寬與半高。
+   */
   update(
     dist: number,
     focusX: number,
+    lookY: number,
     halfW: number,
     halfH: number,
     phase: number,
     light: number,
   ): void {
     this.cam.value.set(focusX, halfH, halfW)
+    // 平常鏡頭最高只對準水面下 0.3 個半高；跳出水面時才會更高
+    this.lift.value = Math.max(0, lookY + halfH * 0.3)
     this.updateSky(phase, light)
     const x = Math.round(focusX / SNAP) * SNAP
     for (const m of this.meshes) m.position.x = x
     // 水線至少要有好幾個像素厚，太細的線一移動就會閃爍
-    this.waveAmp.value = Math.max(0.5, dist * 0.012)
-    this.lineThick.value = Math.max(0.15, dist * 0.011)
+    // 浪高和水線粗細都照鏡頭距離（在畫面上一樣大）：鏡頭拉近的小魚不會看到誇張的大浪和粗白帶
+    this.waveAmp.value = dist * 0.012
+    this.lineThick.value = dist * 0.011
     this.glowThick.value = dist * 0.06
   }
 
