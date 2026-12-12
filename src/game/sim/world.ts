@@ -228,6 +228,8 @@ const DASH_MULTIPLIER = 1.35
 const span: [number, number] = [0, 0]
 /** 衝刺是平常游速的 1.6 倍（就是真實魚的衝刺速度）。 */
 const BOOST_MULTIPLIER = 1.6
+/** 魚能順著滑上去的最陡坡度（每往前一公尺升高幾公尺，約 68°），再陡就當作牆。 */
+const MAX_CLIMB = 2.5
 /** 沒在衝刺時每秒回復的血量（約 25 秒回滿）。 */
 const HP_REGEN = 0.04
 /** 各種傷害扣的血量。 */
@@ -1425,19 +1427,27 @@ export class World {
       return
     }
     const nx = f.x + f.vx * dt
-    if (this.fits(f.size, nx, f.y)) {
-      f.x = nx
+    const where = this.fits(f.size, nx, f.y)
+    // 前方的地面（洞裡也看洞頂）比 MAX_CLIMB 還陡就是一面牆：水平方向停住，
+    // 不能直接把魚推到牆頂上（看起來像被彈上去）。緩坡照樣順著滑過去
+    const climb = Math.abs(nx - f.x) * MAX_CLIMB + 0.01
+    const wall = where !== 0 && (span[0] > f.y + climb || (where === 2 && span[1] < f.y - climb))
+    if (where !== 0 && !wall) {
+      // 順著坡滑上去時，沿坡面走的距離不超過原本的速度（不會越爬坡越快）
+      const rise = Math.max(0, span[0] - f.y, where === 2 ? f.y - span[1] : 0)
+      const d = Math.abs(nx - f.x)
+      f.x = rise > 0 && d > 0 ? f.x + ((nx - f.x) * d) / Math.hypot(d, rise) : nx
     } else {
       // 前方的洞太窄或撞上岩壁：水平方向停住
       f.vx = 0
       f.blocked = true
     }
     f.y += f.vy * dt
-    const where = this.fits(f.size, f.x, f.y)
-    if (!where) {
+    const here = this.fits(f.size, f.x, f.y)
+    if (!here) {
       // 原地也放不下（洞頂往下壓）：寧可貼著地板
       span[1] = span[0]
-    } else if (where === 1) {
+    } else if (here === 1) {
       // 往上夠快就能衝出水面（玩家要衝刺、其他魚要全速往上衝），落回水面時也發出水花
       const top = span[1]
       const wasAir = f.py > top

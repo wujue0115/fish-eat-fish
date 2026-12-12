@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { SpatialHash } from '../spatialHash'
 import { SPECIES } from '../species'
-import { column, floorY, hasRoof, seabedY, SPAWN_POINT, waterSpan } from '../terrain'
+import { column, floorY, hasRoof, inBlueHole, seabedY, SPAWN_POINT, waterSpan } from '../terrain'
 import { snoutReach } from '../bodyShape'
 import { DAY_LENGTH } from '../daylight'
 import { growSize, PLAYER_START_SIZE, spawnRange, touchesBody, World } from '../world'
@@ -610,5 +610,27 @@ describe('道具', () => {
     expect(guarded).toBe(true)
     expect(w.playerFish('p1')?.alive).toBe(true)
     expect(p.guard).toBe(false)
+  })
+})
+
+describe('地形碰撞', () => {
+  it('游向藍洞的井壁會停住，不會被推到牆頂上', () => {
+    let cx = 0
+    for (let x = 800; x < 20000 && !cx; x += 2) if (inBlueHole(x)) cx = x + 40
+    expect(cx).toBeGreaterThan(0)
+    const w = new World(1, { targetPopulation: 0, targetItems: 0 })
+    w.addPlayer('p', { x: cx, y: -20 })
+    const me = w.playerFish('p')!
+    me.shield = 1e9
+    me.x = me.px = cx
+    me.y = me.py = seabedY(cx) * 0.7
+    let worst = 0
+    for (let i = 0; i < 60 * 30; i++) {
+      const y0 = me.y
+      w.step(1 / 60, new Map([['p', { x: 1, y: 0, boost: true }]]))
+      worst = Math.max(worst, me.y - y0)
+    }
+    // 往上最多是正常的游速，不會一幀被推上好幾公尺
+    expect(worst).toBeLessThan(0.15)
   })
 })

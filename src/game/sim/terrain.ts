@@ -77,21 +77,25 @@ function blueHoleHere(x: number): number {
 const BLUE_HOLE_CELL = 1700
 
 /** 藍洞的位置與大小：每格最多一個，只在離出生點有段距離的淺海陸棚上。 */
-function blueHoleIn(c: number): { x: number; r: number; depth: number } | null {
+function blueHoleIn(c: number): { x: number; floor: number; r: number; depth: number } | null {
   if (hash2(c, 0, 720) > 0.4) return null
   const x = (c + 0.2 + hash2(c, 0, 721) * 0.6) * BLUE_HOLE_CELL
   if (Math.abs(x) < 800) return null
-  return { x, r: 30 + hash2(c, 0, 722) * 30, depth: 110 + hash2(c, 0, 723) * 170 }
+  const depth = 110 + hash2(c, 0, 723) * 170
+  // 井底的半徑 18～36 m；井壁寬度跟著深度變寬（最陡大約 75°），
+  // 太陡的話畫面上的沙壁每 2.5 m 取一個點會斜斜切進水裡
+  const floor = 18 + hash2(c, 0, 722) * 18
+  return { x, floor, r: floor + depth * 0.4, depth }
 }
 
 /**
- * 藍洞：淺海陸棚上突然出現的圓形深井，四壁幾乎垂直，往下一片深藍。
+ * 藍洞：淺海陸棚上突然出現的圓形深井，四壁很陡，往下一片深藍。
  * 回傳海床在 x 處往下多挖多少公尺。
  */
 function blueHole(x: number): number {
   const h = blueHoleIn(Math.floor(x / BLUE_HOLE_CELL))
   if (!h) return 0
-  return (1 - smoothstep(h.r * 0.7, h.r, Math.abs(x - h.x))) * h.depth
+  return (1 - smoothstep(h.floor, h.r, Math.abs(x - h.x))) * h.depth
 }
 
 /** x 是不是在藍洞裡。 */
