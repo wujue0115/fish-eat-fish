@@ -16,6 +16,7 @@ import { cachedPortraits, onPortraits, requestPortraits } from '@/game/render/po
 import { type Biome, BIOME_NAMES } from '@/game/sim/terrain'
 import { biomeProgress, DEX_BIOMES, DEX_BIOME_NAMES, type DexBiome } from '@/game/biomeInfo'
 import { ESCAPES, ESCAPE_TEXT } from '@/game/sim/escape'
+import { DIFFICULTY, RARITY, stars } from '@/game/dexRating'
 import { useGameStore } from '@/stores/game'
 
 const emit = defineEmits<{ close: [] }>()
@@ -272,6 +273,20 @@ onBeforeUnmount(() => {
           <span v-if="selected.sp.glow > 0" class="glow">會發光</span>
         </p>
         <dl>
+          <div>
+            <dt>稀有度</dt>
+            <dd>
+              <span class="stars">{{ stars(RARITY[selected.index]!) }}</span>
+              {{ RARITY[selected.index]!.text }}
+            </dd>
+          </div>
+          <div>
+            <dt>難抓程度</dt>
+            <dd>
+              <span class="stars">{{ stars(DIFFICULTY[selected.index]!) }}</span>
+              {{ DIFFICULTY[selected.index]!.text }}
+            </dd>
+          </div>
           <div>
             <dt>{{ selected.sp.group === 'jelly' ? '傘徑' : '體長' }}</dt>
             <dd>{{ lengthText(selected.sp.length) }}</dd>
@@ -723,5 +738,10 @@ dd {
   .bar {
     width: 80px;
   }
+}
+.stars {
+  color: var(--gold);
+  letter-spacing: 0.05em;
+  margin-right: 4px;
 }
 </style>

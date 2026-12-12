@@ -21,7 +21,7 @@ import {
  * 稀有生物事件：隔幾分鐘，偶爾有一群平常難得一見的大型生物從玩家附近游過。
  * 只挑不會吃玩家的（濾食的大魚、鯨、溫和的怪魚），出現的地方仍要合牠的深度與生態域。
  */
-const RARE_EVENTS: readonly { key: string; group: readonly [number, number] }[] = [
+export const RARE_EVENTS: readonly { key: string; group: readonly [number, number] }[] = [
   { key: 'whaleshark', group: [1, 1] },
   { key: 'manta', group: [3, 6] },
   { key: 'humpback', group: [1, 2] },
