@@ -378,7 +378,7 @@ export function sonarRange(size: number): number {
  * 生成的魚很快就會游進畫面，不會憑空出現在眼前，畫面也不會空蕩蕩的。
  */
 export function spawnRange(size: number): number {
-  return (10 + size * 4) * smallScale(size)
+  return (6 + size * 4) * smallScale(size)
 }
 
 export interface WorldConfig {
@@ -792,8 +792,9 @@ export class World {
     let dirY: number
     let speed: number
 
-    // 掠食者靠近到幾個身長內才逃（真的魚不會遠遠一看到就跑光）
-    const fleeD = threat ? Math.min(sense * 0.7, 2 + threat.size * 3 + f.size * 3) : 0
+    // 掠食者靠近到牠的幾個身長內才逃（真的魚不會遠遠一看到就跑光；
+    // 照雙方體型算，小小的玩家靠近時，小魚要到快碰到才閃開）
+    const fleeD = threat ? Math.min(sense * 0.7, 0.3 + threat.size * 3.5 + f.size * 3) : 0
     const fleeing = threat !== null && threatD < fleeD
     if (fleeing && threat) {
       dirX = f.x - threat.x
@@ -846,7 +847,15 @@ export class World {
         dirY = dirY * 0.4 + ay / al + (cy / co) * 0.5 + sy * 1.5
       }
       speed = (sp.speed * sp.cruise) / Math.max(sp.burst, 1e-3)
-      if (sp.school) speed *= 1.1
+      // 真實的魚大部分時間只是在附近慢慢晃（每秒半個到一個多身長），
+      // 偶爾才用巡游速度換個地方；每隻魚的步調錯開
+      const roaming = Math.sin(this.time * 0.06 + f.id * 1.7) > 0.55
+      if (!roaming) {
+        const mill = f.size * (0.5 + ((f.id * 0.618) % 1) * 0.8)
+        speed = Math.min(speed, mill)
+        // 晃的時候常常原地轉個方向
+        if (this.rng() < 0.04) f.wanderDir = -f.wanderDir
+      } else if (sp.school) speed *= 1.1
       // 伏擊型的魚平常幾乎不動，靜靜等獵物上門；不是活動時段就找地方休息
       if (ambush) speed = sp.speed * 0.06
       if (!awake) speed = sp.speed * 0.08
