@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { PLAYER_SPECIES, SPECIES } from '../species'
 import { biomeAt, setMapSeed, waterBiomeAt } from '../terrain'
-import { habitatAllows, World } from '../world'
+import { habitatAllows, sonarRange, World } from '../world'
 
 it('珊瑚礁排除全部企鵝、洞穴專屬種及未列入珊瑚礁的限定種', () => {
   setMapSeed(0)
@@ -59,4 +59,16 @@ it('珊瑚礁的沙丁魚風暴不會抽到其他生態域的掠食者', () => {
     const sp = SPECIES[f.species]!
     expect(sp.biomes === undefined || sp.biomes.includes('reef'), sp.name).toBe(true)
   }
+})
+
+it('自然現象的魚群放在雷達外，不會在眼前憑空冒出來', () => {
+  setMapSeed(0)
+  const w = new World(42, { targetPopulation: 0, targetItems: 0 })
+  const player = w.addPlayer('p', { x: 0, y: -8 })
+  player.size = 1
+  w['startPhenomenon']('baitball', player.x + 3, -8, 'p')
+  const wild = w.fish.filter((f) => f.playerId === null)
+  expect(wild.length).toBeGreaterThan(0)
+  for (const f of wild)
+    expect(Math.hypot(f.x - player.x, f.y - player.y)).toBeGreaterThan(sonarRange(player.size))
 })

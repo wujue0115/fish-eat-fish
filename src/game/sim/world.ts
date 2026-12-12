@@ -2456,12 +2456,8 @@ export class World {
     // 在玩家前方（還不在畫面上）發生
     const dir = Math.abs(f.vx) > 0.5 ? Math.sign(f.vx) : this.rng() < 0.5 ? -1 : 1
     const x = f.x + dir * screenHalfWidth(f.size) * 2.2
-    const [lo, hi] = waterSpan(x, f.y, span)
-    if (hi < 0 || hi - lo < 6) return false
-    const y = kind === 'eruption' || kind === 'carcass' ? lo + 4 : clamp(f.y, lo + 3, hi - 3)
-    if (kind === 'eruption' && biomeAt(x) !== 'vents') return false
-    if (kind === 'spawning' && !['reef', 'rocky', 'kelp', 'meadow'].includes(biomeAt(x)))
-      return false
+    const y = this.phenomenonY(kind, x, f.y)
+    if (y === null) return false
     this.pending = {
       what: 'phenomenon',
       kind,
@@ -2527,12 +2523,34 @@ export class World {
     }
   }
 
-  private startPhenomenon(kind: PhenomenonKind, x: number, y: number, playerId: string): void {
+  /** 自然現象在 x 處發生的高度；那裡不適合（水太淺、生態域不對）就是 null。 */
+  private phenomenonY(kind: PhenomenonKind, x: number, y: number): number | null {
+    const [lo, hi] = waterSpan(x, y, span)
+    if (hi < 0 || hi - lo < 6) return null
+    if (kind === 'eruption' && biomeAt(x) !== 'vents') return null
+    if (kind === 'spawning' && !['reef', 'rocky', 'kelp', 'meadow'].includes(biomeAt(x)))
+      return null
+    return kind === 'eruption' || kind === 'carcass' ? lo + 4 : clamp(y, lo + 3, hi - 3)
+  }
+
+  private startPhenomenon(kind: PhenomenonKind, px: number, py: number, playerId: string): void {
     const ps = this.players.get(playerId)
     const a = ps?.alive ? this.byId.get(ps.fishId) : undefined
     if (!a) return
-    const depth = -y
     const size = a.size
+    // 預兆之後玩家可能已經游過去了：魚群要放在雷達外，游近時才一路從雷達邊緣、畫面邊緣進來，
+    // 不會在眼前或雷達中間憑空冒出來
+    const dir = Math.sign(px - a.x) || 1
+    const far = spawnRange(size) + 4 + size * 3
+    let x = px
+    let y = py
+    if (Math.hypot(px - a.x, py - a.y) < far) {
+      x = a.x + dir * far
+      const fy = this.phenomenonY(kind, x, a.y)
+      if (fy === null) return
+      y = fy
+    }
+    const depth = -y
     if (kind === 'baitball') {
       // 一大團吃得下的小魚，再加幾隻圍上來的掠食者
       const prey = this.pickNear(size, 0.2, 0.6, x, depth, (sp) => sp.school && !sp.hunter)
