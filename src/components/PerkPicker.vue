@@ -4,8 +4,15 @@ import { PERK_BY_ID, PERK_MAX, perkLevel, type PerkId } from '@/game/sim/perks'
 import UiIcon from './UiIcon.vue'
 
 /** 長到門檻時的演化天賦三選一：遊戲暫停，按 1、2、3 或點一下選。 */
-const props = defineProps<{ offer: PerkId[]; length: number; chosen: readonly PerkId[] }>()
-const emit = defineEmits<{ pick: [id: PerkId] }>()
+const props = defineProps<{
+  offer: PerkId[]
+  /** 門檻的體長（公尺），0 是出發前的起始天賦。 */
+  length: number
+  chosen: readonly PerkId[]
+  /** 這一局還能重抽幾次。 */
+  rerolls: number
+}>()
+const emit = defineEmits<{ pick: [id: PerkId]; reroll: [] }>()
 
 const cards = computed(() =>
   props.offer.map((id) => ({
@@ -14,16 +21,23 @@ const cards = computed(() =>
     level: perkLevel(props.chosen, id) + 1,
   })),
 )
-const lengthText = computed(() =>
-  props.length < 1 ? `${Math.round(props.length * 100)} 公分` : `${props.length} 公尺`,
-)
+const title = computed(() => {
+  if (props.length <= 0) return '出發前，先挑一個起始能力'
+  const len = props.length < 1 ? `${Math.round(props.length * 100)} 公分` : `${props.length} 公尺`
+  return `長到 ${len}了，選一個新的能力`
+})
 
 // 剛跳出來時通常正按著方向鍵或衝刺，稍等一下才接受按鍵，免得誤選
 let ready = false
 const timer = window.setTimeout(() => (ready = true), 400)
 function onKey(e: KeyboardEvent): void {
   if (!ready) return
-  const i = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code)
+  if (e.code === 'KeyR' && props.rerolls > 0) {
+    e.preventDefault()
+    emit('reroll')
+    return
+  }
+  const i = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code)
   const card = cards.value[i]
   if (card) {
     e.preventDefault()
@@ -41,8 +55,8 @@ onBeforeUnmount(() => {
   <div class="overlay">
     <section class="box">
       <p class="kicker">演化</p>
-      <h2>長到 {{ lengthText }}了，選一個新的能力</h2>
-      <div class="cards">
+      <h2>{{ title }}</h2>
+      <div class="cards" :style="{ '--n': cards.length }">
         <button
           v-for="(c, i) in cards"
           :key="c.id"
@@ -59,6 +73,10 @@ onBeforeUnmount(() => {
           </span>
         </button>
       </div>
+      <button v-if="rerolls > 0" type="button" class="btn reroll" @click="emit('reroll')">
+        <UiIcon name="refresh" :size="16" />重抽選項 <kbd>R</kbd>
+        <small class="num">這一局還剩 {{ rerolls }} 次</small>
+      </button>
     </section>
   </div>
 </template>
@@ -75,7 +93,7 @@ onBeforeUnmount(() => {
   z-index: 5;
 }
 .box {
-  width: min(720px, 100%);
+  width: min(940px, 100%);
   text-align: center;
 }
 .kicker {
@@ -94,8 +112,29 @@ h2 {
 }
 .cards {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr));
   gap: 12px;
+  max-width: calc(var(--n, 3) * 240px);
+  margin: 0 auto;
+}
+.reroll {
+  margin-top: 16px;
+  min-height: 40px;
+  font-size: 13.5px;
+}
+.reroll kbd {
+  padding: 0 5px;
+  border: 1px solid var(--line-2);
+  border-radius: 4px;
+  font: inherit;
+  font-size: 11px;
+}
+.reroll small {
+  color: var(--ink-3);
+  font-size: 11.5px;
+}
+.card:nth-child(4) {
+  animation-delay: 0.18s;
 }
 .card {
   position: relative;

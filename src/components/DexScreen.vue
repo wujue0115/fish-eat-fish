@@ -18,6 +18,7 @@ import { biomeProgress, DEX_BIOMES, DEX_BIOME_NAMES, type DexBiome } from '@/gam
 import { ESCAPES, ESCAPE_TEXT } from '@/game/sim/escape'
 import { DIFFICULTY, RARITY, stars } from '@/game/dexRating'
 import { useGameStore } from '@/stores/game'
+import { RESEARCH_LEVELS } from '@/game/meta'
 
 const emit = defineEmits<{ close: [] }>()
 const store = useGameStore()
@@ -44,6 +45,9 @@ const entries = computed<Entry[]>(() =>
     })),
 )
 const found = computed(() => entries.value.filter((e) => e.seen).length)
+/** 研究員等級：下一級要收集幾種、獎勵是什麼。 */
+const nextLevel = computed(() => RESEARCH_LEVELS.find((r) => r.level === store.research + 1))
+const showLevels = ref(false)
 
 /** 分類頁籤：全部，或某一類生物。 */
 const groups = Object.keys(GROUP_NAMES) as Group[]
@@ -184,6 +188,30 @@ onBeforeUnmount(() => {
             ><span class="num">/{{ entries.length }}</span>
             <span class="bar"><i :style="{ width: `${(found / entries.length) * 100}%` }" /></span>
           </p>
+          <button
+            type="button"
+            class="research"
+            :aria-expanded="showLevels"
+            @click="showLevels = !showLevels"
+          >
+            <b>研究員 Lv.{{ store.research }}</b>
+            <span v-if="nextLevel"
+              >再收集 <b class="num">{{ nextLevel.species - store.dex.seen.length }}</b> 種升到
+              Lv.{{ nextLevel.level }}：{{ nextLevel.reward }}</span
+            >
+            <span v-else>已經是最高等級</span>
+          </button>
+          <ol v-if="showLevels" class="levels">
+            <li
+              v-for="r in RESEARCH_LEVELS"
+              :key="r.level"
+              :class="{ got: store.research >= r.level }"
+            >
+              <b class="num">Lv.{{ r.level }}</b>
+              <span class="num">{{ r.species }} 種</span>
+              <span>{{ r.desc }}</span>
+            </li>
+          </ol>
         </div>
         <button class="icon-btn close" aria-label="關閉" @click="emit('close')">
           <UiIcon name="close" />
@@ -223,7 +251,13 @@ onBeforeUnmount(() => {
           :key="s.b"
           role="listitem"
           :class="{ on: biome === s.b, done: s.done, unvisited: !s.visited }"
-          :title="s.visited ? '' : '還沒去過這個生態域'"
+          :title="
+            !s.visited
+              ? '還沒去過這個生態域'
+              : s.done && s.b !== 'any'
+                ? '專精：在這裡游速、長大 +10%，道具也比較多'
+                : '集滿這個生態域的生物，就能在這裡得到專精加成'
+          "
           @click="pickBiome(s.b)"
         >
           <UiIcon v-if="s.done" name="trophy" :size="13" />
@@ -425,6 +459,50 @@ h2 {
 .biome-progress .on {
   background: rgba(94, 230, 216, 0.18);
   border-color: rgba(94, 230, 216, 0.6);
+}
+.research {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 6px 0 0;
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  cursor: pointer;
+  text-align: left;
+}
+.research > b {
+  color: var(--gold);
+}
+.research span b {
+  color: var(--ink);
+}
+.levels {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.levels li {
+  display: flex;
+  gap: 10px;
+}
+.levels li b {
+  width: 34px;
+}
+.levels li span:first-of-type {
+  width: 46px;
+}
+.levels .got {
+  color: var(--ink);
+}
+.levels .got b {
+  color: var(--gold);
 }
 .biome-progress .done {
   color: var(--gold);

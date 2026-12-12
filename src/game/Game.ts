@@ -31,6 +31,7 @@ import {
 } from './sim/world'
 import { formOf, SKILL_INFO, type FormId, type Skill } from './sim/forms'
 import { computeMods, offerPerks, PERK_LENGTHS, type PerkId } from './sim/perks'
+import { researchOf, type Research } from './meta'
 import { findOrigin, type OriginId } from './sim/origins'
 import { relicsIn, type RelicSite } from './sim/relics'
 import { PHENOMENON_INFO, type PhenomenonKind } from './sim/phenomena'
@@ -58,6 +59,8 @@ const FIRST_VISIT_SCORE = 100
 const WATCH_COS = 0.35
 
 export interface HudState {
+  /** 在圖鑑集滿的生態域裡（專精加成）。 */
+  mastery: boolean
   /** 這一局的形態與技能：技能名稱（沒有技能是空字串）、冷卻剩幾成（0 是好了）。 */
   skill: string
   skillCd: number
@@ -155,8 +158,11 @@ export interface GameHooks {
   onTip?(text: string): void
   /** 每隔幾秒存一次進度（死掉時傳 null，清掉存檔）。 */
   onSave?(save: RunSave | null): void
-  /** 長到門檻了：從這幾個演化天賦裡選一個（遊戲暫停，選完呼叫 choosePerk）。 */
-  onPerkOffer?(offer: PerkId[], length: number): void
+  /**
+   * 長到門檻了：從這幾個演化天賦裡選一個（遊戲暫停，選完呼叫 choosePerk）。
+   * length 是門檻的體長（公尺），0 是出發前的起始天賦；rerolls 是這一局還能重抽幾次。
+   */
+  onPerkOffer?(offer: PerkId[], length: number, rerolls: number): void
   /** 碰到遠古遺跡：回傳畫面上的提示。 */
   onRelic?(site: RelicSite): void
   /** 自然奇景開始了。 */
@@ -180,6 +186,9 @@ export interface RunSave {
   /** 形態、演化天賦、出生點（舊存檔沒有就是小橘魚、沒有天賦、珊瑚礁）。 */
   form?: FormId
   perks?: PerkId[]
+  /** 已經過了幾個天賦門檻、這一局還能重抽幾次。 */
+  perkStage?: number
+  rerolls?: number
   home?: { x: number; y: number }
   /** 探索過的格子，存成 [起, 迄, 起, 迄……] 的區段。 */
   explored?: number[]
@@ -323,6 +332,15 @@ export class Game {
   /** 這一局選過的演化天賦，與正在等玩家選的。 */
   private perks: PerkId[] = []
   private offer: PerkId[] | null = null
+  /** 正在選的天賦是哪個門檻（體長，0 是出發前）。 */
+  private offerLength = 0
+  /** 已經過了幾個天賦門檻（起始天賦不算）。 */
+  private perkStage = 0
+  /** 研究員等級給的能力，與這一局還能重抽幾次。 */
+  private research: Research = researchOf(0)
+  private rerolls = 0
+  /** 圖鑑集滿的生態域（專精）。 */
+  private mastered: ReadonlySet<Biome> = new Set()
   /** 探索過的格子、看過的遺跡、看過的自然奇景。 */
   private readonly explored = new Set<number>()
   private readonly relicsSeen = new Map<number, MapRelic>()
@@ -353,8 +371,12 @@ export class Game {
     this.freshSea(randomMapSeed(), loadout)
     const f = this.world.playerFish(LOCAL_ID)!
     f.shield = SPAWN_SHIELD
+    // 研究員等級：背著空貝殼出發、出發前先挑一個天賦
+    if (this.research.startShell) f.guard = true
+    this.rerolls = this.research.rerolls
     this.active = true
     this.controls.enabled = true
+    if (this.research.startPerk) this.offerNow(0)
   }
 
   respawn(loadout: Loadout = this.loadout): void {
@@ -372,6 +394,8 @@ export class Game {
     const home = save.home ?? { x: 0, y: -8 }
     setSpawnPoint(home.x, home.y)
     this.perks = [...(save.perks ?? [])]
+    this.perkStage = save.perkStage ?? this.perks.length
+    this.rerolls = save.rerolls ?? 0
     this.offer = null
     this.explored.clear()
     unpackCells(save.explored, this.explored)
@@ -418,6 +442,8 @@ export class Game {
       mapSeed: getMapSeed(),
       form: this.loadout.form,
       perks: [...this.perks],
+      perkStage: this.perkStage,
+      rerolls: this.rerolls,
       home: { x: SPAWN_POINT.x, y: SPAWN_POINT.y },
       explored: packCells(this.explored),
       relicsTaken: [...this.world.relicsTaken],
@@ -435,6 +461,7 @@ export class Game {
     setSpawnPoint(home.x, home.y)
     this.loadout = loadout
     this.perks = []
+    this.perkStage = 0
     this.offer = null
     this.explored.clear()
     this.relicsSeen.clear()
@@ -444,6 +471,7 @@ export class Game {
     this.paused = false
     this.world = new World(Math.floor(Math.random() * 2 ** 31))
     this.world.loreComplete = this.loreComplete
+    this.world.mastered = this.mastered
     this.world.addPlayer(LOCAL_ID, SPAWN_POINT, loadout.form, computeMods(loadout.form, []))
     this.world.step(STEP)
     this.renderer.resetWorld()
@@ -486,6 +514,28 @@ export class Game {
     this.world.setMods(LOCAL_ID, computeMods(this.loadout.form, this.perks))
     this.sfx.grow()
     this.setPaused('perk', false)
+  }
+
+  /** 重抽這一次的天賦選項（研究員等級的獎勵，一局有限次數）。 */
+  rerollPerks(): void {
+    if (!this.offer || this.rerolls <= 0) return
+    this.rerolls--
+    const offer = offerPerks(this.loadout.form, this.perks, Math.random, this.research.choices)
+    if (!offer.length) return
+    this.offer = offer
+    this.sfx.click()
+    this.hooks.onPerkOffer?.(offer, this.offerLength, this.rerolls)
+  }
+
+  /** 研究員等級（圖鑑收集的種數換來的局外能力），下一局開始時生效。 */
+  setResearch(r: Research): void {
+    this.research = r
+  }
+
+  /** 圖鑑集滿的生態域：在裡面有專精加成。 */
+  setMastered(biomes: readonly Biome[]): void {
+    this.mastered = new Set(biomes)
+    this.world.mastered = this.mastered
   }
 
   /** 這一局選過的演化天賦。 */
@@ -759,18 +809,22 @@ export class Game {
 
   /** 長到下一個門檻：暫停，讓玩家挑一個演化天賦。 */
   private checkPerk(me: Fish): void {
-    if (this.offer || this.perks.length >= PERK_LENGTHS.length) return
-    const need = PERK_LENGTHS[this.perks.length]!
+    if (this.offer || this.perkStage >= PERK_LENGTHS.length) return
+    const need = PERK_LENGTHS[this.perkStage]!
     if (realLength(me.size) < need) return
-    const offer = offerPerks(this.loadout.form, this.perks)
-    if (!offer.length) {
-      this.perks.push(this.perks[this.perks.length - 1] ?? 'fins')
-      return
-    }
+    this.perkStage++
+    this.offerNow(need)
+  }
+
+  /** 暫停，給玩家幾個天賦選（length 是門檻的體長，0 是出發前的起始天賦）。 */
+  private offerNow(length: number): void {
+    const offer = offerPerks(this.loadout.form, this.perks, Math.random, this.research.choices)
+    if (!offer.length) return
     this.offer = offer
+    this.offerLength = length
     this.setPaused('perk', true)
     this.sfx.unlock()
-    this.hooks.onPerkOffer?.(offer, need)
+    this.hooks.onPerkOffer?.(offer, length, this.rerolls)
   }
 
   /** 依所在位置換背景音樂的氣氛；被盯上、開始衝刺、附近有海鳥時播提示音。 */
@@ -868,6 +922,7 @@ export class Game {
     const form = formOf(this.loadout.form)
     const cd = form.cooldown * (me.mods?.cooldown ?? 1)
     this.hooks.onHud({
+      mastery: this.world.players.get(LOCAL_ID)?.mastery ?? false,
       skill: form.skill ? SKILL_INFO[form.skill].name : '',
       skillCd: form.skill && cd > 0 ? clamp(me.cooldown / cd, 0, 1) : 0,
       size: realLength(me.size),

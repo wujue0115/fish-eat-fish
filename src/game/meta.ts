@@ -13,6 +13,8 @@ export interface UnlockContext {
   maxDepth: number
   /** 讀過的遠古記憶段數。 */
   lore: number
+  /** 圖鑑收集了幾種。 */
+  species: number
 }
 
 function eatenWith(ctx: UnlockContext, trait: Trait): number {
@@ -32,6 +34,10 @@ export const FORM_UNLOCK: Readonly<
   lantern: { text: '下潛到 300 公尺', goal: (c) => [Math.floor(c.maxDepth), 300] },
   flyer: { text: '吃掉 3 隻會滑翔的飛魚', goal: (c) => [eatenWith(c, 'glide'), 3] },
   tuna: { text: '長到 2 公尺', goal: (c) => [Math.floor(c.maxLength * 10) / 10, 2] },
+  mako: {
+    text: `研究員 Lv.4：圖鑑收集 ${250} 種`,
+    goal: (c) => [c.species, 250],
+  },
   coelacanth: { text: '讀完全部的遠古記憶', goal: (c) => [c.lore, LORE_TOTAL] },
 }
 
@@ -48,3 +54,52 @@ export function originUnlocked(id: OriginId, ctx: UnlockContext): boolean {
 }
 
 export const FORM_IDS: readonly FormId[] = FORMS.map((f) => f.id)
+
+/**
+ * 研究員等級：圖鑑收集到一定種數就升一級，每一級都是永久的局外能力，
+ * 收集越多，每一局能做的選擇越多。
+ */
+export interface ResearchLevel {
+  level: number
+  /** 需要收集幾種。 */
+  species: number
+  /** 獎勵的名字與說明。 */
+  reward: string
+  desc: string
+}
+
+export const RESEARCH_LEVELS: readonly ResearchLevel[] = [
+  { level: 1, species: 25, reward: '起始天賦', desc: '每一局出發前先挑一個演化天賦' },
+  { level: 2, species: 75, reward: '重抽', desc: '每一局可以重抽一次天賦的選項' },
+  { level: 3, species: 150, reward: '四選一', desc: '演化天賦從三選一變成四選一' },
+  { level: 4, species: 250, reward: '灰鯖鮫', desc: '解鎖新形態：海裡最快的鯊魚' },
+  { level: 5, species: 400, reward: '背殼出發', desc: '每一局出生時背著一個空貝殼' },
+]
+
+/** 研究員等級帶來的能力（遊戲每一局開始時用）。 */
+export interface Research {
+  /** 出發前先挑一個天賦。 */
+  startPerk: boolean
+  /** 每一局可以重抽天賦幾次。 */
+  rerolls: number
+  /** 天賦一次給幾個選項。 */
+  choices: number
+  /** 出生時背著空貝殼。 */
+  startShell: boolean
+}
+
+/** 收集了 species 種時的研究員等級（0 是還沒升級）。 */
+export function researchLevel(species: number): number {
+  let lv = 0
+  for (const r of RESEARCH_LEVELS) if (species >= r.species) lv = r.level
+  return lv
+}
+
+export function researchOf(level: number): Research {
+  return {
+    startPerk: level >= 1,
+    rerolls: level >= 2 ? 1 : 0,
+    choices: level >= 3 ? 4 : 3,
+    startShell: level >= 5,
+  }
+}

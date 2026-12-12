@@ -13,6 +13,7 @@ export type FormId =
   | 'lantern'
   | 'flyer'
   | 'tuna'
+  | 'mako'
   | 'coelacanth'
 
 /**
@@ -159,6 +160,16 @@ export const FORMS: readonly Form[] = [
     skill: null,
     cooldown: 0,
     mods: { speed: 1.12, drain: 0.75, growth: 0.9 },
+  },
+  {
+    id: 'mako',
+    species: 'mako',
+    name: '灰鯖鮫',
+    tagline: '海裡最快的鯊魚',
+    perks: ['游速 +10%', '吃得下的獵物大一點', '受到的傷害 +10%'],
+    skill: null,
+    cooldown: 0,
+    mods: { speed: 1.1, mouth: 0.94, armor: 1.1 },
   },
   {
     id: 'coelacanth',

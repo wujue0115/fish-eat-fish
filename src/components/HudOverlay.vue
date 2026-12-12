@@ -173,6 +173,7 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
       <div
         v-if="
           store.hud.shield ||
+          store.hud.mastery ||
           store.hud.poison ||
           store.hud.stun ||
           store.hud.guard ||
@@ -183,6 +184,9 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
       >
         <span v-if="store.hud.shield" class="fx shield"
           ><UiIcon name="shield" :size="11" />保護</span
+        >
+        <span v-if="store.hud.mastery" class="fx mastery" title="這個生態域的圖鑑已經集滿"
+          ><UiIcon name="trophy" :size="11" />專精</span
         >
         <span v-if="store.hud.guard" class="fx guard"><UiIcon name="shield" :size="11" />貝殼</span>
         <span v-if="store.hud.haste" class="fx haste"
@@ -231,6 +235,9 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
         <small v-if="banner.first">首次抵達・+100 分</small>
         <strong>{{ BIOME_NAMES[banner.biome] }}</strong>
         <span v-if="banner.first">{{ BIOME_INTRO[banner.biome] }}</span>
+        <small v-if="store.masteredBiomes.includes(banner.biome)" class="mastered"
+          >專精・游速、長大 +10%</small
+        >
       </div>
       <div v-if="achievement" :key="'a' + achievement.id" class="pill discover">
         <UiIcon name="trophy" :size="16" />{{ achievement.text }}
@@ -438,6 +445,9 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
 .fx.shield {
   color: var(--aqua);
 }
+.fx.mastery {
+  color: var(--gold);
+}
 .fx.guard {
   color: #ffd9a8;
 }
@@ -566,6 +576,9 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
   text-indent: 0.2em;
   color: var(--ink);
   text-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
+}
+.biome-banner .mastered {
+  margin-top: 2px;
 }
 .biome-banner small {
   font-size: 11px;

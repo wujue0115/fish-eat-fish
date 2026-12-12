@@ -150,7 +150,14 @@ export interface PlayerState {
   alive: boolean
   /** 這一局的形態。 */
   form: FormId
+  /** 正在一個圖鑑已經集滿的生態域裡（專精加成：游速、長大、道具）。 */
+  mastery: boolean
 }
+
+/** 生態域專精的加成：游速、長大效率的倍率，與附近多放幾個道具。 */
+export const MASTERY_SPEED = 1.1
+export const MASTERY_GROWTH = 1.1
+const MASTERY_ITEMS = 2
 
 export type WorldEvent =
   | {
@@ -662,6 +669,8 @@ export class World {
   readonly relicsTaken = new Set<number>()
   /** 玩家讀完了全部遠古記憶（深淵之母才會出現）。 */
   loreComplete = false
+  /** 圖鑑已經集滿的生態域：玩家在裡面有專精加成。 */
+  mastered: ReadonlySet<Biome> = new Set()
   /** 這一局已經出現過的傳說生物（物種 key）。 */
   readonly legendsMet = new Set<string>()
   /** 下一次自然奇景的倒數（秒）與傳說生物的檢查倒數。 */
@@ -796,7 +805,14 @@ export class World {
     f.shield = SPAWN_SHIELD
     f.restTime = 0
     f.mods = mods ?? { ...baseMods(), ...formOf(form).mods }
-    this.players.set(playerId, { fishId: f.id, score: 0, kills: 0, alive: true, form })
+    this.players.set(playerId, {
+      fishId: f.id,
+      score: 0,
+      kills: 0,
+      alive: true,
+      form,
+      mastery: false,
+    })
     return f
   }
 
@@ -856,6 +872,7 @@ export class World {
     if (this.populationTimer <= 0) {
       this.populationTimer = 0.25
       this.maintainPopulation()
+      this.updateMastery()
       this.maintainItems()
       this.rareTimer -= 0.25
       if (this.rareTimer <= 0) {
@@ -939,6 +956,7 @@ export class World {
     const speed =
       playerSpeed(f.size) *
       mods.speed *
+      (this.players.get(f.playerId!)?.mastery ? MASTERY_SPEED : 1) *
       (boosting ? BOOST_MULTIPLIER : 1) *
       (f.poison > 0 ? POISON_SLOW : 1) *
       (f.haste > 0 ? HASTE_MULTIPLIER : 1) *
@@ -1542,7 +1560,8 @@ export class World {
       let count = 0
       for (const it of this.items) if ((it.x - a.x) ** 2 + (it.y - a.y) ** 2 < pop * pop) count++
       const base = this.config.targetItems
-      const target = base > 0 ? Math.round(base + richnessAt(a.x, a.y) * 2) : 0
+      const bonus = this.players.get(a.playerId!)?.mastery ? MASTERY_ITEMS : 0
+      const target = base > 0 ? Math.round(base + richnessAt(a.x, a.y) * 2) + bonus : 0
       for (let tries = 0; count < target && tries < 4; tries++) {
         if (this.spawnItem(a, spawnMin, pop)) count++
       }
@@ -1871,7 +1890,8 @@ export class World {
       // 這一帶的食物養不起更大的魚：超過上限後長大的幅度急遽變小
       const grown = growSize(e.size, o.size)
       const over = Math.max(0, e.size / growthCapAt(e.x, Math.max(0, -e.y)) - 1)
-      e.size += (grown - e.size) * Math.exp(-over * 10) * (e.mods?.growth ?? 1)
+      const mastery = this.players.get(e.playerId)?.mastery ? MASTERY_GROWTH : 1
+      e.size += (grown - e.size) * Math.exp(-over * 10) * (e.mods?.growth ?? 1) * mastery
     } else {
       // 吃飽了：好一陣子不再獵食（真的掠食者一天只獵幾次）
       e.targetId = -1
@@ -2018,6 +2038,14 @@ export class World {
       return true
     }
     return false
+  }
+
+  /** 每位玩家是不是在專精的生態域裡（每 0.25 秒看一次）。 */
+  private updateMastery(): void {
+    for (const ps of this.players.values()) {
+      const f = ps.alive ? this.byId.get(ps.fishId) : undefined
+      ps.mastery = !!f && f.y < 0 && this.mastered.has(biomeHere(f.x, f.y))
+    }
   }
 
   /** 第一位活著、在水裡的玩家（自然奇景、傳說生物以她為中心）。 */

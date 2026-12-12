@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, reactive, ref } from 'vue'
 import type { DeathInfo, HudState, Loadout, RunSave } from '@/game/Game'
 import { PLAYER_SPECIES, SPECIES } from '@/game/sim/species'
-import { biomeProgress, DEX_BIOME_NAMES } from '@/game/biomeInfo'
+import { biomeProgress, DEX_BIOME_NAMES, DEX_BIOMES } from '@/game/biomeInfo'
 import type { Biome } from '@/game/sim/terrain'
 import type { ItemKind } from '@/game/sim/items'
 import { ACHIEVEMENTS, achieved, type Progress } from '@/game/achievements'
@@ -12,7 +12,13 @@ import type { PerkId } from '@/game/sim/perks'
 import { FORMS, formOf, type FormId } from '@/game/sim/forms'
 import { ORIGINS, type OriginId } from '@/game/sim/origins'
 import { chapterOf, fragmentId, LORE_TOTAL } from '@/game/lore'
-import { formUnlocked, originUnlocked, type UnlockContext } from '@/game/meta'
+import {
+  formUnlocked,
+  originUnlocked,
+  RESEARCH_LEVELS,
+  researchLevel,
+  type UnlockContext,
+} from '@/game/meta'
 
 const BEST_KEY = 'fish-eat-fish:best'
 const DEX_KEY = 'fish-eat-fish:dex'
@@ -133,6 +139,7 @@ export const useGameStore = defineStore('game', () => {
   const hud = reactive<HudState>({
     skill: '',
     skillCd: 0,
+    mastery: false,
     size: 0.3,
     score: 0,
     kills: 0,
@@ -169,6 +176,7 @@ export const useGameStore = defineStore('game', () => {
     maxLength: record.maxLength,
     maxDepth: record.maxDepth,
     lore: record.lore.length,
+    species: dex.seen.length,
   }))
   const unlockedForms = computed<FormId[]>(() =>
     FORMS.filter((f) => formUnlocked(f.id, unlockCtx.value)).map((f) => f.id),
@@ -177,6 +185,16 @@ export const useGameStore = defineStore('game', () => {
     ORIGINS.filter((o) => originUnlocked(o.id, unlockCtx.value)).map((o) => o.id),
   )
   const loreComplete = computed(() => record.lore.length >= LORE_TOTAL)
+  /** 研究員等級：圖鑑收集的種數換來的局外能力。 */
+  const research = computed(() => researchLevel(dex.seen.length))
+  /** 圖鑑集滿的生態域（專精：在裡面游速、長大、道具都有加成）。 */
+  const masteredBiomes = computed<Biome[]>(() =>
+    DEX_BIOMES.filter((b): b is Biome => {
+      if (b === 'any') return false
+      const [got, total] = biomeProgress(b, dex.seen)
+      return total > 0 && got === total
+    }),
+  )
   /** 出發前選好的形態與出生地（選到還沒解鎖的就退回預設）。 */
   const loadoutRaw = reactive<Loadout>(readLoadout())
   const loadout = computed<Loadout>(() => ({
@@ -307,9 +325,9 @@ export const useGameStore = defineStore('game', () => {
   }
 
   /** 正在等玩家挑的演化天賦（遊戲暫停中）。 */
-  const perkOffer = ref<{ offer: PerkId[]; length: number } | null>(null)
-  function offerPerks(offer: PerkId[], length: number): void {
-    perkOffer.value = { offer, length }
+  const perkOffer = ref<{ offer: PerkId[]; length: number; rerolls: number } | null>(null)
+  function offerPerks(offer: PerkId[], length: number, rerolls: number): void {
+    perkOffer.value = { offer, length, rerolls }
   }
   function clearPerkOffer(): void {
     perkOffer.value = null
@@ -380,6 +398,7 @@ export const useGameStore = defineStore('game', () => {
   function discover(species: number, sighted = false): void {
     const sp = SPECIES[species]
     if (!sp || species === PLAYER_SPECIES || dex.seen.includes(sp.key)) return
+    const levelBefore = research.value
     dex.seen.push(sp.key)
     if (sighted) dex.sighted.push(sp.key)
     saveDex()
@@ -390,10 +409,20 @@ export const useGameStore = defineStore('game', () => {
       const [got, total] = biomeProgress(b, dex.seen)
       if (got === total)
         achievement.value = {
-          text: `${DEX_BIOME_NAMES[b]}的生物全部收集完成！`,
+          text:
+            b === 'any'
+              ? `${DEX_BIOME_NAMES[b]}的生物全部收集完成！`
+              : `${DEX_BIOME_NAMES[b]}專精！之後在這裡游速、長大都 +10%，道具也比較多`,
           id: ++achievementId,
         }
     }
+    // 研究員升級
+    const lv = RESEARCH_LEVELS.find((r) => r.level === research.value)
+    if (research.value > levelBefore && lv)
+      achievement.value = {
+        text: `研究員 Lv.${lv.level}：${lv.desc}（下一局生效）`,
+        id: ++achievementId,
+      }
     checkAchievements()
   }
 
@@ -493,6 +522,8 @@ export const useGameStore = defineStore('game', () => {
     unlockedForms,
     unlockedOrigins,
     loreComplete,
+    research,
+    masteredBiomes,
     perkOffer,
     offerPerks,
     clearPerkOffer,

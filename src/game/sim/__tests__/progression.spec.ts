@@ -6,10 +6,18 @@ import { computeMods, offerPerks, PERK_MAX, PERKS, type PerkId } from '../perks'
 import { findOrigin, ORIGINS } from '../origins'
 import { relicsIn } from '../relics'
 import { LEGEND_RULES } from '../legends'
-import { World, type WorldEvent } from '../world'
+import { MASTERY_SPEED, World, type WorldEvent } from '../world'
 import { BIOME_MEMBERS } from '../../biomeInfo'
 import { LORE, LORE_TOTAL } from '../../lore'
-import { FORM_UNLOCK, formUnlocked, originUnlocked } from '../../meta'
+import {
+  FORM_UNLOCK,
+  formUnlocked,
+  originUnlocked,
+  RESEARCH_LEVELS,
+  researchLevel,
+  researchOf,
+} from '../../meta'
+import { biomeHere } from '../terrain'
 
 const key = (k: string) => SPECIES.findIndex((s) => s.key === k)
 
@@ -122,7 +130,7 @@ describe('出生地', () => {
   })
 
   it('去過的生態域才能當出生地', () => {
-    const ctx = { eaten: {}, visited: ['kelp'], maxLength: 0, maxDepth: 0, lore: 0 }
+    const ctx = { eaten: {}, visited: ['kelp'], maxLength: 0, maxDepth: 0, lore: 0, species: 0 }
     expect(originUnlocked('reef', ctx)).toBe(true)
     expect(originUnlocked('kelp', ctx)).toBe(true)
     expect(originUnlocked('ice', ctx)).toBe(false)
@@ -211,6 +219,42 @@ describe('自然奇景', () => {
     const start = ev.findIndex((e) => e.type === 'phenomenon')
     expect(omen).toBeGreaterThanOrEqual(0)
     expect(start).toBeGreaterThan(omen)
+  })
+})
+
+describe('研究員等級與生態域專精', () => {
+  it('收集越多等級越高，每一級都有新能力', () => {
+    expect(researchLevel(0)).toBe(0)
+    expect(researchLevel(24)).toBe(0)
+    expect(researchLevel(25)).toBe(1)
+    expect(researchLevel(10_000)).toBe(RESEARCH_LEVELS.length)
+    expect(researchOf(0)).toEqual({ startPerk: false, rerolls: 0, choices: 3, startShell: false })
+    expect(researchOf(5)).toEqual({ startPerk: true, rerolls: 1, choices: 4, startShell: true })
+  })
+
+  it('天賦可以一次給四個選項', () => {
+    const offer = offerPerks('classic', [], Math.random, 4)
+    expect(offer).toHaveLength(4)
+    expect(new Set(offer).size).toBe(4)
+  })
+
+  it('灰鯖鮫要研究員 Lv.4 才解鎖', () => {
+    const ctx = { eaten: {}, visited: [], maxLength: 0, maxDepth: 0, lore: 0 }
+    expect(formUnlocked('mako', { ...ctx, species: 249 })).toBe(false)
+    expect(formUnlocked('mako', { ...ctx, species: 250 })).toBe(true)
+  })
+
+  it('在專精的生態域裡游得比較快', () => {
+    const speedIn = (mastered: boolean): number => {
+      const w = emptyWorld()
+      w.addPlayer('p', { x: 0, y: -8 })
+      const f = w.playerFish('p')!
+      if (mastered) w.mastered = new Set([biomeHere(f.x, f.y)])
+      const start = f.x
+      for (let i = 0; i < 60; i++) w.step(1 / 60, new Map([['p', { x: 1, y: 0, boost: false }]]))
+      return f.x - start
+    }
+    expect(speedIn(true) / speedIn(false)).toBeCloseTo(MASTERY_SPEED, 1)
   })
 })
 

@@ -11,6 +11,7 @@ import {
 import { Game, type MapData } from '@/game/Game'
 import type { PerkId } from '@/game/sim/perks'
 import PerkPicker from '@/components/PerkPicker.vue'
+import { researchOf } from '@/game/meta'
 import MapScreen from '@/components/MapScreen.vue'
 import { useGameStore } from '@/stores/game'
 import HudOverlay from '@/components/HudOverlay.vue'
@@ -79,6 +80,9 @@ onMounted(() => {
 
 // 讀完全部遠古記憶，深淵之母才會出現
 watchEffect(() => game.value?.setLoreComplete(store.loreComplete))
+// 研究員等級（下一局生效）與生態域專精
+watchEffect(() => game.value?.setResearch(researchOf(store.research)))
+watchEffect(() => game.value?.setMastered(store.masteredBiomes))
 // 死掉或回到首頁時，關掉還開著的選天賦與地圖
 watch(
   () => store.phase,
@@ -199,7 +203,9 @@ function closeDex(): void {
         :offer="store.perkOffer.offer"
         :length="store.perkOffer.length"
         :chosen="game.chosenPerks"
+        :rerolls="store.perkOffer.rerolls"
         @pick="pickPerk"
+        @reroll="game.rerollPerks()"
       />
       <MapScreen v-if="mapData" :data="mapData" @close="closeMap" />
     </template>
