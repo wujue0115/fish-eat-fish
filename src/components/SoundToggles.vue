@@ -1,80 +1,147 @@
 <script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 import type { Game } from '@/game/Game'
 import { useGameStore } from '@/stores/game'
 import UiIcon from './UiIcon.vue'
 
-/** besideSonar：遊戲中右上角有雷達，按鈕排在雷達左邊。 */
+/** 設定按鈕：聲音開關收在裡面。besideSonar：遊戲中右上角有雷達，按鈕排在雷達左邊。 */
 const props = defineProps<{ game: Game; besideSonar: boolean }>()
 const store = useGameStore()
+const open = ref(false)
+const root = useTemplateRef<HTMLElement>('root')
 
 function toggle(which: 'music' | 'sfx'): void {
   if (which === 'music') store.toggleMusic()
   else store.toggleSfx()
   props.game.sfx.click()
 }
+
+// 點設定面板以外的地方就收起來
+function onDown(e: PointerEvent): void {
+  if (open.value && !root.value?.contains(e.target as Node)) open.value = false
+}
+onMounted(() => window.addEventListener('pointerdown', onDown, true))
+onBeforeUnmount(() => window.removeEventListener('pointerdown', onDown, true))
 </script>
 
 <template>
-  <div class="sound glass" :class="{ beside: besideSonar }">
+  <div ref="root" class="settings" :class="{ beside: besideSonar }">
     <button
       type="button"
-      class="icon-btn"
-      :class="{ off: !store.settings.music }"
-      :aria-pressed="store.settings.music"
-      :title="store.settings.music ? '關閉背景音樂' : '開啟背景音樂'"
-      @click="toggle('music')"
+      class="icon-btn gear glass"
+      :class="{ on: open }"
+      :aria-expanded="open"
+      title="設定"
+      @click="open = !open"
     >
-      <UiIcon name="music" :size="18" />
-      <i v-if="!store.settings.music" class="slash" />
+      <UiIcon name="gear" :size="18" />
     </button>
-    <button
-      type="button"
-      class="icon-btn"
-      :class="{ off: !store.settings.sfx }"
-      :aria-pressed="store.settings.sfx"
-      :title="store.settings.sfx ? '關閉音效' : '開啟音效'"
-      @click="toggle('sfx')"
-    >
-      <UiIcon :name="store.settings.sfx ? 'volume' : 'mute'" :size="18" />
-    </button>
+    <div v-if="open" class="menu glass" role="menu">
+      <label class="row">
+        <UiIcon name="music" :size="16" />
+        <span>背景音樂</span>
+        <input
+          type="checkbox"
+          class="switch"
+          :checked="store.settings.music"
+          @change="toggle('music')"
+        />
+      </label>
+      <label class="row">
+        <UiIcon :name="store.settings.sfx ? 'volume' : 'mute'" :size="16" />
+        <span>音效</span>
+        <input
+          type="checkbox"
+          class="switch"
+          :checked="store.settings.sfx"
+          @change="toggle('sfx')"
+        />
+      </label>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.sound {
+.settings {
   position: fixed;
   top: calc(14px + var(--safe-t));
   right: calc(14px + var(--safe-r));
-  display: flex;
-  gap: 2px;
-  padding: 3px;
-  border-radius: 999px;
   z-index: 20;
+}
+.settings.beside {
+  right: calc(150px + var(--safe-r));
+}
+.gear {
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
   box-shadow: none;
+  transition: transform 0.3s ease;
 }
-.sound.beside {
-  right: calc(118px + var(--safe-r));
+.gear.on {
+  transform: rotate(60deg);
 }
-.icon-btn {
-  position: relative;
-  width: 36px;
-  height: 36px;
-}
-/* 音樂關掉時畫一條斜線 */
-.slash {
+.menu {
   position: absolute;
-  left: 9px;
-  right: 9px;
-  top: 50%;
-  height: 2px;
-  border-radius: 1px;
-  background: currentColor;
-  transform: rotate(-45deg);
+  top: 48px;
+  right: 0;
+  min-width: 180px;
+  padding: 6px;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  animation: rise-in 0.18s ease-out;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: 14px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.row:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+.row span {
+  flex: 1;
+}
+.switch {
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 20px;
+  margin: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.2s;
+}
+.switch:checked {
+  background: var(--accent);
+}
+.switch:checked::after {
+  transform: translateX(16px);
 }
 /* 手機：排在雷達正下方，不跟左上的狀態卡搶位置 */
 @media (max-width: 640px) {
-  .sound.beside {
-    top: calc(88px + var(--safe-t));
+  .settings.beside {
+    top: calc(112px + var(--safe-t));
     right: calc(14px + var(--safe-r));
   }
 }
