@@ -277,8 +277,8 @@ onBeforeUnmount(() => clearTimeout(noticeTimer))
   position: absolute;
   top: calc(14px + var(--safe-t));
   right: calc(14px + var(--safe-r));
-  width: 92px;
-  height: 92px;
+  width: 124px;
+  height: 124px;
   border-radius: 50%;
 }
 
@@ -417,8 +417,8 @@ onBeforeUnmount(() => clearTimeout(noticeTimer))
   .sonar {
     top: calc(10px + var(--safe-t));
     right: calc(10px + var(--safe-r));
-    width: 72px;
-    height: 72px;
+    width: 96px;
+    height: 96px;
   }
   .center-stack {
     top: auto;
@@ -428,7 +428,7 @@ onBeforeUnmount(() => clearTimeout(noticeTimer))
   .gauge {
     left: auto;
     right: calc(18px + var(--safe-r));
-    top: calc(140px + var(--safe-t));
+    top: calc(170px + var(--safe-t));
     height: 20vh;
     transform: none;
   }

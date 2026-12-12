@@ -4,7 +4,7 @@ import { SPECIES } from '../species'
 import { column, floorY, hasRoof, seabedY, SPAWN_POINT, waterSpan } from '../terrain'
 import { snoutReach } from '../bodyShape'
 import { DAY_LENGTH } from '../daylight'
-import { growSize, PLAYER_START_SIZE, sonarRange, touchesBody, World } from '../world'
+import { growSize, PLAYER_START_SIZE, spawnRange, touchesBody, World } from '../world'
 
 const sardine = SPECIES.findIndex((s) => s.key === 'sardine')
 const shark = SPECIES.findIndex((s) => s.key === 'great-white')
@@ -186,7 +186,7 @@ describe('World', () => {
         if (known.has(f.id)) continue
         known.add(f.id)
         spawned++
-        expect(Math.hypot(f.x - p.x, f.y - p.y)).toBeGreaterThan(sonarRange(p.size))
+        expect(Math.hypot(f.x - p.x, f.y - p.y)).toBeGreaterThan(spawnRange(p.size))
       }
     }
     expect(spawned).toBeGreaterThan(50)

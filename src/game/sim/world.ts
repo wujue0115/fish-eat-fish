@@ -303,8 +303,13 @@ export function canEat(eater: Fish, prey: Fish): boolean {
   return wouldEat(eater, prey) && prey.puff < PUFF_GUARD
 }
 
-/** 小地圖（雷達）看得到的半徑。魚只在這個範圍外生成，才不會憑空出現在畫面或雷達上。 */
+/** 小地圖（雷達）看得到的半徑：大約畫面寬度的三、四倍，只預告附近的動靜。 */
 export function sonarRange(size: number): number {
+  return 40 + size * 5
+}
+
+/** 魚只在這個半徑外生成（遠在畫面外），才不會憑空出現在眼前。和雷達範圍分開，雷達縮小也不影響。 */
+export function spawnRange(size: number): number {
   return 100 + size * 10
 }
 
@@ -457,7 +462,7 @@ export class World {
   /** 某體型玩家周圍的生成範圍：[內半徑, 外半徑, 回收半徑]。 */
   populationRadii(size: number): [number, number, number] {
     const c = this.config
-    const min = sonarRange(size) + c.spawnMargin
+    const min = spawnRange(size) + c.spawnMargin
     const max = min + c.spawnBand
     return [min, max, max + c.despawnExtra]
   }
@@ -1215,10 +1220,10 @@ export class World {
     }
   }
 
-  /** (x, y) 是不是在任何一位玩家的雷達範圍裡。 */
+  /** (x, y) 是不是離任何一位玩家太近（在生成半徑裡）。 */
   private nearAnyPlayer(x: number, y: number, anchors: readonly Fish[]): boolean {
     for (const a of anchors) {
-      const r = sonarRange(a.size) + 2
+      const r = spawnRange(a.size) + 2
       if ((x - a.x) ** 2 + (y - a.y) ** 2 < r * r) return true
     }
     return false
