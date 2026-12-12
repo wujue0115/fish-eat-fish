@@ -336,11 +336,11 @@ export function sonarRange(size: number): number {
 }
 
 /**
- * 魚只在這個半徑外生成：剛好在畫面外一點（畫面寬度的一半約是 5 + 3.6 × 體型），
+ * 魚只在這個半徑外生成：剛好在畫面外一點（畫面寬度的一半約是 3 + 2.2 × 體型），
  * 生成的魚很快就會游進畫面，不會憑空出現在眼前，畫面也不會空蕩蕩的。
  */
 export function spawnRange(size: number): number {
-  return (14 + size * 5) * smallScale(size)
+  return (10 + size * 4) * smallScale(size)
 }
 
 export interface WorldConfig {

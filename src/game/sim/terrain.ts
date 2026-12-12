@@ -4,7 +4,8 @@ import { fbm2, hash2, lerp, smoothstep, valueNoise2 } from './math'
  * 世界是一個垂直切面：x 往左右無限延伸，y 往下為負。
  * 地形全由 x 決定（雜訊＋格子雜湊），所以不用存地圖，走多遠都能即時算出來，回頭看也一樣。
  */
-export const SPAWN_POINT = { x: 0, y: -22 }
+/** 出生點：陽光淺海，水深約 8 公尺。 */
+export const SPAWN_POINT = { x: 0, y: -8 }
 
 /** 出生點附近一定是淺海，讓新手先在陽光淺海長大。 */
 const SAFE_HALF = 450

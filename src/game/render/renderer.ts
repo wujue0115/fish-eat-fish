@@ -40,7 +40,9 @@ const OUTLINE_DARK = new THREE.Color(0x0a1626)
 const OUTLINE_PLAYER = new THREE.Color(0xfff1c2)
 const HALO_CAP = 400
 /** 鏡頭的拉近比例：小於 1 時畫面上的魚比較大。 */
-const ZOOM = 0.86
+const ZOOM = 0.62
+/** 直立的手機螢幕比較窄，再拉近一點，魚才不會小到要瞇著眼睛看。 */
+const PORTRAIT_ZOOM = 0.72
 /** 衝刺時視角多張開幾度。 */
 const BOOST_FOV = 5
 const BASE_FOV = 50
@@ -503,7 +505,11 @@ export class GameRenderer {
     const s = Math.max(f.size, 0.6)
     const k = smallScale(f.size)
     const needH = (3.2 + s * 2.6) * ZOOM * k
-    const needW = ((portrait ? 3.6 : 5) + s * (portrait ? 2.6 : 3.6)) * ZOOM * k
+    const needW =
+      ((portrait ? 3.6 : 5) + s * (portrait ? 2.6 : 3.6)) *
+      ZOOM *
+      k *
+      (portrait ? PORTRAIT_ZOOM : 1)
     const targetDist = Math.max(needH / tanH, needW / (tanH * aspect))
     this.dist = this.camReady
       ? this.dist + (targetDist - this.dist) * Math.min(1, dt * 2)
