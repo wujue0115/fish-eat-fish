@@ -10,8 +10,8 @@ function failing(test: (sp: Species) => boolean): string[] {
 }
 
 describe('物種資料', () => {
-  it('至少三百種，key 與名稱都不重複', () => {
-    expect(CREATURES.length).toBeGreaterThanOrEqual(300)
+  it('至少五百八十種，key 與名稱都不重複', () => {
+    expect(CREATURES.length).toBeGreaterThanOrEqual(580)
     expect(new Set(SPECIES.map((s) => s.key)).size).toBe(SPECIES.length)
     expect(new Set(SPECIES.map((s) => s.name)).size).toBe(SPECIES.length)
   })

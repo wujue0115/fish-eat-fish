@@ -4,15 +4,23 @@ import { CEPHALOPODS } from './fauna/cephalopods'
 import { CETACEANS } from './fauna/cetaceans'
 import { CRUSTACEANS } from './fauna/crustaceans'
 import { DEEP_SEA } from './fauna/deep'
+import { DEEP_MORE } from './fauna/deepMore'
+import { INVERTEBRATES } from './fauna/invertebrates'
+import { ELASMO } from './fauna/elasmo'
 import { JELLIES } from './fauna/jellies'
 import { MAMMALS } from './fauna/mammals'
+import { MANGROVE } from './fauna/mangrove'
+import { OCEAN } from './fauna/ocean'
 import { PELAGIC } from './fauna/pelagic'
 import { PENGUINS } from './fauna/penguins'
 import { POLAR } from './fauna/polar'
 import { RAYS } from './fauna/rays'
 import { REEF } from './fauna/reef'
+import { REEF_MORE } from './fauna/reefMore'
 import { REPTILES } from './fauna/reptiles'
 import { SHARKS } from './fauna/sharks'
+import { TEMPERATE } from './fauna/temperate'
+import { WRECK_REEF } from './fauna/wreckReef'
 import type { Def } from './fauna/types'
 import { DEEP } from './constants'
 import type { Biome } from './terrain'
@@ -380,6 +388,14 @@ export const SPECIES: readonly Species[] = [
   ...PENGUINS,
   ...REPTILES,
   ...BIRDS,
+  ...MANGROVE,
+  ...REEF_MORE,
+  ...WRECK_REEF,
+  ...TEMPERATE,
+  ...OCEAN,
+  ...DEEP_MORE,
+  ...INVERTEBRATES,
+  ...ELASMO,
 ].map(define)
 
 export function hasTrait(sp: Species, t: Trait): boolean {
