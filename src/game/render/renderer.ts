@@ -489,7 +489,10 @@ export class GameRenderer {
       }
       // 掉頭要一點時間（小魚快一點，大魚慢慢轉）
       const turnRate = 1.5 + 2.5 / Math.sqrt(f.size)
-      const targetYaw = style.front ? 0 : f.vx > 0.2 ? 0 : f.vx < -0.2 ? Math.PI : pose.yaw
+      // 轉頭的門檻跟體型走：小魚在原地慢慢晃（每秒不到一個身長）也要看向游的方向，
+      // 不然會一直盯著同一邊、甚至倒著游；水平速度太小時維持原本的朝向，避免來回抖
+      const turnAt = Math.min(0.2, 0.01 + f.size * 0.15)
+      const targetYaw = style.front ? 0 : f.vx > turnAt ? 0 : f.vx < -turnAt ? Math.PI : pose.yaw
       const dy = targetYaw - pose.yaw
       pose.yaw += Math.sign(dy) * Math.min(Math.abs(dy), dt * turnRate)
       // 在空中時身體完全順著拋物線轉，水裡則限制在比較平的角度
