@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { clamp, smoothstep } from '../sim/math'
 import { hasTrait, PLAYER_SPECIES, SPECIES, type Species } from '../sim/species'
 import { floorY, inCave } from '../sim/terrain'
+import { threatOf } from '../sim/threat'
 import { isAirborne, type Fish, type HurtKind, type World } from '../sim/world'
 import { Environment, type Focus } from './environment'
 import { Effects } from './effects'
@@ -50,16 +51,18 @@ const WARN_HUNTER = new THREE.Color(0xffc21a)
 const WARN_EATS_YOU = new THREE.Color(0xff2a2a)
 
 /**
- * 這隻生物要用哪個顏色提醒玩家：吃得下你的掠食者紅色（保護中也照樣標示）、
- * 有毒（毒刺、河豚）紫色、其他會攻擊的黃色；一般的生物不標示。
+ * 光暈的顏色：只有會吃魚的掠食者分兩級（黃：會吃魚、紅：吃得下你），有毒的是紫色；
+ * 一般的生物不發光。和雷達用同一套判斷（threatOf）。
  */
 function warningOf(f: Fish, me: Fish | undefined): THREE.Color | null {
-  const sp = SPECIES[f.species]!
-  const hunter = sp.hunter && !hasTrait(sp, 'filter')
-  if (hunter && me && me.alive && me.size <= f.size * (hasTrait(sp, 'gulp') ? 1.05 : 0.8))
-    return WARN_EATS_YOU
-  if (hasTrait(sp, 'venom') || hasTrait(sp, 'puff')) return WARN_POISON
-  return hunter ? WARN_HUNTER : null
+  const t = threatOf(f, me)
+  return t === 'eats-you'
+    ? WARN_EATS_YOU
+    : t === 'poison'
+      ? WARN_POISON
+      : t === 'hunter'
+        ? WARN_HUNTER
+        : null
 }
 
 function createSpeciesMesh(
@@ -491,8 +494,9 @@ export class GameRenderer {
     const tanH = Math.tan(THREE.MathUtils.degToRad(BASE_FOV / 2))
     const portrait = aspect < 1
     // 乘上 ZOOM：鏡頭拉近一點，魚在畫面上大一些
-    const needH = (5.5 + f.size * 2) * ZOOM
-    const needW = ((portrait ? 6 : 8.5) + f.size * (portrait ? 2.2 : 3.2)) * ZOOM
+    // 小魚時鏡頭貼近一點，大型生物在畫面上才顯得巨大
+    const needH = (3.2 + f.size * 2.6) * ZOOM
+    const needW = ((portrait ? 3.6 : 5) + f.size * (portrait ? 2.6 : 3.6)) * ZOOM
     const targetDist = Math.max(needH / tanH, needW / (tanH * aspect))
     this.dist = this.camReady
       ? this.dist + (targetDist - this.dist) * Math.min(1, dt * 2)
@@ -504,11 +508,13 @@ export class GameRenderer {
     this.lead +=
       (clamp(f.vx * 0.5, -halfW * 0.35, halfW * 0.35) - this.lead) * Math.min(1, dt * 1.5)
     const tx = f.x + this.lead
-    // 上下都盡量跟著魚，魚才會留在畫面中間附近，不會跑到下緣被手指蓋住；
-    // 只在貼近海床或海面時稍微收住，讓魚最多偏離中心約一成畫面
+    // 上下跟著魚：貼近海床或海面時稍微收住，但魚永遠在畫面中線上下各一成高度以內
+    // （一成畫面高度 = 0.2 個 halfH）
+    const band = halfH * 0.2
     let ty = f.y
     ty = Math.max(ty, floorY(tx) + halfH * 0.25)
     ty = Math.min(ty, -halfH * 0.3)
+    ty = clamp(ty, f.y - band, f.y + band)
 
     const desired = this.s.set(tx, ty + this.dist * CAMERA_TILT, this.dist)
     const look = this.v.set(tx, ty, 0)
@@ -520,6 +526,10 @@ export class GameRenderer {
       const k = 1 - Math.exp(-dt * 6)
       this.camPos.lerp(desired, k)
       this.camLook.lerp(look, k)
+      // 平滑追趕時也不能讓魚跑出中間那條帶子（衝刺時鏡頭落後也一樣）
+      const off = this.camLook.y - clamp(this.camLook.y, f.y - band, f.y + band)
+      this.camLook.y -= off
+      this.camPos.y -= off
     }
     this.camera.position.copy(this.camPos)
     this.camera.lookAt(this.camLook)
