@@ -14,6 +14,7 @@ import UiIcon from './UiIcon.vue'
 import { DEX_ZONES, dexZone, GROUP_NAMES, lengthText, TRAIT_INFO } from '@/game/dexInfo'
 import { cachedPortraits, onPortraits, requestPortraits } from '@/game/render/portraits'
 import { type Biome, BIOME_NAMES } from '@/game/sim/terrain'
+import { biomeProgress, DEX_BIOMES, DEX_BIOME_NAMES, type DexBiome } from '@/game/biomeInfo'
 import { useGameStore } from '@/stores/game'
 
 const emit = defineEmits<{ close: [] }>()
@@ -54,6 +55,23 @@ const biomes = (Object.keys(BIOME_NAMES) as Biome[]).filter((b) =>
 )
 const grid = useTemplateRef<HTMLElement>('grid')
 watch([tab, biome, query], () => grid.value?.scrollTo({ top: 0 }))
+
+/** 每個生態域的收集進度：[收集到, 總數, 去過沒有]。 */
+const biomeStats = computed(() =>
+  DEX_BIOMES.map((b) => {
+    const [got, total] = biomeProgress(b, store.dex.seen)
+    return {
+      b,
+      got,
+      total,
+      done: got === total,
+      visited: b === 'any' || store.dex.visited.includes(b),
+    }
+  }),
+)
+function pickBiome(b: DexBiome): void {
+  biome.value = biome.value === b ? 'all' : b
+}
 
 function inBiome(e: Entry): boolean {
   if (biome.value === 'all') return true
@@ -196,6 +214,22 @@ onBeforeUnmount(() => {
         </select>
       </div>
 
+      <!-- 各生態域的收集進度：點一下只看那一區；集滿的變金色，沒去過的暗暗的 -->
+      <div class="biome-progress" role="list" aria-label="各生態域的收集進度">
+        <button
+          v-for="s in biomeStats"
+          :key="s.b"
+          role="listitem"
+          :class="{ on: biome === s.b, done: s.done, unvisited: !s.visited }"
+          :title="s.visited ? '' : '還沒去過這個生態域'"
+          @click="pickBiome(s.b)"
+        >
+          <UiIcon v-if="s.done" name="trophy" :size="13" />
+          {{ DEX_BIOME_NAMES[s.b] }}
+          <small class="num">{{ s.got }}/{{ s.total }}</small>
+        </button>
+      </div>
+
       <p v-if="!shown.length" class="empty">找不到符合的生物</p>
       <ul ref="grid" class="grid">
         <li v-for="e in shown" :key="e.sp.key" :data-index="e.index">
@@ -215,7 +249,7 @@ onBeforeUnmount(() => {
         </li>
       </ul>
       <p class="foot">
-        吃到一種生物才會把牠收進圖鑑。海裡發紫光的有毒，發黃光的會吃魚，發紅光的大到吃得下你；雷達上紅點是吃得下你的，其他都是白點，點越大魚越大。
+        吃到一種生物才會把牠收進圖鑑（吃不下的稀有大傢伙，游近看到就算）。海裡發紫光的有毒，發黃光的會吃魚，發紅光的大到吃得下你；雷達上紅點是吃得下你的，其他都是白點，點越大魚越大。
       </p>
     </section>
 
@@ -341,6 +375,43 @@ h2 {
   display: block;
   height: 100%;
   background: linear-gradient(90deg, var(--gold), var(--accent));
+}
+.biome-progress {
+  flex: none;
+  display: flex;
+  gap: 6px;
+  padding: 0 24px 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.biome-progress button {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.biome-progress small {
+  color: var(--ink-2);
+  font-size: 11px;
+}
+.biome-progress .on {
+  background: rgba(94, 230, 216, 0.18);
+  border-color: rgba(94, 230, 216, 0.6);
+}
+.biome-progress .done {
+  color: var(--gold);
+  border-color: rgba(255, 215, 106, 0.5);
+}
+.biome-progress .unvisited {
+  opacity: 0.45;
 }
 .filters {
   flex: none;

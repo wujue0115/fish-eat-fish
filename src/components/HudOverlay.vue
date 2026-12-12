@@ -3,6 +3,8 @@ import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from
 import type { Game } from '@/game/Game'
 import { ZONES } from '@/game/sim/terrain'
 import { SPECIES } from '@/game/sim/species'
+import { BIOME_INTRO } from '@/game/biomeInfo'
+import { BIOME_NAMES, type Biome } from '@/game/sim/terrain'
 import { useGameStore } from '@/stores/game'
 import UiIcon from './UiIcon.vue'
 
@@ -74,6 +76,34 @@ watch(
   },
 )
 onBeforeUnmount(() => clearTimeout(tipTimer))
+
+// 游進生態域時的名牌；第一次到的多一行獎勵
+const banner = ref<{ biome: Biome; first: boolean; id: number } | null>(null)
+let bannerTimer = 0
+watch(
+  () => store.biomeBanner,
+  (b) => {
+    if (!b) return
+    banner.value = b
+    clearTimeout(bannerTimer)
+    bannerTimer = window.setTimeout(() => (banner.value = null), b.first ? 4500 : 2600)
+  },
+)
+onBeforeUnmount(() => clearTimeout(bannerTimer))
+
+// 成就（某個生態域的圖鑑集滿）
+const achievement = ref<{ text: string; id: number } | null>(null)
+let achievementTimer = 0
+watch(
+  () => store.achievement,
+  (a) => {
+    if (!a) return
+    achievement.value = a
+    clearTimeout(achievementTimer)
+    achievementTimer = window.setTimeout(() => (achievement.value = null), 4500)
+  },
+)
+onBeforeUnmount(() => clearTimeout(achievementTimer))
 </script>
 
 <template>
@@ -140,6 +170,19 @@ onBeforeUnmount(() => clearTimeout(tipTimer))
 
     <!-- 上方中間：提示 -->
     <div class="center-stack">
+      <div
+        v-if="banner"
+        :key="'b' + banner.id"
+        class="biome-banner"
+        :class="{ first: banner.first }"
+      >
+        <small v-if="banner.first">首次抵達・+100 分</small>
+        <strong>{{ BIOME_NAMES[banner.biome] }}</strong>
+        <span v-if="banner.first">{{ BIOME_INTRO[banner.biome] }}</span>
+      </div>
+      <div v-if="achievement" :key="'a' + achievement.id" class="pill discover">
+        <UiIcon name="trophy" :size="16" />{{ achievement.text }}
+      </div>
       <div v-if="store.hud.threat" class="pill danger">
         <UiIcon name="warn" :size="16" />{{ store.hud.chased ? '掠食者正在追你' : '有掠食者靠近' }}
       </div>
@@ -413,6 +456,43 @@ onBeforeUnmount(() => clearTimeout(tipTimer))
   color: #ffd0d0;
   border-color: rgba(255, 107, 107, 0.5);
   background: rgba(70, 10, 20, 0.75);
+}
+.biome-banner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 22px 10px;
+  border-radius: 16px;
+  background: linear-gradient(rgba(6, 26, 44, 0.55), rgba(6, 26, 44, 0.35));
+  backdrop-filter: blur(6px);
+  text-align: center;
+  animation: banner-in 0.5s ease-out;
+}
+.biome-banner strong {
+  font-size: 22px;
+  letter-spacing: 0.2em;
+  text-indent: 0.2em;
+  color: var(--ink);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
+}
+.biome-banner small {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: var(--gold);
+}
+.biome-banner span {
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.biome-banner.first {
+  border: 1px solid rgba(255, 215, 106, 0.35);
+}
+@keyframes banner-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
 }
 .pill.tip {
   color: #8fe8ff;

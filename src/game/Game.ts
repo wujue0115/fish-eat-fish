@@ -25,6 +25,9 @@ import {
   type PlayerInput,
 } from './sim/world'
 
+/** 第一次抵達一個生態域的獎勵分數。 */
+const FIRST_VISIT_SCORE = 100
+
 /** 掠食者幾秒內就游得到你時開始示警。 */
 const WARN_SECONDS = 4
 
@@ -70,7 +73,9 @@ export interface GameHooks {
   onHud(hud: HudState): void
   onDeath(info: DeathInfo): void
   /** 第一次吃到某個魚種：收進圖鑑。 */
-  onDiscover?(species: number): void
+  onDiscover?(species: number, sighted?: boolean): void
+  /** 進入某個生態域（停留一下才算），回傳是不是第一次到這裡（第一次有獎勵）。 */
+  onEnterBiome?(biome: Biome): boolean
   /** 玩家吃掉了某個魚種。 */
   onEat?(species: number): void
   /** 畫面上方的警告提示（被刺傷、中毒、麻痺）。 */
@@ -165,6 +170,13 @@ export class Game {
   /** 已經收進圖鑑（吃過）的魚種。 */
   private readonly unlocked = new Set<number>([PLAYER_SPECIES])
   private wasThreat = false
+  /** 目前所在、已經宣告過的生態域。 */
+  private biome: Biome | null = null
+  /** 剛游進、還在確認的生態域（停留一秒半才算進入，在邊界來回不會一直跳）。 */
+  private pendingBiome: Biome | null = null
+  private pendingFor = 0
+  /** 上次檢查時是不是晚上（天黑、天亮時提示一次）。 */
+  private wasNight: boolean | null = null
   /** 下次可以再提示「往外探索」的倒數（秒）。 */
   private exploreTipIn = 20
   private wasBoost = false
@@ -216,6 +228,7 @@ export class Game {
     void this.sfx.resume().then(() => this.sfx.open())
     // 回到存檔那一局的海
     if ((save.mapSeed ?? 0) !== getMapSeed()) this.freshSea(save.mapSeed ?? 0)
+    this.resetJourney()
     this.world.time = save.time
     const f = this.world.respawnPlayer(LOCAL_ID)
     f.x = f.px = save.x
@@ -260,6 +273,14 @@ export class Game {
     this.renderer.resetWorld()
     this.lastFish = undefined
     this.wasThreat = false
+    this.resetJourney()
+  }
+
+  /** 新的一局（或從存檔繼續）：重新偵測所在的生態域和日夜。 */
+  private resetJourney(): void {
+    this.biome = null
+    this.pendingBiome = null
+    this.wasNight = null
   }
 
   /** 回到首頁：先存檔，把玩家的魚從海裡拿掉（不會在選單畫面被吃掉），停止操作。 */
@@ -352,6 +373,10 @@ export class Game {
           if (this.audible(ev.x, ev.y)) this.sfx.zap()
         } else if (ev.type === 'puff') {
           if (this.audible(ev.x, ev.y)) this.sfx.pop()
+        } else if (ev.type === 'rare' && ev.playerId === LOCAL_ID) {
+          const me = this.world.playerFish(LOCAL_ID)
+          const side = !me ? '' : ev.x < me.x ? '左邊' : '右邊'
+          this.hooks.onTip?.(`${side}遠方好像有什麼大傢伙正朝這裡游過來……`)
         } else if (ev.type === 'playerDied' && ev.playerId === LOCAL_ID) {
           this.handleDeath(ev.killerSpecies)
         }
@@ -398,6 +423,50 @@ export class Game {
     )
   }
 
+  /**
+   * 探索：游進新的生態域時宣告（第一次到有獎勵：加分、短暫保護）；
+   * 天黑、天亮時提示哪些生物出來了；游近稀有的大傢伙就收進圖鑑。
+   */
+  private journey(me: Fish, dt: number): void {
+    const here = biomeHere(me.x, me.y)
+    if (here !== this.pendingBiome) {
+      this.pendingBiome = here
+      this.pendingFor = 0
+    } else {
+      this.pendingFor += dt
+    }
+    if (me.y < 0 && this.pendingFor > 1.5 && here !== this.biome) {
+      this.biome = here
+      if (this.hooks.onEnterBiome?.(here)) {
+        const ps = this.world.players.get(LOCAL_ID)
+        if (ps) ps.score += FIRST_VISIT_SCORE
+        me.shield = Math.max(me.shield, 4)
+        this.sfx.unlock()
+      }
+    }
+
+    const night = this.world.light < 0.5
+    if (this.wasNight !== null && night !== this.wasNight && me.y > -260) {
+      this.hooks.onTip?.(
+        night
+          ? '天黑了：夜行性的生物出來活動，深海的魷魚、燈籠魚也正往上游到淺海'
+          : '天亮了：夜行性的生物躲回岩縫，晚上浮上來的深海生物也回到深處',
+      )
+    }
+    this.wasNight = night
+
+    // 稀有的大傢伙吃不下，游近看清楚（在畫面裡）就收錄
+    for (const f of this.world.fish) {
+      if (!f.rare || this.unlocked.has(f.species)) continue
+      const p = this.renderer.worldToNdc(f.x, f.y)
+      if (Math.abs(p.x) < 0.9 && Math.abs(p.y) < 0.9) {
+        this.unlocked.add(f.species)
+        this.hooks.onDiscover?.(f.species, true)
+        this.sfx.unlock()
+      }
+    }
+  }
+
   /** 依所在位置換背景音樂的氣氛；被盯上、開始衝刺、附近有海鳥時播提示音。 */
   private updateAudio(me: Fish, dt: number): void {
     this.sfx.music.setMood(moodFor(biomeHere(me.x, me.y), -me.y))
@@ -406,6 +475,7 @@ export class Game {
       return
     }
     this.exploreTip(me, dt)
+    this.journey(me, dt)
     // 每長大一公尺響一聲
     if (Math.floor(me.size) > Math.floor(this.lastSize)) this.sfx.grow()
     this.lastSize = me.size

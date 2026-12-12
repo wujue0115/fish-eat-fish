@@ -2,6 +2,8 @@ import { defineStore } from 'pinia'
 import { reactive, ref } from 'vue'
 import type { DeathInfo, HudState, RunSave } from '@/game/Game'
 import { PLAYER_SPECIES, SPECIES } from '@/game/sim/species'
+import { biomeProgress, DEX_BIOME_NAMES } from '@/game/biomeInfo'
+import type { Biome } from '@/game/sim/terrain'
 
 const BEST_KEY = 'fish-eat-fish:best'
 const DEX_KEY = 'fish-eat-fish:dex'
@@ -27,18 +29,23 @@ function readSettings(): Settings {
 interface DexRecord {
   seen: string[]
   eaten: Record<string, number>
+  /** 沒吃到、但游近看到就收錄的魚種（稀有生物事件裡那些吃不下的大傢伙）。 */
+  sighted: string[]
+  /** 到過的生態域（第一次抵達才有獎勵）。 */
+  visited: string[]
 }
 
 function readDex(): DexRecord {
   try {
     const raw = JSON.parse(localStorage.getItem(DEX_KEY) ?? 'null') as Partial<DexRecord> | null
     const eaten = raw?.eaten ?? {}
-    // 圖鑑改成吃到才算收集：舊紀錄裡只看過、沒吃過的魚種不算
-    const seen = (raw?.seen ?? []).filter((k) => (eaten[k] ?? 0) > 0)
+    const sighted = raw?.sighted ?? []
+    // 圖鑑是吃到（或稀有生物目擊到）才算收集：舊紀錄裡只看過、沒吃過的魚種不算
+    const seen = (raw?.seen ?? []).filter((k) => (eaten[k] ?? 0) > 0 || sighted.includes(k))
     for (const k of Object.keys(eaten)) if (!seen.includes(k)) seen.push(k)
-    return { seen, eaten }
+    return { seen, eaten, sighted, visited: raw?.visited ?? [] }
   } catch {
-    return { seen: [], eaten: {} }
+    return { seen: [], eaten: {}, sighted: [], visited: [] }
   }
 }
 
@@ -146,12 +153,40 @@ export const useGameStore = defineStore('game', () => {
     }
   }
 
-  function discover(species: number): void {
+  /** 剛集滿某個生態域的圖鑑、剛抵達新生態域這類成就，HUD 跳出金色提示。 */
+  const achievement = ref<{ text: string; id: number } | null>(null)
+  let achievementId = 0
+  /** 進入生態域時畫面上方的名牌；first 是這輩子第一次到。 */
+  const biomeBanner = ref<{ biome: Biome; first: boolean; id: number } | null>(null)
+  let bannerId = 0
+
+  /** 收進圖鑑：吃到的，或（sighted）游近看到的稀有大傢伙。集滿一個生態域時跳出成就。 */
+  function discover(species: number, sighted = false): void {
     const sp = SPECIES[species]
     if (!sp || species === PLAYER_SPECIES || dex.seen.includes(sp.key)) return
     dex.seen.push(sp.key)
+    if (sighted) dex.sighted.push(sp.key)
     saveDex()
     discovery.value = { species, id: ++discoveryId }
+    for (const b of sp.biomes?.length ? sp.biomes : (['any'] as const)) {
+      const [got, total] = biomeProgress(b, dex.seen)
+      if (got === total)
+        achievement.value = {
+          text: `${DEX_BIOME_NAMES[b]}的生物全部收集完成！`,
+          id: ++achievementId,
+        }
+    }
+  }
+
+  /** 進入某個生態域：記下來，回傳是不是第一次到（第一次有獎勵）。 */
+  function enterBiome(biome: Biome): boolean {
+    const first = !dex.visited.includes(biome)
+    if (first) {
+      dex.visited.push(biome)
+      saveDex()
+    }
+    biomeBanner.value = { biome, first, id: ++bannerId }
+    return first
   }
 
   function recordEat(species: number): void {
@@ -211,5 +246,8 @@ export const useGameStore = defineStore('game', () => {
     die,
     discover,
     recordEat,
+    achievement,
+    biomeBanner,
+    enterBiome,
   }
 })

@@ -29,6 +29,7 @@ onMounted(() => {
         onHud: store.setHud,
         onDeath: store.die,
         onDiscover: store.discover,
+        onEnterBiome: store.enterBiome,
         onEat: store.recordEat,
         onNotice: store.warn,
         onTip: store.showTip,
