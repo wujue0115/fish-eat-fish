@@ -82,7 +82,7 @@ export const DEFORMS = {
   undulate: `
   float tailW = clamp(-position.z * 1.6 + 0.2, 0.0, 1.0);
   transformed.y += sin(aPhase * 0.8 - position.z * 4.0) * (0.01 + 0.1 * tailW * tailW);
-  transformed.y += step(0.5, aLimb) * sin(aPhase * 0.6) * abs(position.x) * 0.35;`,
+  transformed.y += clamp(aLimb, 0.0, 1.0) * sin(aPhase * 0.6) * abs(position.x) * 0.35;`,
   /** 魟：胸鰭從前往後一波一波地拍，尾巴左右甩。 */
   ray: `
   float wingO = abs(position.x);

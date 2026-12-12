@@ -276,7 +276,7 @@ export interface Species {
   spawnWeight: number
   /** cave：只住在洞窟裡（不看深度）；air：海鳥，在海面上飛。 */
   habitat?: 'cave' | 'air'
-  /** 偏好的生態域：在這些生態域出現得多，其他地方少見。 */
+  /** 允許出現的生態域；未指定時仍受 habitat 和生成水深限制。 */
   biomes?: readonly Biome[]
   /** 只在偏好的生態域出現。 */
   biomeOnly?: boolean

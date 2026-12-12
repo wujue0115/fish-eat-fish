@@ -234,12 +234,79 @@ function seedOf(sp: Species): number {
 
 // ───────────────────────── 鯨豚、海牛 ─────────────────────────
 
+/** 從身體網格挖出鰭根，沿同一圈頂點長出鰭。根部和身體共用法線及動畫權重。 */
+function cetaceanFins(skin: THREE.BufferGeometry, color: THREE.Color) {
+  const segments = 20
+  const positions = Array.from(skin.getAttribute('position').array)
+  const colors = Array.from(skin.getAttribute('color').array)
+  const weights = new Array(positions.length / 3).fill(0)
+  const removed = new Set<number>()
+  const faces: number[] = []
+  function extend(
+    angle: number,
+    ring: number,
+    half: number,
+    point: (t: number, across: number, along: number) => THREE.Vector3,
+    mobile = false,
+  ) {
+    const index = (i: number, j: number) =>
+      (ring + j) * segments + ((angle + i + segments) % segments)
+    // tube 每個四邊形由兩個三角形組成，依圓周、身長方向繞行邊界。
+    const edge: [number, number][] = [
+      [-1, -half],
+      [0, -half],
+    ]
+    for (let j = -half; j < half; j++) {
+      removed.add(index(-1, j))
+      removed.add(index(0, j))
+      edge.push([1, j])
+    }
+    edge.push([1, half], [0, half])
+    for (let j = half; j > -half; j--) edge.push([-1, j])
+    let prev = edge.map(([i, j]) => index(i, j))
+    for (const t of [0.16, 0.36, 0.58, 0.78, 0.92, 1]) {
+      const tip = weights.length
+      const next = edge.map(([i, j]) => {
+        if (t === 1 && weights.length > tip) return tip
+        const length = Math.hypot(i, j / half)
+        const p = point(t, i / length, j / half / length)
+        positions.push(p.x, p.y, p.z)
+        colors.push(color.r, color.g, color.b)
+        return weights.push(mobile ? t : 0) - 1
+      })
+      for (let i = 0; i < prev.length; i++) {
+        const k = (i + 1) % prev.length
+        faces.push(prev[i]!, prev[k]!, next[i]!)
+        if (t < 1) faces.push(prev[k]!, next[k]!, next[i]!)
+      }
+      prev = next
+    }
+  }
+  function finish() {
+    const indices = skin.getIndex()!.array
+    for (let i = 0; i < indices.length; i += 6) {
+      if (!removed.has(indices[i]!)) for (let k = 0; k < 6; k++) faces.push(indices[i + k]!)
+    }
+    skin.setIndex(faces)
+    skin.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+    skin.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
+    skin.deleteAttribute('normal')
+    skin.computeVertexNormals()
+    const mesh = finalize(skin, null, 0, 1)
+    const limb = mesh.getAttribute('aLimb')
+    faces.forEach((vertex, i) => limb.setX(i, weights[vertex]))
+    return mesh
+  }
+  return { extend, finish }
+}
+
 function cetacean(sp: Species, parts: Parts): void {
   const b = sp.body
   const H = b.height
   const W = b.width
   const v = b.variant
-  const snout = b.snout ?? 0
+  // 短吻鯨的吻端就是頭部；只有長吻鯨豚需要延伸出喙。
+  const snout = b.snout && b.snout >= 0.06 ? b.snout : 0
   const brow = b.brow ?? 0
   const z0 = -0.5
   const z1 = 0.5 - snout
@@ -258,7 +325,9 @@ function cetacean(sp: Species, parts: Parts): void {
     const narrow = u < 0.35 ? 0.4 + 0.6 * (u / 0.35) : 1
     const melon = 1 + brow * 0.35 * smoothstep(0.7, 0.95, u)
     const jaw = v === 'sperm' && u > 0.6 ? 0.7 : 0.92
-    return [W * s * narrow, H * s * melon, H * s * jaw] as const
+    // 鬚鯨的上顎寬扁，頭頂往吻端逐漸降低。
+    const crown = v === 'baleen' ? 1 - 0.42 * smoothstep(0.72, 1, u) : 1
+    return [W * s * narrow, H * s * melon * crown, H * s * jaw] as const
   }
   const pat = col(b.patternColor ?? 0)
   const back = col(sp.color)
@@ -272,17 +341,72 @@ function cetacean(sp: Species, parts: Parts): void {
       // 鯨豚的「鞍斑」畫成身側的色塊（真海豚的沙漏紋、白腰鼠海豚的白腰）
       if (uy > -0.2 && uy < 0.12 && uz > -0.2 && uz < 0.25 && Math.abs(ux) > 0.15) c.lerp(pat, 0.85)
     } else if (patternAt(sp, ux, uy, uz)) c.lerp(pat, 0.8)
+    // 嘴縫沿著吻部表面著色，避免另外一片幾何穿出皮膚。
+    if (uz > (snout ? 0.24 : 0.31) && Math.abs(uy) < 0.001) c.multiplyScalar(0.55)
   }
-  parts.push(finalize(body(z0, z1, 28, profile, paint, 18), null, 0, 1))
+  // 從額頭到吻端共用一張網格，沿用身體的背腹配色，避免獨立喙的接縫。
+  const headProfile = (u: number) => {
+    const t = u / (1 - snout)
+    if (!snout || t <= 0.9) return profile(t)
+    const [width, upper, lower] = profile(Math.min(t, 1))
+    const blend = smoothstep(0.9, 1, t)
+    const tip = Math.sqrt(Math.max(0, 1 - smoothstep(0.982, 1, u)))
+    const taper = (1 - 0.48 * smoothstep(1 - snout, 1, u)) * tip
+    return [
+      width * (1 - blend) + W * 0.32 * taper * blend,
+      upper * (1 - blend) + H * 0.19 * taper * blend,
+      lower * (1 - blend) + H * 0.21 * taper * blend,
+      -H * 0.21 * blend,
+    ] as const
+  }
   const zAt = (u: number) => z0 + (z1 - z0) * u
-
-  // 喙
-  if (snout > 0) {
-    const from = v3(0, -H * 0.18, z1 - 0.04)
-    const to = v3(0, -H * 0.25, 0.5)
-    const bc = back.clone().lerp(belly, 0.4)
-    parts.push(finalize(rod(from, to, H * 0.36, H * 0.16, 10), bc, 0, 1))
+  const rings = 48
+  const skin = body(z0, 0.5, rings, headProfile, paint, 20)
+  const ringAt = (u: number) => Math.round((Math.acos(1 - 2 * (zAt(u) - z0)) * rings) / Math.PI)
+  const fins = cetaceanFins(skin, col(sp.fin))
+  if (b.dorsal > 0) {
+    const u = v === 'baleen' ? 0.31 : 0.46
+    const h = b.dorsal
+    const top = profile(u)[1]
+    const chord = Math.min(0.086, 0.03 + h * 0.31) * (1 - snout)
+    fins.extend(5, ringAt(u), h > 0.15 ? 4 : 2, (t, across, along) =>
+      v3(
+        across * W * 0.15 * (1 - t),
+        top + h * t,
+        zAt(u) - h * 0.41 * t ** 1.6 + chord * along * (1 - t) ** 0.72,
+      ),
+    )
   }
+  for (const side of [-1, 1]) {
+    if (b.limb) {
+      const length = b.limb
+      const [w, , lower] = profile(0.72)
+      fins.extend(
+        side > 0 ? 19 : 11,
+        ringAt(0.72),
+        2,
+        (t, across, along) =>
+          v3(
+            side * (w * 0.92 + length * 0.52 * t),
+            -lower * 0.34 - length * 0.49 * t + side * across * H * 0.13 * (1 - t),
+            zAt(0.72) - length * (0.4 * t + 0.33 * t * t) + along * 0.052 * Math.sqrt(1 - t * t),
+          ),
+        true,
+      )
+    }
+    if (b.tailShape !== 'round') {
+      const tail = b.tail
+      fins.extend(side > 0 ? 0 : 10, 5, 4, (t, across, along) =>
+        v3(
+          side * tail * t,
+          side * across * H * 0.12 * (1 - t * t) + tail * 0.06 * t * t,
+          z0 + 0.03 - tail * (0.15 * t + 0.54 * t * t) + along * tail * 0.28 * (1 - t ** 3),
+        ),
+      )
+    }
+  }
+  parts.push(fins.finish())
+
   // 獨角鯨的長牙
   if (b.bill) {
     parts.push(
@@ -294,55 +418,17 @@ function cetacean(sp: Species, parts: Parts): void {
       ),
     )
   }
-  // 尾鰭：水平的兩片
-  const tail = b.tail
-  for (const s of [1, -1]) {
-    if (b.tailShape === 'round') {
-      parts.push(
-        paddle(v3(0, 0, z0 + 0.02), v3(0, 0, z0 - tail), tail * 0.9, 0.012, col(sp.fin), LIMB.body),
-      )
-      break
-    }
+  if (b.tailShape === 'round') {
     parts.push(
       paddle(
-        v3(s * 0.01, 0, z0 + 0.03),
-        v3(s * tail * 0.95, 0, z0 - tail * 0.5),
-        tail * 0.42,
-        0.014,
+        v3(0, 0, z0 + 0.02),
+        v3(0, 0, z0 - b.tail),
+        b.tail * 0.9,
+        0.012,
         col(sp.fin),
         LIMB.body,
       ),
     )
-  }
-  // 背鰭
-  if (b.dorsal > 0) {
-    const u = 0.4
-    const z = zAt(u)
-    const top = profile(u)[1] * 0.92
-    const d = b.dorsal
-    const fc = col(sp.fin)
-    parts.push(
-      tri(v3(0, top, z + 0.04), v3(0, top + d, z - d * 0.55), v3(0, top, z - 0.05 - d * 0.45), fc),
-    )
-    parts.push(
-      tri(
-        v3(0, top, z + 0.04),
-        v3(0, top + d * 0.55, z - d * 0.05),
-        v3(0, top + d, z - d * 0.55),
-        fc,
-      ),
-    )
-  }
-  // 胸鰭
-  if (b.limb) {
-    const u = 0.72
-    const z = zAt(u)
-    const [hw, , hl] = profile(u)
-    for (const s of [1, -1]) {
-      const root = v3(s * hw * 0.8, -hl * 0.45, z)
-      const tip = v3(s * (hw * 0.8 + b.limb * 0.45), -hl * 0.45 - b.limb * 0.5, z - b.limb * 0.55)
-      parts.push(paddle(root, tip, Math.max(0.05, b.limb * 0.32), 0.012, col(sp.fin)))
-    }
   }
   // 眼睛與虎鯨的眼斑
   const eu = v === 'sperm' ? 0.78 : 0.85

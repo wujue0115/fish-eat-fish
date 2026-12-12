@@ -642,6 +642,16 @@ export interface WorldConfig {
   targetItems: number
 }
 
+/** 以個體實際位置判斷棲地。海鳥看海面，底棲生物看海床，洞穴專屬種不能出洞。 */
+export function habitatAllows(sp: Species, x: number, y: number): boolean {
+  if (sp.habitat === 'air') return !sp.biomes || sp.biomes.includes(waterBiomeAt(x, 0))
+  const cave = inCave(x, y)
+  if (sp.habitat === 'cave' && !cave) return false
+  if (!sp.biomes) return true
+  const here = cave ? caveBiomeAt(x) : sp.bottom ? biomeAt(x) : waterBiomeAt(x, -y)
+  return sp.biomes.includes(here)
+}
+
 export class World {
   readonly fish: Fish[] = []
   /** 海裡可以撿的道具。 */
@@ -718,7 +728,9 @@ export class World {
 
   /** 現在的棲息深度範圍：會洄游的生物晚上浮到表層。 */
   depthRange(sp: Species): [number, number] {
-    return [sp.migrate && this.light < 0.5 ? 0 : sp.minDepth, sp.maxDepth]
+    // 地圖沒有潮間帶，海溝也比圖鑑記錄的極限深度淺。只調整遊戲內可活動水深。
+    const min = sp.migrate && this.light < 0.5 ? 0 : sp.minDepth
+    return [Math.min(min, 5500), sp.bottom ? Math.max(20, sp.maxDepth) : sp.maxDepth]
   }
 
   getFish(id: number): Fish | undefined {
@@ -865,7 +877,22 @@ export class World {
       else if (SPECIES[f.species]!.habitat === 'air') this.updateBird(f, dt)
       else this.updateAI(f, dt)
     }
-    for (const f of this.fish) this.integrate(f, dt, events)
+    for (const f of this.fish) {
+      this.integrate(f, dt, events)
+      if (f.playerId !== null) continue
+      const sp = SPECIES[f.species]!
+      if (!sp.biomes && sp.habitat !== 'cave') continue
+      if (habitatAllows(sp, f.x, f.y) || !habitatAllows(sp, f.px, f.py)) continue
+      // 追獵或逃跑也不能越界，掉頭回到原水域。
+      f.x = f.px
+      f.y = f.py
+      f.vx = -f.vx
+      f.vy = -f.vy
+      f.dx = -f.dx
+      f.dy = -f.dy
+      f.wanderDir = f.vx < 0 ? -1 : 1
+      f.targetId = -1
+    }
 
     this.rebuildGrid()
     this.resolveEating(events)
@@ -2034,6 +2061,7 @@ export class World {
       if (y < -sp.maxDepth || y > -sp.minDepth || y < lo || y > hi) continue
       const biome = sp.bottom ? biomeAt(x) : waterBiomeAt(x, -y)
       if (sp.biomes && !sp.biomes.includes(biome)) continue
+      let spawned = false
       const n = e.group[0] + Math.floor(this.rng() * (e.group[1] - e.group[0] + 1))
       for (let i = 0; i < n; i++) {
         const fx = x + side * (this.rng() * 3 + i * sp.size * 0.8)
@@ -2042,12 +2070,15 @@ export class World {
           lo + sp.size * 0.6,
           hi - sp.size * 0.6,
         )
-        const f = this.spawnFish(species, fx, fy, sizeAt(sp, this.rng()), -side)
+        const f = this.spawnWild(species, fx, fy, sizeAt(sp, this.rng()), -side)
+        if (!f) continue
+        spawned = true
         f.rare = true
         f.restTime = 0
         f.wanderDir = -side
         f.vx = -side * topSpeed(sp, f.size) * 0.3
       }
+      if (!spawned) continue
       this.events.push({ type: 'rare', species, x, y, playerId: ps[0] })
       return true
     }
@@ -2060,6 +2091,18 @@ export class World {
       const f = ps.alive ? this.byId.get(ps.fishId) : undefined
       ps.mastery = !!f && f.y < 0 && this.mastered.has(biomeHere(f.x, f.y))
     }
+  }
+
+  /** 所有自然生成途徑都要在散開、調整水深後逐隻檢查。 */
+  private spawnWild(
+    species: number,
+    x: number,
+    y: number,
+    size: number,
+    dir?: number,
+  ): Fish | null {
+    if (!habitatAllows(SPECIES[species]!, x, y)) return null
+    return this.spawnFish(species, x, y, size, dir)
   }
 
   /** 第一位活著、在水裡的玩家（自然奇景、傳說生物以她為中心）。 */
@@ -2115,6 +2158,9 @@ export class World {
     const [lo, hi] = waterSpan(x, f.y, span)
     if (hi < 0 || hi - lo < 6) return false
     const y = kind === 'eruption' || kind === 'carcass' ? lo + 4 : clamp(f.y, lo + 3, hi - 3)
+    if (kind === 'eruption' && biomeAt(x) !== 'vents') return false
+    if (kind === 'spawning' && !['reef', 'rocky', 'kelp', 'meadow'].includes(biomeAt(x)))
+      return false
     this.pending = {
       what: 'phenomenon',
       kind,
@@ -2143,14 +2189,17 @@ export class World {
     size: number,
     lo: number,
     hi: number,
+    x: number,
     depth: number,
     filter: (sp: Species) => boolean,
   ): number {
     const list: number[] = []
     SPECIES.forEach((sp, i) => {
       if (i === PLAYER_SPECIES || sp.legend || sp.habitat === 'air' || sp.habitat === 'cave') return
+      if (!habitatAllows(sp, x, -depth)) return
       if (sp.size < size * lo || sp.size > size * hi) return
-      if (depth < sp.minDepth || depth > sp.maxDepth || !filter(sp)) return
+      const [min, max] = this.depthRange(sp)
+      if (depth < min || depth > max || !filter(sp)) return
       list.push(i)
     })
     return list.length ? list[Math.floor(this.rng() * list.length)]! : -1
@@ -2171,7 +2220,8 @@ export class World {
       const fy = y + (this.rng() - 0.5) * spread
       const s = clamp(sizeAt(sp, this.rng()), sp.minSize, Math.max(sp.minSize, size))
       if (this.fits(s, fx, fy) !== 1) continue
-      const f = this.spawnFish(species, fx, clamp(fy, span[0], span[1]), s)
+      const f = this.spawnWild(species, fx, clamp(fy, span[0], span[1]), s)
+      if (!f) continue
       f.restTime = 0
     }
   }
@@ -2184,14 +2234,14 @@ export class World {
     const size = a.size
     if (kind === 'baitball') {
       // 一大團吃得下的小魚，再加幾隻圍上來的掠食者
-      const prey = this.pickNear(size, 0.2, 0.6, depth, (sp) => sp.school && !sp.hunter)
+      const prey = this.pickNear(size, 0.2, 0.6, x, depth, (sp) => sp.school && !sp.hunter)
       if (prey >= 0)
         this.crowd(prey, 45 + Math.floor(this.rng() * 25), x, y, 3 + size * 3, size * 0.6)
-      const hunter = this.pickNear(size, 1.1, 2.5, depth, (sp) => sp.hunter && !sp.bottom)
+      const hunter = this.pickNear(size, 1.1, 2.5, x + 8, depth, (sp) => sp.hunter && !sp.bottom)
       if (hunter >= 0) this.crowd(hunter, 2 + Math.floor(this.rng() * 2), x + 8, y, 6, size * 2.5)
     } else if (kind === 'spawning') {
       this.scatterItems('nutrient', 22, x, y, 10 + size * 3)
-      const prey = this.pickNear(size, 0.15, 0.6, depth, (sp) => sp.school && !sp.hunter)
+      const prey = this.pickNear(size, 0.15, 0.6, x, depth, (sp) => sp.school && !sp.hunter)
       if (prey >= 0) this.crowd(prey, 20, x, y, 4 + size * 3, size * 0.6)
     } else if (kind === 'bloom') {
       this.scatterItems('glowalgae', 10, x, y, 12 + size * 3)
@@ -2205,7 +2255,8 @@ export class World {
         size,
         0.1,
         1.2,
-        Math.max(depth, 300),
+        x,
+        depth,
         (sp) => sp.biomes?.includes('whalefall') ?? false,
       )
       if (scav >= 0) this.crowd(scav, 14, x, y + 2, 6 + size * 2, size)
@@ -2228,7 +2279,6 @@ export class World {
       if (this.rng() >= rule.chance) continue
       const species = SPECIES.findIndex((sp) => sp.key === rule.key)
       if (species < 0) continue
-      this.legendsMet.add(rule.key)
       this.pending = { what: 'legend', species, at: this.time + OMEN_LEAD, playerId: a.playerId }
       this.events.push({ type: 'omen', playerId: a.playerId, legend: species })
       return true
@@ -2243,12 +2293,24 @@ export class World {
     const sp = SPECIES[species]
     if (!a || !sp) return
     const size = sizeAt(sp, this.rng())
-    for (const side of this.rng() < 0.5 ? [-1, 1] : [1, -1]) {
-      const x = a.x + side * spawnRange(a.size)
+    const range = spawnRange(a.size)
+    const first = this.rng() < 0.5 ? -1 : 1
+    // 狹窄的生態域兩側都可能越界，改從同一水柱的上方或下方進場。
+    for (const [dx, dy] of [
+      [first, 0],
+      [-first, 0],
+      [0, 1],
+      [0, -1],
+    ] as const) {
+      const side = dx || first
+      const x = a.x + dx * range
       const [lo, hi] = waterSpan(x, a.y, span)
-      if (hi - lo < size * 0.4) continue
-      const y = clamp(a.y, lo + size * 0.25, hi - size * 0.25)
-      const f = this.spawnFish(species, x, y, size, -side)
+      if (hi - lo < size * 0.5) continue
+      const y = clamp(a.y + dy * range, lo + size * 0.25, hi - size * 0.25)
+      if (Math.hypot(x - a.x, y - a.y) + 1e-6 < range) continue
+      const f = this.spawnWild(species, x, y, size, -side)
+      if (!f) continue
+      this.legendsMet.add(sp.key)
       f.rare = true
       f.restTime = sp.hunter ? 6 : 0
       f.wanderDir = -side
@@ -2330,7 +2392,7 @@ export class World {
       if (this.fits(size, fx, fy) !== (cave ? 2 : 1)) continue
       const sy = clamp(fy, span[0], span[1])
       if (!anywhere && this.nearAnyPlayer(fx, sy, anchors)) continue
-      this.spawnFish(species, fx, sy, size, dir)
+      if (!this.spawnWild(species, fx, sy, size, dir)) continue
       n++
     }
     return n
@@ -2364,7 +2426,7 @@ export class World {
       const fx = x + (this.rng() - 0.5) * 12
       const fy = 4 + this.rng() * 8 + sp.size * 2
       if (!anywhere && this.nearAnyPlayer(fx, fy, anchors)) continue
-      this.spawnFish(species, fx, fy, sizeAt(sp, this.rng()))
+      if (!this.spawnWild(species, fx, fy, sizeAt(sp, this.rng()))) continue
       n++
     }
     return n
@@ -2397,7 +2459,7 @@ export class World {
       const d = sp.bottom ? floorDepth : depth
       const habitatOk =
         caveHeight > 0
-          ? sp.size * 1.3 < caveHeight && (sp.habitat === 'cave' || d <= maxD)
+          ? sp.size * 1.3 < caveHeight && (sp.habitat === 'cave' || (d >= minD && d <= maxD))
           : sp.habitat !== 'cave' && d >= minD && d <= maxD && sp.minSize * 1.2 < room
       if (sp.spawnWeight > 0 && habitatOk && sp.habitat !== 'air') {
         const rel = sp.size / playerSize
@@ -2436,9 +2498,9 @@ export class World {
         // 生態域：只出現在自己的生態域；沒有指定的是四處游的大洋性生物，
         // 在珊瑚礁這種特化的生態域裡很少見
         const here = sp.bottom ? floorBiome : biome
-        if (here && caveHeight <= 0) {
+        if (here) {
           if (sp.biomes) w *= sp.biomes.includes(here) ? 4 : 0
-          else if (SPECIALIZED.has(here) && !onlyThreats) w *= 0.15
+          else if (caveHeight <= 0 && SPECIALIZED.has(here) && !onlyThreats) w *= 0.15
         }
       }
       weights.push(w)
