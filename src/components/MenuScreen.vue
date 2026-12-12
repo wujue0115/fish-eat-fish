@@ -69,7 +69,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
       <div class="tip">
         <span class="ico dots"><i class="r" /><i class="y" /><i class="p" /></span>
         <p>
-          發光的要小心：<b class="red">紅</b>吃得下你、<b class="yel">黃</b>會攻擊、<b class="pur"
+          發光的要小心：<b class="red">紅</b>吃得下你、<b class="yel">黃</b>會吃魚、<b class="pur"
             >紫</b
           >有毒
         </p>

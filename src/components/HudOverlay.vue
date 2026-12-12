@@ -16,6 +16,11 @@ const MAX_DEPTH = 8000
 const scale = (d: number) => Math.min(100, Math.sqrt(Math.max(0, d) / MAX_DEPTH) * 100)
 const depthPct = computed(() => scale(store.hud.depth))
 const ticks = ZONES.slice(1).map((z) => scale(z.top))
+// 一公尺以下用公分顯示，比較好讀
+const sizeText = computed(() =>
+  store.hud.size < 1 ? String(Math.round(store.hud.size * 100)) : store.hud.size.toFixed(1),
+)
+const sizeUnit = computed(() => (store.hud.size < 1 ? 'cm' : 'm'))
 const zoneName = computed(() =>
   store.hud.cave ? '洞窟' : (ZONES[store.hud.zone]?.name ?? ZONES[0]!.name),
 )
@@ -62,50 +67,33 @@ onBeforeUnmount(() => clearTimeout(noticeTimer))
     <div class="vignette" :class="{ on: store.hud.threat, low: store.hud.hp < 0.3 }" />
     <div v-if="notice" :key="'flash' + notice.id" class="hurt-flash" />
 
-    <!-- 左上：狀態卡 -->
-    <section class="status glass">
-      <div class="size">
-        <span class="num">{{ store.hud.size.toFixed(2) }}</span
-        ><small>m</small>
+    <!-- 左上：精簡狀態，不用底板，只留體長、血量、體力和一行小字 -->
+    <section class="status">
+      <div class="top">
+        <span class="size"
+          ><b class="num">{{ sizeText }}</b
+          ><small>{{ sizeUnit }}</small></span
+        >
+        <span class="score num" title="分數">{{ store.hud.score.toLocaleString() }}</span>
       </div>
       <div class="bar hp" :class="{ low: store.hud.hp < 0.3 }" title="血量">
-        <UiIcon name="heart" :size="13" fill />
-        <div class="track"><i :style="{ width: store.hud.hp * 100 + '%' }" /></div>
+        <i :style="{ width: store.hud.hp * 100 + '%' }" />
       </div>
       <div class="bar stamina" :class="{ low: store.hud.stamina < 0.25 }" title="體力（衝刺）">
-        <UiIcon name="bolt" :size="13" fill />
-        <div class="track"><i :style="{ width: store.hud.stamina * 100 + '%' }" /></div>
+        <i :style="{ width: store.hud.stamina * 100 + '%' }" />
       </div>
       <div class="meta">
-        <span class="chip"
-          ><UiIcon name="depth" :size="12" /><b class="num">{{ Math.round(store.hud.depth) }}</b>
-          m</span
-        >
-        <span class="chip">{{ zoneName }}</span>
-        <span v-if="store.hud.biome" class="chip">{{ store.hud.biome }}</span>
-        <span class="chip" :class="{ night: store.hud.night }"
-          ><UiIcon :name="store.hud.night ? 'moon' : 'sun'" :size="12" /><span class="num">{{
-            store.hud.clock
-          }}</span></span
-        >
-      </div>
-      <div class="score">
-        <span title="分數"
-          ><UiIcon name="trophy" :size="13" /><b class="num">{{
-            store.hud.score.toLocaleString()
-          }}</b></span
-        >
-        <span title="吃掉"
-          ><UiIcon name="fish" :size="13" /><b class="num">{{ store.hud.kills }}</b></span
-        >
-        <span v-if="isDev" class="fps num">{{ store.hud.fps }} fps</span>
+        <span class="num">{{ Math.round(store.hud.depth) }} m</span>
+        <span v-if="store.hud.biome">· {{ store.hud.biome }}</span>
+        <span>· <UiIcon :name="store.hud.night ? 'moon' : 'sun'" :size="11" /></span>
+        <span v-if="isDev" class="num fps">{{ store.hud.fps }}fps</span>
       </div>
       <div v-if="store.hud.shield || store.hud.poison || store.hud.stun" class="effects">
-        <span v-if="store.hud.shield" class="chip fx shield"
-          ><UiIcon name="shield" :size="12" />保護中</span
+        <span v-if="store.hud.shield" class="fx shield"
+          ><UiIcon name="shield" :size="11" />保護</span
         >
-        <span v-if="store.hud.poison" class="chip fx poison">中毒</span>
-        <span v-if="store.hud.stun" class="chip fx stun">麻痺</span>
+        <span v-if="store.hud.poison" class="fx poison">中毒</span>
+        <span v-if="store.hud.stun" class="fx stun">麻痺</span>
       </div>
     </section>
 
@@ -182,44 +170,42 @@ onBeforeUnmount(() => clearTimeout(noticeTimer))
   }
 }
 
-/* 狀態卡 */
+/* 狀態：沒有底板，靠文字陰影在亮的水裡也看得清楚 */
 .status {
   position: absolute;
-  top: calc(14px + var(--safe-t));
+  top: calc(12px + var(--safe-t));
   left: calc(14px + var(--safe-l));
-  width: 214px;
-  padding: 12px 14px 12px;
+  width: 150px;
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  box-shadow: none;
+  gap: 5px;
+  text-shadow: 0 1px 3px rgba(0, 20, 40, 0.55);
 }
-.size {
+.top {
   display: flex;
   align-items: baseline;
-  gap: 4px;
+  justify-content: space-between;
   line-height: 1;
 }
-.size .num {
-  font-size: 32px;
+.size b {
+  font-size: 24px;
   font-weight: 800;
-  letter-spacing: -0.01em;
 }
 .size small {
-  font-size: 14px;
+  margin-left: 2px;
+  font-size: 12px;
   color: var(--ink-2);
   font-weight: 600;
 }
-.bar {
-  display: flex;
-  align-items: center;
-  gap: 7px;
+.score {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--gold);
 }
-.bar .track {
-  flex: 1;
-  height: 7px;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.12);
+.bar {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(0, 25, 45, 0.35);
   overflow: hidden;
 }
 .bar i {
@@ -227,9 +213,6 @@ onBeforeUnmount(() => clearTimeout(noticeTimer))
   height: 100%;
   border-radius: inherit;
   transition: width 0.2s ease;
-}
-.hp {
-  color: #ff7a8a;
 }
 .hp i {
   background: linear-gradient(90deg, #ff6b7d, #ff9d6b);
@@ -243,10 +226,7 @@ onBeforeUnmount(() => clearTimeout(noticeTimer))
   }
 }
 .stamina {
-  color: var(--aqua);
-}
-.stamina .track {
-  height: 5px;
+  height: 4px;
 }
 .stamina i {
   background: linear-gradient(90deg, #3fc9e8, var(--aqua));
@@ -254,50 +234,42 @@ onBeforeUnmount(() => clearTimeout(noticeTimer))
 .stamina.low i {
   background: #ffb35c;
 }
-.meta,
-.effects {
+.meta {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
   gap: 4px;
-}
-.meta .chip b {
-  font-weight: 700;
-  color: var(--ink);
-}
-.chip.night {
-  color: #c9d4ff;
-}
-.score {
-  display: flex;
-  gap: 14px;
-  font-size: 13px;
+  font-size: 11.5px;
   color: var(--ink-2);
+  white-space: nowrap;
 }
-.score span {
+.meta span {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-}
-.score b {
-  color: var(--ink);
-  font-weight: 700;
+  gap: 3px;
 }
 .fps {
   margin-left: auto;
-  font-size: 11px;
   color: var(--ink-3);
+}
+.effects {
+  display: flex;
+  gap: 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.fx {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
 }
 .fx.shield {
   color: var(--aqua);
-  border-color: rgba(94, 230, 216, 0.4);
 }
 .fx.poison {
   color: var(--poison);
-  border-color: rgba(197, 139, 255, 0.45);
 }
 .fx.stun {
   color: var(--gold);
-  border-color: rgba(255, 215, 106, 0.45);
 }
 
 /* 雷達 */
@@ -437,12 +409,10 @@ onBeforeUnmount(() => clearTimeout(noticeTimer))
   .status {
     top: calc(10px + var(--safe-t));
     left: calc(10px + var(--safe-l));
-    width: 168px;
-    padding: 10px 11px;
-    gap: 6px;
+    width: 132px;
   }
-  .size .num {
-    font-size: 26px;
+  .size b {
+    font-size: 21px;
   }
   .sonar {
     top: calc(10px + var(--safe-t));
@@ -469,9 +439,6 @@ onBeforeUnmount(() => clearTimeout(noticeTimer))
 }
 @media (max-height: 500px) {
   .gauge {
-    display: none;
-  }
-  .status .score {
     display: none;
   }
   .center-stack {

@@ -2,10 +2,18 @@ import { Sfx } from './audio'
 import { Controls } from './input/controls'
 import { GameRenderer } from './render/renderer'
 import { clamp } from './sim/math'
-import { PLAYER_SPECIES, SPECIES } from './sim/species'
+import { PLAYER_SPECIES, realLength, SPECIES } from './sim/species'
 import { clockText } from './sim/daylight'
+import { threatOf, type Threat } from './sim/threat'
 import { BIOME_NAMES, biomeHere, inCave, zoneIndexAt } from './sim/terrain'
-import { sonarRange, SPAWN_SHIELD, World, type Fish, type PlayerInput } from './sim/world'
+import {
+  PLAYER_START_SIZE,
+  sonarRange,
+  SPAWN_SHIELD,
+  World,
+  type Fish,
+  type PlayerInput,
+} from './sim/world'
 
 export interface HudState {
   size: number
@@ -62,6 +70,17 @@ const HURT_TEXT = {
 } as const
 
 const LOCAL_ID = 'local'
+
+/** 雷達上各種生物的顏色（和魚身上的光暈同色）。 */
+const SONAR_COLORS: Record<Threat, string> = {
+  prey: '#6ff0a8',
+  neutral: 'rgba(190, 225, 245, 0.75)',
+  hunter: '#ffc21a',
+  poison: '#c58bff',
+  'eats-you': '#ff4a4a',
+}
+/** 畫的順序：無害的在下面，危險的蓋在上面。 */
+const SONAR_ORDER: readonly Threat[] = ['neutral', 'prey', 'poison', 'hunter', 'eats-you']
 const STEP = 1 / 60
 
 export class Game {
@@ -277,7 +296,7 @@ export class Game {
       killer: SPECIES[killerSpecies]?.name ?? '未知生物',
       score: ps?.score ?? 0,
       kills: ps?.kills ?? 0,
-      size: this.lastFish?.size ?? 1,
+      size: realLength(this.lastFish?.size ?? PLAYER_START_SIZE),
     })
   }
 
@@ -292,7 +311,7 @@ export class Game {
     }
     const depth = Math.max(0, -me.y)
     this.hooks.onHud({
-      size: me.size,
+      size: realLength(me.size),
       score: ps?.score ?? 0,
       kills: ps?.kills ?? 0,
       depth,
@@ -340,7 +359,7 @@ export class Game {
       ctx.stroke()
     }
     // 轉動的掃描光
-    const sweep = (performance.now() / 1000) * 1.6
+    const sweep = (performance.now() / 1000) * 3.2
     if (typeof ctx.createConicGradient === 'function') {
       const g = ctx.createConicGradient(sweep, r, r)
       g.addColorStop(0, 'rgba(94, 230, 216, 0.28)')
@@ -352,22 +371,27 @@ export class Game {
 
     const range = sonarRange(me.size)
     const scale = (r - 4) / range
-    // 所有魚同一個顏色：能不能吃要自己看體型判斷，雷達不替你分辨
-    ctx.fillStyle = '#bff3ff'
-    for (const f of this.world.fish) {
-      if (f === me) continue
-      const dx = f.x - me.x
-      const dy = f.y - me.y
-      if (dx * dx + dy * dy > range * range) continue
-      ctx.beginPath()
-      ctx.arc(
-        r + dx * scale,
-        r - dy * scale,
-        clamp(1.2 + f.size * scale * 0.5, 1.2, 9),
-        0,
-        Math.PI * 2,
-      )
-      ctx.fill()
+    // 顏色和光暈一致：綠色吃得下、紅色吃得下你、黃色會吃魚、紫色有毒、灰藍色無害；
+    // 點的大小照體型（看得出比你大多少），危險的畫在最上層
+    for (const pass of SONAR_ORDER) {
+      for (const f of this.world.fish) {
+        if (f === me) continue
+        const dx = f.x - me.x
+        const dy = f.y - me.y
+        if (dx * dx + dy * dy > range * range) continue
+        const t = threatOf(f, me)
+        if (t !== pass) continue
+        ctx.fillStyle = SONAR_COLORS[t]
+        ctx.beginPath()
+        ctx.arc(
+          r + dx * scale,
+          r - dy * scale,
+          clamp(f.size * scale * 0.55, 1.3, r * 0.3),
+          0,
+          Math.PI * 2,
+        )
+        ctx.fill()
+      }
     }
     // 海面
     ctx.strokeStyle = 'rgba(200, 240, 255, 0.5)'

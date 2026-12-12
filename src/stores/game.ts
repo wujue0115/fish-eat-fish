@@ -52,7 +52,7 @@ function readBest(): number {
 export const useGameStore = defineStore('game', () => {
   const phase = ref<'menu' | 'playing' | 'dead'>('menu')
   const hud = reactive<HudState>({
-    size: 1,
+    size: 0.3,
     score: 0,
     kills: 0,
     depth: 0,
