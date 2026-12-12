@@ -51,6 +51,12 @@ const HALO_CAP = 400
 const ZOOM = 0.62
 /** 直立的手機螢幕比較窄，再拉近一點，魚才不會小到要瞇著眼睛看。 */
 const PORTRAIT_ZOOM = 0.72
+/**
+ * 剛開局的小魚鏡頭再拉遠一點（魚在畫面上小一點，看得到更多周圍），
+ * 長到 30 公分時平滑回到平常的比例。
+ */
+const START_ZOOM_OUT = 1.4
+const startZoomOut = (size: number) => 1 + (START_ZOOM_OUT - 1) * (1 - smoothstep(0.2, 0.6, size))
 /** 衝刺時視角多張開幾度。 */
 const BOOST_FOV = 5
 
@@ -544,7 +550,7 @@ export class GameRenderer {
     // 乘上 ZOOM：鏡頭拉近一點，魚在畫面上大一些
     // 看得到的範圍照 viewScale 平滑地跟著體型變大：魚在畫面上一直慢慢變大，
     // 不會在某個大小前後忽快忽慢（30 公分時和原本一樣）
-    const g = viewScale(f.size)
+    const g = viewScale(f.size) * startZoomOut(f.size)
     const needH = 4.76 * ZOOM * g
     const needW = (portrait ? 5.16 * PORTRAIT_ZOOM : 7.16) * ZOOM * g
     const targetDist = Math.max(needH / tanH, needW / (tanH * aspect))
