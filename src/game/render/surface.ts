@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { lerp, smoothstep } from '../sim/math'
+import { clamp, lerp, smoothstep } from '../sim/math'
 import type { StyleUniforms } from './style'
 
 /**
@@ -7,15 +7,18 @@ import type { StyleUniforms } from './style'
  * 鏡頭在水下往上看時，水中的東西在畫面上一定低於這條水線，所以天空只要畫在 z = 0 就不會穿幫。
  */
 const WAVE_GLSL = `
+  uniform float uWaveK;
   float wave(float x) {
-    return (sin(x * 0.05 + uTime * 0.45) * 0.5
-      + sin(x * 0.11 - uTime * 0.6) * 0.3
-      + sin(x * 0.23 + uTime * 0.8) * 0.12) * uWaveAmp;
+    // 浪長和推進速度都照鏡頭大小縮放（uWaveK）：鏡頭拉近的小魚看到的浪不會一秒掃過好幾個畫面
+    x *= uWaveK;
+    return (sin(x * 0.05 + uTime * 0.22) * 0.5
+      + sin(x * 0.11 - uTime * 0.3) * 0.3
+      + sin(x * 0.23 + uTime * 0.4) * 0.12) * uWaveAmp;
   }`
 
 /** 海面帶子的寬度：跟著鏡頭移動，所以只要比畫面寬就好。波浪長而緩，看起來才不會抖。 */
 const WIDTH = 2000
-const SEGMENTS = 1000
+const SEGMENTS = 4000
 /** 帶子每次對齊到這個倍數，避免每幀移動造成頂點在波浪上滑動。 */
 const SNAP = 100
 
@@ -46,6 +49,7 @@ function strip(
 function waveMaterial(
   u: StyleUniforms,
   waveAmp: { value: number },
+  waveK: { value: number },
   thick: { value: number } | null,
   params: THREE.MeshBasicMaterialParameters,
   key: string,
@@ -59,6 +63,7 @@ function waveMaterial(
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = u.uTime
     shader.uniforms.uWaveAmp = waveAmp
+    shader.uniforms.uWaveK = waveK
     shader.uniforms.uThick = thick ?? { value: 1 }
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -140,8 +145,11 @@ const SKY_FRAG = `
     }
     return s;
   }
-  /** 視差座標：f 越小越遠，越跟著鏡頭走。 */
-  float px(float f) { return (vW.x - uCam.x * (1.0 - f)) / uCam.y; }
+  /**
+   * 視差座標（以畫面半高為單位）：f 越小越遠，越跟著鏡頭走。
+   * 視差的位移用固定的比例尺，鏡頭拉遠拉近（魚長大）時遠景才不會整片滑動。
+   */
+  float px(float f) { return (vW.x - uCam.x) / uCam.y + uCam.x * f / 3.0; }
 
   /** 島嶼剪影的高度；沒有島的地方是 0。 */
   float island(float u, float seed, float rarity) {
@@ -164,7 +172,7 @@ const SKY_FRAG = `
 
     // 星星：夜裡才出現，靠近海平線的被大氣吃掉，會微微閃爍
     if (uNight > 0.01) {
-      vec2 sg = vec2(px(0.01), y) * 55.0;
+      vec2 sg = vec2(px(0.002), y) * 55.0;
       vec2 si = floor(sg);
       float h = hash2(si);
       if (h > 0.93) {
@@ -200,7 +208,8 @@ const SKY_FRAG = `
     // 雲：一朵朵由幾個圓疊成的積雲，底部平、頂部蓬鬆；遠的一層小而淡，近的一層大而白
     for (int L = 0; L < 2; L++) {
       float fl = float(L);
-      float f = 0.06 + fl * 0.14;
+      // 雲在天邊：你游動時幾乎不動（只跟鏡頭差一點點），主要是自己隨風慢慢飄
+      float f = 0.012 + fl * 0.016;
       float u = px(f) + uTime * (0.004 + fl * 0.004);
       float cellW = 0.7 + fl * 0.5;
       float ci = floor(u / cellW);
@@ -232,9 +241,9 @@ const SKY_FRAG = `
     }
 
     // 遠方的島嶼：兩層剪影，遠的偏藍灰、近的偏青綠，都站在海平線上
-    float far = island(px(0.05), 3.0, 0.5);
+    float far = island(px(0.01), 3.0, 0.5);
     if (y > h0 && y < h0 + far) col = mix(col, uIslandFar, 0.85);
-    float near = island(px(0.12), 11.0, 0.62) * 1.25;
+    float near = island(px(0.025), 11.0, 0.62) * 1.25;
     if (y > h0 && y < h0 + near) {
       // 近的島：頂上亮、底下暗一點，海平線上有一條白沙灘
       col = mix(uIslandNear * 0.82, uIslandNear * 1.08, smoothstep(h0, h0 + near, y));
@@ -256,6 +265,7 @@ const SKY_FRAG = `
 
 export class WaterSurface {
   private readonly waveAmp = { value: 1 }
+  private readonly waveK = { value: 1 }
   private readonly lineThick = { value: 1 }
   private readonly glowThick = { value: 1 }
   private readonly cam = { value: new THREE.Vector3(0, 30, 50) }
@@ -277,6 +287,7 @@ export class WaterSurface {
         uniforms: {
           uTime: u.uTime,
           uWaveAmp: this.waveAmp,
+          uWaveK: this.waveK,
           uCam: this.cam,
           uLift: this.lift,
           uZenith: { value: new THREE.Color(0x4fb3ec) },
@@ -297,7 +308,7 @@ export class WaterSurface {
     // 水線：白色的浪花線，遠近都看得清楚
     const line = new THREE.Mesh(
       strip(0, -1, new THREE.Color(0xffffff), new THREE.Color(0xc9f4ff)),
-      waveMaterial(u, this.waveAmp, this.lineThick, {}, 'waterline'),
+      waveMaterial(u, this.waveAmp, this.waveK, this.lineThick, {}, 'waterline'),
     )
     line.position.z = 0.05
     // 水面下的亮光：加法混合，往下漸淡
@@ -306,6 +317,7 @@ export class WaterSurface {
       waveMaterial(
         u,
         this.waveAmp,
+        this.waveK,
         this.glowThick,
         { transparent: true, blending: THREE.AdditiveBlending },
         'surface-glow',
@@ -342,6 +354,7 @@ export class WaterSurface {
     // 水線至少要有好幾個像素厚，太細的線一移動就會閃爍
     // 浪高和水線粗細都照鏡頭距離（在畫面上一樣大）：鏡頭拉近的小魚不會看到誇張的大浪和粗白帶
     this.waveAmp.value = dist * 0.012
+    this.waveK.value = clamp(30 / dist, 1, 8)
     this.lineThick.value = dist * 0.011
     this.glowThick.value = dist * 0.06
   }
