@@ -19,10 +19,22 @@ export function seabedY(x: number): number {
   const t = smoothstep(-0.2, 0.6, n) * smoothstep(SAFE_HALF, SAFE_HALF + 2400, Math.abs(x))
   // 離出生點越遠，深海平原越深
   const far = smoothstep(3500, 14000, Math.abs(x))
-  const base = lerp(-34, lerp(-680, -2600, far), t)
-  const hills = fbm2(x * 0.006, 1.7, 4, 23) * lerp(12, 60 + far * 90, t)
+  // 紅樹林那幾段淺海陸棚抬高成十幾公尺深的淺水區
+  const mangrove = mangroveAt(x) * (1 - t)
+  const base = lerp(-34 + mangrove * 20, lerp(-680, -2600, far), t)
+  const hills = fbm2(x * 0.006, 1.7, 4, 23) * lerp(12, 60 + far * 90, t) * (1 - mangrove * 0.6)
   const ripples = valueNoise2(x * 0.08, 2.3, 37) * 0.8
   return base + hills + ripples - trench(x, far) * smoothstep(0.55, 0.85, t)
+}
+
+/**
+ * 紅樹林的程度 0..1：只看 x 的雜訊，不看海床（海床高度反過來要用它）。
+ * 離出生點至少七百公尺，一段大約綿延幾百公尺。
+ */
+export function mangroveAt(x: number): number {
+  return (
+    smoothstep(0.28, 0.45, valueNoise2(x * 0.0009, 6.1, 850)) * smoothstep(700, 1000, Math.abs(x))
+  )
 }
 
 const TRENCH_CELL = 2600
@@ -78,8 +90,9 @@ function caveInCell(c: number): CaveDef | null {
     const len = 220 + hash2(c, 0, 602) ** 2 * 900
     const x0 = c * CAVE_CELL + 50 + hash2(c, 0, 603) * (CAVE_CELL - len - 100)
     const x1 = x0 + len
-    // 出生點附近不放洞窟
-    if (x1 < -SAFE_HALF * 0.5 || x0 > SAFE_HALF * 0.5) {
+    // 出生點附近和紅樹林的淺灘不放洞窟
+    const shoal = Math.max(mangroveAt(x0), mangroveAt((x0 + x1) / 2), mangroveAt(x1)) > 0.05
+    if ((x1 < -SAFE_HALF * 0.5 || x0 > SAFE_HALF * 0.5) && !shoal) {
       const big = len > 500 && hash2(c, 0, 606) < 0.65
       def = {
         x0,
@@ -204,6 +217,12 @@ export function inCave(x: number, y: number): boolean {
  */
 export type Biome =
   | 'reef'
+  | 'mangrove'
+  | 'wreck'
+  | 'ocean'
+  | 'sargassum'
+  | 'coldcoral'
+  | 'seep'
   | 'kelp'
   | 'meadow'
   | 'rocky'
@@ -221,6 +240,12 @@ export type Biome =
 
 export const BIOME_NAMES: Readonly<Record<Biome, string>> = {
   reef: '珊瑚礁',
+  mangrove: '紅樹林',
+  wreck: '沉船礁',
+  ocean: '外洋藍水',
+  sargassum: '馬尾藻海',
+  coldcoral: '冷水珊瑚林',
+  seep: '冷泉',
   kelp: '海藻林',
   meadow: '海草床',
   rocky: '岩礁',
@@ -259,20 +284,36 @@ export function biomeAt(x: number): Biome {
   if (depth < 150) {
     // 出生點附近是一整片珊瑚礁；其他淺海生態域每片都綿延好幾百公尺，才有「身在某個生態圈」的感覺
     if (Math.abs(x) < 450) return 'reef'
+    if (mangroveAt(x) > 0.5 && depth < 60) return 'mangrove'
+    if (Math.abs(x) > 900 && valueNoise2(x * 0.0013, 7.3, 851) > 0.3) return 'wreck'
     const n = valueNoise2(x * 0.0011, 0.5, 801) + valueNoise2(x * 0.0035, 1.5, 802) * 0.15
     if (n < -0.55) return 'sand'
     return n < -0.3 ? 'meadow' : n < 0.05 ? 'reef' : n < 0.4 ? 'kelp' : 'rocky'
   }
-  if (depth < 700) return valueNoise2(x * 0.003, 2.5, 803) > 0.25 ? 'sponge' : 'slope'
+  if (depth < 700) {
+    const n = valueNoise2(x * 0.003, 2.5, 803)
+    return n > 0.25 ? 'sponge' : n < -0.3 ? 'coldcoral' : 'slope'
+  }
   if (depth > 3000) return 'hadal'
   const wf = whaleFallAt(x)
   if (wf !== null && Math.abs(x - wf) < 70) return 'whalefall'
-  return valueNoise2(x * 0.0025, 3.5, 804) > 0.3 ? 'vents' : 'plain'
+  const n = valueNoise2(x * 0.0025, 3.5, 804)
+  return n > 0.3 ? 'vents' : n < -0.35 ? 'seep' : 'plain'
+}
+
+/**
+ * 開放水域裡某個深度的生態域：深海上方兩百公尺內的表層是外洋藍水，
+ * 其中幾段海面漂著馬尾藻；其他地方就看海床的生態域。
+ */
+export function waterBiomeAt(x: number, depth: number): Biome {
+  const floor = biomeAt(x)
+  if (floor === 'ice' || depth > 200 || -seabedY(x) < 300) return floor
+  return valueNoise2(x * 0.0012, 8.7, 852) > 0.35 ? 'sargassum' : 'ocean'
 }
 
 /** 某個位置所在的生態域：洞窟裡就看洞窟的種類。 */
 export function biomeHere(x: number, y: number): Biome {
-  return inCave(x, y) ? caveBiomeAt(x) : biomeAt(x)
+  return inCave(x, y) ? caveBiomeAt(x) : waterBiomeAt(x, -y)
 }
 
 /** 洞窟背壁平均所在的 z：比它更靠鏡頭的海床就是洞窟地板。 */

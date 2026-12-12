@@ -592,7 +592,7 @@ export const CETACEANS: readonly Def[] = [
     speed: 6,
     hunter: true,
     w: 0.6,
-    biomes: ['meadow', 'sand'],
+    biomes: ['meadow', 'sand', 'mangrove'],
     color: 0x6a7078,
     belly: 0x8a9098,
     fin: 0x5a6068,

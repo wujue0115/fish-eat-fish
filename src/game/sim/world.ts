@@ -8,6 +8,7 @@ import {
   type Biome,
   biomeAt,
   caveBiomeAt,
+  waterBiomeAt,
   column,
   floorY,
   hasRoof,
@@ -177,6 +178,16 @@ const REENTRY_TIME = 0.5
 const ZERO_INPUT: PlayerInput = { x: 0, y: 0, boost: false }
 
 /** 玩家一開始的體型：約 30 公分的小魚（見 gameSize）。 */
+/** 特化的生態域：四處游的大洋性生物很少進來。 */
+const SPECIALIZED: ReadonlySet<Biome> = new Set([
+  'reef',
+  'ice',
+  'mangrove',
+  'wreck',
+  'coldcoral',
+  'seep',
+])
+
 export const PLAYER_START_SIZE = 0.6
 export const SPAWN_SHIELD = 3
 
@@ -1231,7 +1242,9 @@ export class World {
     // 靠近海面時偶爾換成一群海鳥（晚上少很多）
     if (!cave && anchor.y > -80 && this.rng() < 0.07 * (0.15 + 0.85 * this.light))
       return this.spawnBirds(anchor, x, anywhere, anchors)
-    const biome = cave ? caveBiomeAt(x) : biomeAt(x)
+    // 游泳的看所在水層的生態域（深海上方的表層是外洋），底棲的看海床的
+    const biome = cave ? caveBiomeAt(x) : waterBiomeAt(x, -y)
+    const floorBiome = cave ? biome : biomeAt(x)
     const species = this.pickSpecies(
       -y,
       anchor.size,
@@ -1240,6 +1253,7 @@ export class World {
       hi - lo,
       -lo,
       dangerAt(x, -y),
+      floorBiome,
     )
     if (species < 0) return 0
     const sp = SPECIES[species]!
@@ -1270,7 +1284,7 @@ export class World {
   /** 在 x 附近的海面上空放一小群海鳥。 */
   private spawnBirds(anchor: Fish, x: number, anywhere: boolean, anchors: readonly Fish[]): number {
     let total = 0
-    const biome = biomeAt(x)
+    const biome = waterBiomeAt(x, 0)
     const weights = SPECIES.map((sp) => {
       if (sp.habitat !== 'air') return 0
       // 海鳥也看生態域：北極海鸚、賊鷗只在冰海上空
@@ -1308,6 +1322,7 @@ export class World {
     room = Infinity,
     floorDepth = depth,
     danger = 1,
+    floorBiome = biome,
   ): number {
     let total = 0
     const weights: number[] = []
@@ -1337,9 +1352,10 @@ export class World {
         if (sp.migrate && night > 0.5) w *= 1.5
         // 生態域：只出現在自己的生態域；沒有指定的是四處游的大洋性生物，
         // 在珊瑚礁這種特化的生態域裡很少見
-        if (biome && caveHeight <= 0) {
-          if (sp.biomes) w *= sp.biomes.includes(biome) ? 4 : 0
-          else if (biome === 'reef' || biome === 'ice') w *= 0.15
+        const here = sp.bottom ? floorBiome : biome
+        if (here && caveHeight <= 0) {
+          if (sp.biomes) w *= sp.biomes.includes(here) ? 4 : 0
+          else if (SPECIALIZED.has(here)) w *= 0.15
         }
       }
       weights.push(w)

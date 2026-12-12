@@ -361,7 +361,7 @@ export const MAMMALS: readonly Def[] = [
     speed: 2.5,
     w: 0.3,
     traits: ['filter'],
-    biomes: ['meadow'],
+    biomes: ['meadow', 'mangrove'],
     biomeOnly: true,
     color: 0x7a7a74,
     belly: 0x8a8a84,

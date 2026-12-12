@@ -179,7 +179,7 @@ export const POLAR: readonly Def[] = [
     hunter: true,
     bottom: true,
     w: 1,
-    biomes: ['ice', 'rocky'],
+    biomes: ['ice', 'rocky', 'coldcoral'],
     color: 0x6a7280,
     belly: 0xb8bcc4,
     fin: 0x5a626e,
