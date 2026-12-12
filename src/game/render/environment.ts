@@ -1036,32 +1036,17 @@ export class Environment {
       const rot = r(4) * 6.28
 
       // 窄縫最窄的地方：上下長在一起的鐘乳石柱
-      // 窄縫裡本來就擠，不再放別的尖石；只偶爾在背壁前立一根石柱
-      if (cavePinchAt(x)) {
-        if (!roofed || r(6) > 0.12 || (biome !== 'cave' && biome !== 'glowcave')) continue
-        const sc = (height * 0.55) / 2.4
-        const z = behind(sc * 1.4)
-        placeAt(k.stalactite!, x, c.ceil + 0.1, z, s.set(sc * 1.4, sc, sc * 1.4), undefined, rot)
-        placeAt(
-          k.stalagmite!,
-          x,
-          backdropFloorY(x, z) - 0.1,
-          z,
-          s.set(sc * 1.4, sc, sc * 1.4),
-          undefined,
-          rot,
-        )
-        continue
-      }
+      // 窄縫裡本來就擠，不放尖石
+      if (cavePinchAt(x)) continue
       const t = r(1)
       const ice = biome === 'icecave' ? pick(ICE_COLORS, r(5)) : undefined
       const kindOf = CAVE_PROP_MIX[biome](t)
       if (kindOf === 'stalactite') {
         if (!roofed) continue
-        // 鐘乳石只長在比較寬的地方，最多佔洞高的三分之一
-        const sc = Math.min(0.6 + r(3) * 1.2, (height * 0.33) / 2.4)
-        if (sc > 0.25)
-          placeAt(k.stalactite!, x, c.ceil + 0.1, behind(sc), s.setScalar(sc), ice, rot)
+        // 鐘乳石短短的、貼著背壁：太長會垂在通道中間，看起來擋住了魚
+        const sc = Math.min(0.5 + r(3) * 0.8, (height * 0.15) / 2.4)
+        const z = lerp(back, Math.max(back, -4), r(7))
+        if (sc > 0.25) placeAt(k.stalactite!, x, c.ceil + 0.3, z, s.setScalar(sc), ice, rot)
       } else if (kindOf === 'stalagmite') {
         // 大洞室和地底海裡的石筍特別大
         const big =

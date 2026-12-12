@@ -190,15 +190,20 @@ function faceZ(x: number, y: number): number {
   )
 }
 
-/** 洞頂底面往下凸的岩塊；遊玩平面附近收平，才和碰撞的洞頂一致。 */
+/**
+ * 洞頂底面往下凸的岩塊：只長在遊玩平面後方。平面附近收平才和碰撞的洞頂一致；
+ * 平面前方（鏡頭這側）往下凸會蓋住貼著洞頂游的魚。
+ */
 function ceilBump(x: number, z: number): number {
-  const away = smoothstep(0.5, 3, Math.abs(z))
+  const away = 1 - smoothstep(-3.5, -1, z)
   return (
     (valueNoise2(x * 0.22, z * 0.3, 933) + 1) * 0.45 * away +
     (valueNoise2(x * 0.7, z * 0.8, 934) + 1) * 0.15 * away
   )
 }
 
+/** 洞頂岩面的前緣比碰撞的洞頂高多少（公尺）。 */
+const FRONT_LIFT = 0.3
 const FACE_ROWS = 6
 const CEIL_ROWS = 6
 
@@ -264,7 +269,8 @@ function buildRoof(x0: number): THREE.BufferGeometry | null {
   grid(
     FACE_ROWS,
     (i, r) => {
-      const y = ceil[i]! + ((top[i]! - ceil[i]!) * r) / FACE_ROWS
+      const low = ceil[i]! + FRONT_LIFT
+      const y = low + ((top[i]! - low) * r) / FACE_ROWS
       return [x(i), y, faceZ(x(i), y)]
     },
     (px, py, pz, r) => caveRock(px, py, pz, c).multiplyScalar(0.75 + (r / FACE_ROWS) * 0.35),
@@ -274,10 +280,12 @@ function buildRoof(x0: number): THREE.BufferGeometry | null {
   grid(
     CEIL_ROWS,
     (i, r) => {
-      const z0 = faceZ(x(i), ceil[i]!)
+      const z0 = faceZ(x(i), ceil[i]! + FRONT_LIFT)
       const z = z0 + ((B - z0) * r) / CEIL_ROWS
       const bump = roof[i] ? ceilBump(x(i), z) : 0
-      return [x(i), ceil[i]! - bump, z]
+      // 平面前方的洞頂稍微往上收：鏡頭在魚的斜上方，前緣看起來會比實際低一點
+      const lift = FRONT_LIFT * smoothstep(-0.5, 1, z)
+      return [x(i), ceil[i]! + lift - bump, z]
     },
     (px, py, pz) => caveRock(px, py, pz, c).multiplyScalar(0.7),
     true,
