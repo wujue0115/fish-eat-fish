@@ -261,14 +261,14 @@ export function richnessAt(x: number, y: number): number {
 
 /**
  * 一群有幾隻（真實的魚群：小魚成群結隊，越大的魚群越小）；不群游的魚單獨出現。
- * 玩家越大，遇到的魚群也越小（30 公分照常，1 m 約六成，3 m 約四成）。
+ * 大型的群游魚（鮪、鯊、海豚）常常只有兩三隻，甚至落單。
  */
-function groupSize(sp: Species, playerSize: number, rng: () => number): number {
+function groupSize(sp: Species, rng: () => number): number {
   if (!sp.school) return 1
+  if (sp.size > 2 && rng() < Math.min(0.6, (sp.size - 2) * 0.15)) return 1
   const [lo, hi] =
-    sp.size <= 0.3 ? [10, 24] : sp.size <= 1 ? [6, 14] : sp.size <= 3 ? [3, 8] : [2, 5]
-  const n = lo + Math.floor(rng() * (hi - lo + 1))
-  return Math.max(2, Math.round(n * clamp((0.6 / playerSize) ** 0.4, 0.35, 1)))
+    sp.size <= 0.3 ? [10, 24] : sp.size <= 1 ? [5, 12] : sp.size <= 3 ? [2, 6] : [2, 3]
+  return lo + Math.floor(rng() * (hi - lo + 1))
 }
 
 const SPECIALIZED: ReadonlySet<Biome> = new Set([
@@ -1501,10 +1501,7 @@ export class World {
       for (const [k, n] of present) present.set(k, SPECIES[k]!.school ? n / 10 : n)
       this.present = present
       // 這片海養得起的數量：熱鬧的珊瑚礁滿滿都是魚，外洋與深海空曠得多
-      // 體型越大，附近的魚越少（大型動物的世界本來就比較空曠）：
-      // 30 公分時照常，十公分的小魚身邊多一點，1 m 剩六成，3 m 剩四成
-      const bySize = clamp((0.6 / a.size) ** 0.4, 0.35, 1.3)
-      const deficit = Math.round(targetPopulation * richnessAt(a.x, a.y) * bySize) - count
+      const deficit = Math.round(targetPopulation * richnessAt(a.x, a.y)) - count
       if (deficit <= 0) continue
       // 開局直接在身邊補滿；之後只在畫面與雷達範圍外補，游得快時一次補多一點
       const first = !this.filled.has(a.playerId!)
@@ -1625,7 +1622,7 @@ export class World {
       if (hi2 < 0 || hi2 - lo2 < 3) return 0
       y = clamp(y, lo2 + 1.5, hi2 - 1.5)
     }
-    const group = groupSize(sp, anchor.size, this.rng)
+    const group = groupSize(sp, this.rng)
     if (this.present) this.present.set(species, (this.present.get(species) ?? 0) + 1)
     const dir = this.rng() < 0.5 ? -1 : 1
     const spread = Math.min(1 + sp.size * 2, cave ? (hi - lo) * 0.4 : Infinity)
@@ -1712,13 +1709,14 @@ export class World {
         // 太大的生物只在遠方和深海出現：超過這裡的上限就越來越少，到 1.5 倍就沒有
         const over = sp.size / sizeLimit
         const fits = over > 1 ? Math.max(0, 1 - (over - 1) / 0.5) : 1
-        // 越大的物種越稀有（大型動物本來數量就少）：1 公尺左右照常，5 公尺剩三成多
+        // 越大的物種越稀有（大型動物本來數量就少）：50 公分以下照常，1 m 剩一半多，
+        // 3 m 剩兩成，10 m 的大鯨不到一成
         const rarity =
-          Math.min(1, (2 / sp.size) ** 0.7) / (1 + (this.present?.get(weights.length) ?? 0) * 1.2)
+          Math.min(1, (1 / sp.size) ** 0.9) / (1 + (this.present?.get(weights.length) ?? 0) * 1.2)
         w =
           fits * rarity * sp.spawnWeight * (rel < 0.08 ? 0.4 : rel < 0.9 ? 1.6 : rel < 3 ? 1 : 0.6)
-        // 玩家越大，附近成群結隊的魚越少（30 公分照常，1 m 剩三成多，3 m 剩一成多）
-        if (sp.school) w *= clamp((0.6 / playerSize) ** 0.9, 0.12, 1)
+        // 越大的群游物種，成群出現的機會越少（50 公分以下照常，1 m 剩六成多，3 m 剩三成多）
+        if (sp.school) w *= clamp((1 / sp.size) ** 0.6, 0.3, 1)
         // 難度：出生點附近（danger 低）吃得下你的掠食者較少、小魚多；
         // 離出生點越遠、越深，危險的生物越多
         const threat = eatsFish(sp) && sp.size * preyRatio(sp) >= playerSize
