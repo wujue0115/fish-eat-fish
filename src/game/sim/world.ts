@@ -288,6 +288,9 @@ const RICHNESS: Readonly<Record<Biome, number>> = {
 /** 深海裡的綠洲：靠化學能或鯨骨維生，不因為深就變少。 */
 const OASIS: ReadonlySet<Biome> = new Set(['vents', 'seep', 'whalefall', 'coldcoral', 'sponge'])
 
+/** 數附近有多少魚時，群游的魚每隻只算這麼多（一群十幾隻大約算三四隻）。 */
+const SCHOOL_WEIGHT = 0.4
+
 /** 這片海養得起多少魚（0..1）：看生態域，越深（食物越少）越空曠。 */
 export function richnessAt(x: number, y: number): number {
   const depth = Math.max(0, -y)
@@ -1697,30 +1700,44 @@ export class World {
     const { targetPopulation } = this.config
     for (const a of anchors) {
       const pop = this.populationRadii(a.size)[1]
-      // 以玩家為中心數：身後還沒回收的魚也算，游得快時前方才不會越補越擠
-      // （補的魚仍偏向前方，見 spawnAround）
+      // 左右兩邊分開數、分開補：游過去的魚落到身後也還沒回收，
+      // 如果兩邊一起數，前方要等身後整批回收才一口氣補一批，魚就會一陣有一陣沒有
       const cx = a.x
-      let count = 0
+      let left = 0
+      let right = 0
       // 附近已經有哪些物種、幾群：同一種已經在附近的，就少放一點（真實的海裡不會每種都好幾群）
       const present = new Map<number, number>()
       for (const f of this.fish) {
         if (f.playerId !== null) continue
         if ((f.x - cx) ** 2 + (f.y - a.y) ** 2 < pop * pop) {
-          count++
+          // 群游的魚一群算幾隻就好：不然一大群就把整區的名額用光，
+          // 游過一大群之後要游很久才遇到下一群
+          const w = SPECIES[f.species]!.school ? SCHOOL_WEIGHT : 1
+          if (f.x < cx) left += w
+          else right += w
           present.set(f.species, (present.get(f.species) ?? 0) + 1)
         }
       }
       for (const [k, n] of present) present.set(k, SPECIES[k]!.school ? n / 10 : n)
       this.present = present
       // 這片海養得起的數量：熱鬧的珊瑚礁滿滿都是魚，外洋與深海空曠得多
-      const deficit = Math.round(targetPopulation * richnessAt(a.x, a.y)) - count
-      if (deficit <= 0) continue
-      // 開局直接在身邊補滿；之後只在畫面與雷達範圍外補，游得快時一次補多一點
+      const half = (targetPopulation * richnessAt(a.x, a.y)) / 2
+      // 開局直接在身邊補滿；之後只在畫面與雷達範圍外補，每次最多補一些，前方持續補進來
       const first = !this.filled.has(a.playerId!)
       if (first) this.filled.add(a.playerId!)
-      let budget = first ? deficit : Math.min(deficit, 30)
-      for (let attempt = 0; budget > 0 && attempt < 100; attempt++) {
-        budget -= this.spawnAround(a, first, anchors)
+      // 正在往前游的時候，身後那一側不補：補在身後的魚還沒被看到就會被回收
+      const moving = Math.abs(a.vx) > 1 ? Math.sign(a.vx) : 0
+      for (const [side, count] of [
+        [-1, left],
+        [1, right],
+      ] as const) {
+        if (!first && moving !== 0 && side !== moving) continue
+        const deficit = Math.round(half - count)
+        if (deficit <= 0) continue
+        let budget = first ? deficit : Math.min(deficit, 15)
+        for (let attempt = 0; budget > 0 && attempt < 50; attempt++) {
+          budget -= this.spawnAround(a, first, anchors, side)
+        }
       }
     }
     this.present = null
@@ -1784,14 +1801,17 @@ export class World {
   }
 
   /**
-   * 在玩家左右兩側的生成帶裡放一群魚，偏向玩家游動的前方，讓前方的魚提早準備好。
+   * 在玩家某一側（side：-1 左、1 右）的生成帶裡放一群魚。
    * anywhere（開局）時才會放在玩家身邊。
    */
-  private spawnAround(anchor: Fish, anywhere: boolean, anchors: readonly Fish[]): number {
+  private spawnAround(
+    anchor: Fish,
+    anywhere: boolean,
+    anchors: readonly Fish[],
+    side: -1 | 1,
+  ): number {
     const [spawnMin, pop] = this.populationRadii(anchor.size)
     const minR = anywhere ? (3 + anchor.size) * smallScale(anchor.size) : spawnMin
-    const ahead = Math.abs(anchor.vx) > 1 ? Math.sign(anchor.vx) : 0
-    const side = ahead !== 0 && this.rng() < 0.75 ? ahead : this.rng() < 0.5 ? -1 : 1
     const x = anchor.x + side * (minR + this.rng() * (pop - minR))
     // 上下不要散太開：大部分的魚在玩家附近的水層，畫面裡才看得到
     const wantY = anchor.y + (this.rng() * 2 - 1) * pop * 0.3
@@ -1799,6 +1819,8 @@ export class World {
     if (hi - lo < 3) return 0
     const cave = hi < 0
     const y = clamp(wantY, lo + 1.5, hi - 1.5)
+    // 斜坡上被夾到海床的高度可能離玩家很遠，超出生成帶就會馬上被回收，不放
+    if ((x - anchor.x) ** 2 + (y - anchor.y) ** 2 > pop * pop) return 0
     // 靠近海面時偶爾換成一群海鳥（晚上少很多；真實的海鳥數量比魚少得多）
     if (!cave && anchor.y > -80 && this.rng() < 0.025 * (0.15 + 0.85 * this.light))
       return this.spawnBirds(anchor, x, anywhere, anchors)
