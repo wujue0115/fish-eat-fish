@@ -8,6 +8,7 @@ import {
   CAVE_ROOF_BACK_Z,
   CAVE_ROOF_FRONT_Z,
   column,
+  newColumn,
   hasRoof,
   mangroveAt,
   type Column,
@@ -123,7 +124,7 @@ function buildFloor(x0: number): THREE.BufferGeometry {
   const pos = new Float32Array(count * 3)
   /** 0：一般海床；1：洞窟入口的凹地（有陽光）；2：有岩頂的洞窟地板，包括往鏡頭下斜的部分。 */
   const caveFlag = new Uint8Array(count)
-  const col: Column = { seabed: 0, cave: false, ceil: 0, floor: 0 }
+  const col: Column = newColumn()
   for (let i = 0; i <= nx; i++) {
     const x = x0 + i * STEP
     column(x, col)
@@ -213,7 +214,7 @@ const CEIL_ROWS = 6
  */
 function buildRoof(x0: number): THREE.BufferGeometry | null {
   const nx = Math.round(CHUNK / STEP)
-  const col: Column = { seabed: 0, cave: false, ceil: 0, floor: 0 }
+  const col: Column = newColumn()
   const top: number[] = []
   const ceil: number[] = []
   const roof: boolean[] = []
@@ -306,9 +307,138 @@ function buildRoof(x0: number): THREE.BufferGeometry | null {
   return g
 }
 
+/**
+ * 分岔處的岩島：面向鏡頭的岩面，加上往後一路接到背壁的頂面和底面。
+ * 岩面的上下緣稍微往內收（和洞頂岩面一樣），貼著岩島游的魚才不會被岩面蓋住。
+ * 這一段沒有岩島就回傳 null。
+ */
+function buildIsle(x0: number): THREE.BufferGeometry | null {
+  const nx = Math.round(CHUNK / STEP)
+  const col: Column = newColumn()
+  const isle: boolean[] = []
+  const top: number[] = []
+  const bot: number[] = []
+  const back: number[] = []
+  let any = false
+  for (let i = 0; i <= nx; i++) {
+    const x = x0 + i * STEP
+    column(x, col)
+    isle.push(col.isle)
+    any ||= col.isle
+    top.push(col.isleTop)
+    bot.push(col.isleBottom)
+    back.push(caveBackZ(x) - 0.6)
+  }
+  if (!any) return null
+  // 岩島兩端收成一點：沒有岩島的那一欄縮到旁邊岩島的中線上
+  for (let i = 0; i <= nx; i++) {
+    if (isle[i]) continue
+    const j = isle[i - 1] ? i - 1 : isle[i + 1] ? i + 1 : -1
+    if (j < 0) continue
+    top[i] = bot[i] = (top[j]! + bot[j]!) / 2
+  }
+  const pos: number[] = []
+  const colors: number[] = []
+  const idx: number[] = []
+  const c = new THREE.Color()
+  const xi = (i: number) => x0 + i * STEP
+  const grid = (
+    rows: number,
+    vert: (i: number, r: number) => [number, number, number],
+    shade: number,
+    flip: boolean,
+  ) => {
+    const base = pos.length / 3
+    for (let i = 0; i <= nx; i++) {
+      for (let r = 0; r <= rows; r++) {
+        const v = vert(i, r)
+        pos.push(...v)
+        caveRock(v[0], v[1], v[2], c).multiplyScalar(shade)
+        colors.push(c.r, c.g, c.b)
+      }
+    }
+    const w = rows + 1
+    for (let i = 0; i < nx; i++) {
+      if (!isle[i] && !isle[i + 1]) continue
+      for (let r = 0; r < rows; r++) {
+        const a = base + i * w + r
+        const b = a + w
+        if (flip) idx.push(a, a + 1, b, b, a + 1, b + 1)
+        else idx.push(a, b, a + 1, a + 1, b, b + 1)
+      }
+    }
+  }
+  const lift = (i: number) => Math.min(FRONT_LIFT, (top[i]! - bot[i]!) * 0.25)
+  // 岩面：由下往上
+  grid(
+    FACE_ROWS,
+    (i, r) => {
+      const lo = bot[i]! + lift(i)
+      const y = lo + ((top[i]! - lift(i) - lo) * r) / FACE_ROWS
+      return [xi(i), y, faceZ(xi(i), y)]
+    },
+    1.05,
+    false,
+  )
+  // 頂面與底面：從岩面往後延伸到背壁，靠鏡頭那側往內收
+  for (const up of [true, false]) {
+    grid(
+      CEIL_ROWS,
+      (i, r) => {
+        const edge = up ? top[i]! - lift(i) : bot[i]! + lift(i)
+        const z0 = faceZ(xi(i), edge)
+        const z = z0 + ((back[i]! - z0) * r) / CEIL_ROWS
+        const y = up
+          ? top[i]! - lift(i) * smoothstep(-0.5, 1, z)
+          : bot[i]! + lift(i) * smoothstep(-0.5, 1, z)
+        return [xi(i), y, z]
+      },
+      up ? 1.15 : 0.6,
+      !up,
+    )
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
+  g.setIndex(idx)
+  g.computeVertexNormals()
+  return g
+}
+
+/** 氣室裡的水面：一片從岩面延伸到背壁的水平面。這一段沒有氣室就回傳 null。 */
+function buildAir(x0: number): THREE.BufferGeometry | null {
+  const nx = Math.round(CHUNK / STEP)
+  const col: Column = newColumn()
+  const pos: number[] = []
+  const idx: number[] = []
+  let prev: [number, number, number] | null = null
+  for (let i = 0; i <= nx; i++) {
+    const x = x0 + i * STEP
+    column(x, col)
+    const air = col.cave && col.air < col.ceil - 0.05
+    const cur: [number, number, number] | null = air
+      ? [col.air, faceZ(x, col.air) + 0.3, caveBackZ(x) - 0.6]
+      : null
+    if (cur && prev) {
+      const b = pos.length / 3
+      const xp = x - STEP
+      pos.push(xp, prev[0], prev[1], xp, prev[0], prev[2], x, cur[0], cur[1], x, cur[0], cur[2])
+      idx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3)
+    }
+    prev = cur
+  }
+  if (idx.length === 0) return null
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.setIndex(idx)
+  return g
+}
+
 interface Chunk {
   floor: THREE.Mesh
   roof: THREE.Mesh | null
+  isle: THREE.Mesh | null
+  air: THREE.Mesh | null
 }
 
 export class Seabed {
@@ -317,6 +447,14 @@ export class Seabed {
   private readonly roofMat = new THREE.MeshToonMaterial({
     vertexColors: true,
     gradientMap: softGradient(),
+  })
+  /** 氣室的水面：從底下看是一片會反光的銀色。 */
+  private readonly airMat = new THREE.MeshBasicMaterial({
+    color: 0xbfe6f5,
+    transparent: true,
+    opacity: 0.28,
+    side: THREE.DoubleSide,
+    depthWrite: false,
   })
 
   constructor(
@@ -365,15 +503,28 @@ export class Seabed {
       roof.frustumCulled = false
       this.scene.add(roof)
     }
-    this.chunks.set(k, { floor, roof })
+    const mesh = (geo: THREE.BufferGeometry | null, mat: THREE.Material) => {
+      if (!geo) return null
+      const m = new THREE.Mesh(geo, mat)
+      m.frustumCulled = false
+      this.scene.add(m)
+      return m
+    }
+    this.chunks.set(k, {
+      floor,
+      roof,
+      isle: mesh(buildIsle(x0), this.roofMat),
+      air: mesh(buildAir(x0), this.airMat),
+    })
   }
 
   private dispose(ch: Chunk): void {
     this.scene.remove(ch.floor)
     ch.floor.geometry.dispose()
-    if (ch.roof) {
-      this.scene.remove(ch.roof)
-      ch.roof.geometry.dispose()
+    for (const m of [ch.roof, ch.isle, ch.air]) {
+      if (!m) continue
+      this.scene.remove(m)
+      m.geometry.dispose()
     }
   }
 }

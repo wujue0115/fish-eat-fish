@@ -17,6 +17,7 @@ import {
   type Biome,
   biomeAt,
   caveBiomeAt,
+  caveForksIn,
   waterBiomeAt,
   column,
   floorY,
@@ -1353,6 +1354,22 @@ export class World {
       for (let tries = 0; count < target && tries < 4; tries++) {
         if (this.spawnItem(a, spawnMin, pop)) count++
       }
+      if (this.config.targetItems > 0) this.stockForks(a, spawnMin, pop)
+    }
+  }
+
+  /**
+   * 分岔的下層通道又窄又暗，大魚鑽不進去，裡面一定藏著一個道具（還不在畫面上的時候補上）。
+   */
+  private stockForks(a: Fish, spawnMin: number, pop: number): void {
+    for (const x of caveForksIn(a.x - pop, a.x + pop)) {
+      if (Math.abs(x - a.x) < spawnMin) continue
+      const c = column(x)
+      if (!c.isle) continue
+      const y = (c.floor + c.isleBottom) / 2
+      if (this.items.some((it) => Math.abs(it.x - x) < 15 && Math.abs(it.y - y) < 6)) continue
+      const kind: ItemKind = this.rng() < 0.6 ? 'glowalgae' : 'nutrient'
+      this.items.push({ id: this.nextItemId++, kind, x, y, alive: true })
     }
   }
 
@@ -1455,6 +1472,12 @@ export class World {
       const d = Math.abs(nx - f.x)
       f.x = rise > 0 && d > 0 ? f.x + ((nx - f.x) * d) / Math.hypot(d, rise) : nx
     } else {
+      // 正面撞上分岔的岩島尖端：往所在的那一側滑開，鑽進上面或下面那條通道
+      const c = where === 2 ? column(nx) : null
+      if (c?.isle) {
+        const up = f.y > (c.isleTop + c.isleBottom) / 2
+        f.y += (up ? 1 : -1) * Math.min(Math.abs(nx - f.x) * MAX_CLIMB, 0.2)
+      }
       // 前方的洞太窄或撞上岩壁：水平方向停住
       f.vx = 0
       f.blocked = true

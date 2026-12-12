@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { clamp, smoothstep } from '../sim/math'
 import { hasTrait, PLAYER_SPECIES, SPECIES, type Species } from '../sim/species'
-import { floorY, inCave } from '../sim/terrain'
+import { caveDarkness, floorY, inCave } from '../sim/terrain'
 import { threatOf } from '../sim/threat'
 import { isAirborne, viewScale, type Fish, type HurtKind, type World } from '../sim/world'
 import { Environment, type Focus } from './environment'
@@ -381,7 +381,10 @@ export class GameRenderer {
       this.lastFocus.glow =
         (this.lastFocus.glow ?? 0) + (glow - (this.lastFocus.glow ?? 0)) * Math.min(1, dt * 3)
     }
-    const caveTarget = inCave(this.lastFocus.x, this.lastFocus.y) ? 1 : 0
+    // 洞口附近還透著微光，越往裡越暗（微光區 → 全黑）
+    const caveTarget = inCave(this.lastFocus.x, this.lastFocus.y)
+      ? 0.35 + 0.65 * caveDarkness(this.lastFocus.x)
+      : 0
     this.cave += (caveTarget - this.cave) * Math.min(1, dt * 1.5)
     // 洞窟裡和深海一樣暗，外框與發光部位也跟著亮起來
     // 夜裡淺海也暗下來，發光的生物在夜裡一樣顯眼

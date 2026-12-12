@@ -318,6 +318,34 @@ export function stalactiteGeometry(seed: number, hanging: boolean): THREE.Buffer
   return merge(parts)
 }
 
+/**
+ * 鐘形石：從洞頂垂下的一根細柱，末端張開成一口倒扣的鐘（像墨西哥天坑裡的「地獄之鐘」），
+ * 是古時候洞裡有一層停滯水時慢慢長出來的。原點在洞頂，往下垂約 2.4 m。
+ */
+export function bellStoneGeometry(seed: number): THREE.BufferGeometry {
+  const rand = mulberry32(seed)
+  const parts: THREE.BufferGeometry[] = []
+  const top = c(0x8e8378)
+  const rim = c(0xe0d6c8)
+  const n = 1 + Math.floor(rand() * 3)
+  for (let i = 0; i < n; i++) {
+    const len = 1.6 + rand() * 1.2
+    const r = 0.3 + rand() * 0.2
+    // 輪廓：細柄往下慢慢張開，鐘口外翻、內側凹進去
+    const pts: THREE.Vector2[] = []
+    for (let k = 0; k <= 12; k++) {
+      const t = k / 12
+      const flare = 0.3 + Math.pow(t, 3) * 0.8
+      pts.push(new THREE.Vector2(r * flare, -len * t))
+    }
+    pts.push(new THREE.Vector2(r * 0.85, -len * 0.97), new THREE.Vector2(r * 0.55, -len * 0.88))
+    const g = new THREE.LatheGeometry(pts, 14)
+    g.translate((rand() - 0.5) * 1.1, 0, (rand() - 0.5) * 1.1)
+    parts.push(part(g, (_x, y) => top.clone().lerp(rim, Math.min(1, -y / len))))
+  }
+  return merge(parts)
+}
+
 /** 沉船：傾斜的木造船身、斷掉的桅杆和船艙，長了一些青苔。長約 14 m。 */
 export function wreckGeometry(): THREE.BufferGeometry {
   const wood = c(0x7a5234)

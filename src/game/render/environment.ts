@@ -7,6 +7,7 @@ import {
   CAVE_ROOF_BACK_Z,
   CAVE_ROOF_FRONT_Z,
   column,
+  newColumn,
   hasRoof,
   caveBiomeAt,
   cavePinchAt,
@@ -26,6 +27,7 @@ import {
   seaPenGeometry,
   shellGeometry,
   stalactiteGeometry,
+  bellStoneGeometry,
   starfishGeometry,
   tubeSpongeGeometry,
   tubeWormGeometry,
@@ -125,7 +127,7 @@ const ICE_COLORS = [0xffffff, 0xd8f4ff, 0xa8e2ff].map((h) => new THREE.Color(h))
 /** 發光洞的發光蕈與晶體：青綠、藍綠。 */
 const GLOW_COLORS = [0x5effd0, 0x3ee6ff, 0x9dff7a].map((h) => new THREE.Color(h))
 
-type CaveProp = 'stalactite' | 'stalagmite' | 'crystal' | 'mushroom' | 'rock' | 'none'
+type CaveProp = 'bell' | 'stalactite' | 'stalagmite' | 'crystal' | 'mushroom' | 'rock' | 'none'
 /** 每種洞窟一個區塊裡最多放幾個造景。 */
 const CAVE_PROP_COUNT: Readonly<Record<CaveBiome, number>> = {
   cave: 26,
@@ -140,11 +142,27 @@ const CAVE_PROP_COUNT: Readonly<Record<CaveBiome, number>> = {
 /** 每種洞窟的造景組成（t 是 0..1 的亂數）。 */
 const CAVE_PROP_MIX: Readonly<Record<CaveBiome, (t: number) => CaveProp>> = {
   cave: (t) =>
-    t < 0.5 ? 'stalactite' : t < 0.85 ? 'stalagmite' : t < 0.9 ? 'crystal' : 'mushroom',
+    t < 0.08
+      ? 'bell'
+      : t < 0.5
+        ? 'stalactite'
+        : t < 0.85
+          ? 'stalagmite'
+          : t < 0.9
+            ? 'crystal'
+            : 'mushroom',
   crystal: (t) => (t < 0.15 ? 'stalactite' : t < 0.25 ? 'stalagmite' : 'crystal'),
   cavern: (t) => (t < 0.25 ? 'stalactite' : t < 0.7 ? 'stalagmite' : 'mushroom'),
   undersea: (t) =>
-    t < 0.15 ? 'stalactite' : t < 0.6 ? 'stalagmite' : t < 0.75 ? 'rock' : 'mushroom',
+    t < 0.06
+      ? 'bell'
+      : t < 0.15
+        ? 'stalactite'
+        : t < 0.6
+          ? 'stalagmite'
+          : t < 0.75
+            ? 'rock'
+            : 'mushroom',
   lavatube: (t) => (t < 0.6 ? 'rock' : 'stalagmite'),
   icecave: (t) => (t < 0.45 ? 'stalactite' : t < 0.6 ? 'stalagmite' : 'crystal'),
   seacave: (t) => (t < 0.3 ? 'stalactite' : t < 0.7 ? 'rock' : 'none'),
@@ -229,7 +247,7 @@ export class Environment {
   private readonly fogColor = new THREE.Color()
   private readonly kinds: Record<string, PropKind>
   private readonly seabed: Seabed
-  private readonly col: Column = { seabed: 0, cave: false, ceil: 0, floor: 0 }
+  private readonly col: Column = newColumn()
   private readonly fgRock: PropKind
   private readonly fgKelp: PropKind
   private readonly fgMats: THREE.MeshBasicMaterial[]
@@ -316,6 +334,7 @@ export class Environment {
       crystal: plant(withTip(crystalGeometry(7), 0.35), 400),
       mushroom: plant(withTip(glowMushroomGeometry(3), 0.3), 300),
       stalactite: plant(withTip(stalactiteGeometry(4, true), 0.1), 220),
+      bell: plant(withTip(bellStoneGeometry(12), 0.1), 80),
       stalagmite: plant(withTip(stalactiteGeometry(9, false), 0.15), 160),
       wreck: plant(withTip(wreckGeometry(), 0.1), 16),
       mangroveA: plant(withTip(mangroveGeometry(3), 0.25), 50),
@@ -1021,7 +1040,7 @@ export class Environment {
   ): void {
     const k = this.kinds
     const s = new THREE.Vector3()
-    const c: Column = { seabed: 0, cave: false, ceil: 0, floor: 0 }
+    const c: Column = newColumn()
     for (let i = 0; i < 30; i++) {
       const r = (j: number) => hash2(cx, i * 16 + j, 540 + mapSalt())
       const x = x0 + (r(0) - 0.5) * CLUSTER
@@ -1031,7 +1050,10 @@ export class Environment {
       // 每種洞窟的造景密度
       const dense = CAVE_PROP_COUNT[biome]
       if (i >= dense) continue
-      const height = (hasRoof(c) ? c.ceil : c.seabed) - c.floor
+      // 分岔處以較矮的那條通道為準，造景才不會插進岩島
+      const height = c.isle
+        ? Math.min(c.isleBottom - c.floor, c.ceil - c.isleTop)
+        : (hasRoof(c) ? c.ceil : c.seabed) - c.floor
       if (height < 1.5) continue
       const roofed = hasRoof(c)
       // 全都擺在魚游的平面後面（靠背壁多一些），不會擋在魚前面、看起來像撞到石頭
@@ -1047,7 +1069,12 @@ export class Environment {
       const t = r(1)
       const ice = biome === 'icecave' ? pick(ICE_COLORS, r(5)) : undefined
       const kindOf = CAVE_PROP_MIX[biome](t)
-      if (kindOf === 'stalactite') {
+      if (kindOf === 'bell') {
+        // 鐘形石比鐘乳石長，只長在夠高的洞裡，一樣貼著背壁
+        const sc = Math.min(0.6 + r(3) * 0.5, (height * 0.2) / 2.4)
+        const z = lerp(back, Math.max(back, -4.5), r(7))
+        if (roofed && sc > 0.35) placeAt(k.bell!, x, c.ceil + 0.3, z, s.setScalar(sc), ice, rot)
+      } else if (kindOf === 'stalactite') {
         if (!roofed) continue
         // 鐘乳石短短的、貼著背壁：太長會垂在通道中間，看起來擋住了魚
         const sc = Math.min(0.5 + r(3) * 0.8, (height * 0.15) / 2.4)
@@ -1101,7 +1128,7 @@ export class Environment {
   ): void {
     const s = new THREE.Vector3()
     const col = new THREE.Color()
-    const c: Column = { seabed: 0, cave: false, ceil: 0, floor: 0 }
+    const c: Column = newColumn()
     for (let i = 0; i < 6; i++) {
       const r = (j: number) => hash2(cx, i * 8 + j, 580 + mapSalt())
       const x = x0 + (r(0) - 0.5) * CLUSTER
@@ -1116,7 +1143,7 @@ export class Environment {
         let bottom = c.ceil
         let top = c.seabed
         let roofed = true
-        const cs: Column = { seabed: 0, cave: false, ceil: 0, floor: 0 }
+        const cs: Column = newColumn()
         for (let j = -4; j <= 4 && roofed; j++) {
           column(x + (w * 1.1 * j) / 4, cs)
           roofed = hasRoof(cs)

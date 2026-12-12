@@ -134,6 +134,26 @@ export interface Column {
   ceil: number
   /** 洞窟地板。 */
   floor: number
+  /** 洞道在這裡被一座岩島分成上下兩條（isleBottom..isleTop 是岩島）。 */
+  isle: boolean
+  isleTop: number
+  isleBottom: number
+  /** 水面：氣室裡洞頂困住一團空氣，魚只能游到這裡；沒有氣室就等於 ceil。 */
+  air: number
+}
+
+/** 一個空的 Column，給要自己保留一份的地方用。 */
+export function newColumn(): Column {
+  return {
+    seabed: 0,
+    cave: false,
+    ceil: 0,
+    floor: 0,
+    isle: false,
+    isleTop: 0,
+    isleBottom: 0,
+    air: 0,
+  }
 }
 
 const CAVE_CELL = 1200
@@ -174,6 +194,15 @@ interface CaveDef {
   shafts: readonly { u: number; a: number; depth: number }[]
   /** 洞室（位置與寬度以隧道長度的比例表示，h 是往下挖深多少公尺）。 */
   chambers: readonly { u: number; w: number; h: number; kind: ChamberKind }[]
+  /**
+   * 分岔：u 處（半寬 w，比例）洞道變高，中間長出一座厚 thick 公尺的岩島，
+   * 分成上下兩條通道，過了岩島再匯合。上面那條寬，下面那條窄。
+   */
+  forks: readonly { u: number; w: number; thick: number; low: number }[]
+  /** 氣室：u 處（半寬 w）洞頂往上拱起 h 公尺，拱頂困著一團空氣。 */
+  bells: readonly { u: number; w: number; h: number }[]
+  /** 背壁上往後凹進去的小洞（只是背景）：u 處、半寬 w、深 d 公尺。 */
+  alcoves: readonly { u: number; w: number; d: number }[]
 }
 
 const caveCache = new Map<number, CaveDef | null>()
@@ -251,26 +280,31 @@ function makeCave(c: number, x0: number, x1: number): CaveDef {
       )
     }
   }
-  // 窄縫和豎井：石灰岩、冰洞、發光洞才有，熔岩管和海蝕洞是一條順順的管子
+  const clear = (u: number, w: number, gap: number) =>
+    chambers.every((ch) => Math.abs(ch.u - u) > ch.w + w + gap)
+  // 豎井和窄縫：石灰岩、冰洞、發光洞才有，熔岩管和海蝕洞是一條順順的管子
   const rough = theme === 'limestone' || theme === 'ice' || theme === 'glow'
   const pinches: { u: number; w: number; gap: number }[] = []
   const shafts: { u: number; a: number; depth: number }[] = []
   if (rough) {
-    const np = Math.floor(h(4) * (long ? 4 : 2.5))
-    for (let i = 0; i < np; i++) {
-      const u = 0.15 + h(60 + i) * 0.7
-      if (chambers.some((ch) => Math.abs(ch.u - u) < ch.w + 0.05)) continue
-      pinches.push({ u, w: (12 + h(70 + i) * 18) / len, gap: 0.9 + h(80 + i) * 1.1 })
-    }
     const ns = long ? Math.floor(h(5) * 2.6) : h(5) < 0.25 ? 1 : 0
     for (let i = 0; i < ns; i++) {
       const u = 0.2 + h(90 + i) * 0.4
-      if (chambers.some((ch) => Math.abs(ch.u - u) < ch.w + 0.04)) continue
+      if (!clear(u, (5 + 6) / len, 0.04)) continue
       shafts.push({ u, a: (5 + h(100 + i) * 6) / len, depth: 30 + h(110 + i) * (long ? 90 : 40) })
     }
   }
+  // 背壁上的凹洞：每隔一段就有一個
+  const alcoves: { u: number; w: number; d: number }[] = []
+  const na = Math.floor(len / 90)
+  for (let i = 0; i < na; i++) {
+    if (h(300 + i) < 0.4) continue
+    alcoves.push({ u: (i + 0.5) / na, w: (6 + h(400 + i) * 8) / len, d: 1.5 + h(500 + i) * 2 })
+  }
   const half = theme === 'sea' ? 6 + h(6) * 4 : theme === 'lava' ? 3.5 + h(6) * 2.5 : 4 + h(6) * 5
-  return {
+  const forks: { u: number; w: number; thick: number; low: number }[] = []
+  const bells: { u: number; w: number; h: number }[] = []
+  const def: CaveDef = {
     x0,
     x1,
     theme,
@@ -285,7 +319,104 @@ function makeCave(c: number, x0: number, x1: number): CaveDef {
     pinches,
     shafts,
     chambers,
+    forks,
+    bells,
+    alcoves,
   }
+  // 分岔：海蝕洞以外都有機會；熔岩管的岩島就是「管中管」。
+  // 挑洞頂平緩的地方：很陡的地方（豎井後往回爬的那段、海溝壁）岩島會把通道擠成斜斜的窄縫
+  const gentle = (u: number, w: number) => {
+    let prev = caveCeil(def, x0 + (u - w) * len)
+    for (let v = u - w + 8 / len; v <= u + w; v += 8 / len) {
+      const y = caveCeil(def, x0 + v * len)
+      if (Math.abs(y - prev) > 8 * 0.6) return false
+      prev = y
+    }
+    return true
+  }
+  const free = (u: number, w: number) =>
+    clear(u, w, 0.02) &&
+    forks.every((f) => Math.abs(f.u - u) > f.w + w + 0.02) &&
+    shafts.every((sh) => Math.abs(sh.u - u) > sh.a * 2 + (sh.depth * 0.5) / len + w + 0.03)
+  if (theme !== 'sea') {
+    const nf = long ? 1 + (h(120) < 0.6 ? 1 : 0) : len > 220 && h(120) < 0.75 ? 1 : 0
+    for (let i = 0; forks.length < nf && i < 16; i++) {
+      const w = Math.min(0.3, (30 + h(200 + i) * 30) / len)
+      const u = 0.15 + w + h(210 + i) * Math.max(0, 0.7 - 2 * w)
+      if (u + w > 0.88 || !free(u, w) || !gentle(u, w)) continue
+      forks.push({ u, w, thick: 3 + h(220 + i) * 4, low: 2.5 + h(230 + i) * 2.5 })
+    }
+  }
+  // 窄縫：石灰岩、冰洞、發光洞才有，避開洞室和分岔
+  if (rough) {
+    const np = Math.floor(h(4) * (long ? 4 : 2.5))
+    for (let i = 0; i < np; i++) {
+      const u = 0.15 + h(60 + i) * 0.7
+      if (!clear(u, (12 + 18) / len, 0.03)) continue
+      if (forks.some((f) => Math.abs(f.u - u) < f.w + 30 / len + 0.03)) continue
+      pinches.push({ u, w: (12 + h(70 + i) * 18) / len, gap: 0.9 + h(80 + i) * 1.1 })
+    }
+  }
+  // 氣室：熔岩管以外都可能有；避開其他地形，免得疊在一起
+  if (theme !== 'lava') {
+    const nb = long ? 1 + (h(130) < 0.6 ? 1 : 0) : h(130) < 0.7 ? 1 : 0
+    for (let i = 0; bells.length < nb && i < 8; i++) {
+      const w = (10 + h(240 + i) * 10) / len
+      const u = 0.18 + h(250 + i) * 0.64
+      const ok =
+        free(u, w) &&
+        pinches.every((p) => Math.abs(p.u - u) > p.w + w) &&
+        shafts.every((sh) => Math.abs(sh.u - u) > sh.a * 4 + w + 0.05) &&
+        bells.every((b) => Math.abs(b.u - u) > b.w + w)
+      if (ok) bells.push({ u, w, h: 5 + h(260 + i) * 4 })
+    }
+  }
+  return def
+}
+
+/** 洞窟在 x 處的洞頂高度（不含氣室）：沿著兩端入口的連線，往下潛、上下彎，豎井處往下掉。 */
+function caveCeil(cave: CaveDef, x: number): number {
+  const seabed = seabedY(x)
+  const len = cave.x1 - cave.x0
+  const u = (x - cave.x0) / len
+  const ue = Math.min(0.2, 40 / len)
+  const roofT = smoothstep(ue * 0.7, ue * 2, u) * smoothstep(1 - ue * 0.7, 1 - ue * 2, u)
+  const arch = Math.sin(Math.PI * u)
+  const dive =
+    cave.dive * Math.pow(arch, 0.8) +
+    cave.dive * 0.35 * Math.sin(u * Math.PI * cave.turns + cave.seed) * arch
+  const roofBase = cave.roof + (valueNoise2(x * 0.011, cave.seed * 0.71, 612) + 1) * 7
+  const shaftCeil = shaftDrop(cave, u, 1 - ue * 2)[0]
+  const pathTop = lerp(cave.s0, cave.s1, u) - roofBase - dive - shaftCeil
+  const thick = Math.max(cave.roof * 0.5, seabed - pathTop)
+  return seabed - roofT * thick
+}
+
+/** 分岔在 u 處的程度：k 是洞道加高的比例（0..1），t 是岩島在這裡的厚度。 */
+function forkAt(cave: CaveDef, u: number): { k: number; t: number; thick: number; low: number } {
+  for (const f of cave.forks) {
+    const d = Math.abs(u - f.u)
+    if (d >= f.w) continue
+    const core = f.w * 0.75
+    // 岩島是兩頭尖的梭形（兩端坡度緩，魚會順著滑進上下兩條通道），洞道在岩島開始前就先加高好
+    const t = d < core ? f.thick * (1 - (d / core) ** 2) : 0
+    return { k: 1 - smoothstep(core, f.w, d), t, thick: f.thick, low: f.low }
+  }
+  return { k: 0, t: 0, thick: 0, low: 0 }
+}
+
+/**
+ * 氣室在 u 處讓洞頂拱起多少公尺，以及困在拱頂的那團空氣的水面高度（不在氣室是 NaN）。
+ * 水面一定是水平的：取氣室正中央的洞頂往上拱一半的高度，洞頂比它高的地方才有空氣。
+ */
+function bellAt(cave: CaveDef, u: number): [number, number] {
+  for (const b of cave.bells) {
+    const d = Math.abs(u - b.u) / b.w
+    if (d >= 1) continue
+    const xc = cave.x0 + b.u * (cave.x1 - cave.x0)
+    return [b.h * Math.cos((d * Math.PI) / 2) ** 1.5, caveCeil(cave, xc) + b.h * 0.5]
+  }
+  return [0, NaN]
 }
 
 /** 洞室在 u 處的程度（0..1）與深度；有好幾間時取最大的一間。 */
@@ -340,6 +471,9 @@ export function column(x: number, out: Column = sharedColumn): Column {
   out.cave = false
   out.ceil = seabed
   out.floor = seabed
+  out.isle = false
+  out.isleTop = out.isleBottom = seabed
+  out.air = seabed
   const cave = caveInCell(Math.floor(x / CAVE_CELL))
   if (!cave || x <= cave.x0 || x >= cave.x1) return out
   const len = cave.x1 - cave.x0
@@ -352,24 +486,33 @@ export function column(x: number, out: Column = sharedColumn): Column {
   // 寬窄交替：大尺度的起伏，再加上窄縫
   const swell = 1 + cave.wobble * (wob + 0.6 * valueNoise2(x * 0.006, cave.seed * 0.53, 614))
   const half = pinchAt(cave, cave.half * swell, u) * open
-  // 隧道頂的走向：兩端入口連線，再往下潛、上下彎曲
-  const arch = Math.sin(Math.PI * u)
-  const dive =
-    cave.dive * Math.pow(arch, 0.8) +
-    cave.dive * 0.35 * Math.sin(u * Math.PI * cave.turns + cave.seed) * arch
-  const roofBase = cave.roof + (valueNoise2(x * 0.011, cave.seed * 0.71, 612) + 1) * 7
   const [shaftCeil, shaftFloor] = shaftDrop(cave, u, 1 - ue * 2)
-  const pathTop = lerp(cave.s0, cave.s1, u) - roofBase - dive - shaftCeil
-  const thick = Math.max(cave.roof * 0.5, seabed - pathTop)
   const ch = chamberAt(cave, u)
+  const fk = forkAt(cave, u)
   out.cave = true
-  out.ceil = seabed - roofT * thick
+  const ceil = caveCeil(cave, x)
   out.floor =
-    out.ceil -
+    ceil -
     half * 2 -
     ch.k * ch.h * 2 -
-    (shaftFloor - shaftCeil) * roofT +
+    (shaftFloor - shaftCeil) * roofT -
+    // 分岔處洞道往下加深：岩島本身，再加上底下那條窄縫
+    fk.k * (fk.thick + fk.low) +
     valueNoise2(x * 0.12, cave.seed, 613) * 0.5 * open * (cave.theme === 'lava' ? 0.2 : 1)
+  // 岩島：上面還是原本的隧道，下面是一條只有幾公尺高的窄縫（大魚鑽不進去），
+  // 窄縫入口比較寬，像漏斗一樣慢慢收窄
+  out.isle = fk.t > 0.4
+  if (out.isle) {
+    out.isleBottom = out.floor + fk.low + (fk.thick - fk.t) / 2
+    out.isleTop = out.isleBottom + fk.t
+  } else {
+    out.isleTop = out.isleBottom = out.floor
+  }
+  // 氣室：洞頂往上拱，拱頂上半部是空氣；岩層至少留 2 公尺厚
+  const [rise, water] = bellAt(cave, u)
+  const lift = Math.min(rise, Math.max(0, seabed - ceil - 2)) * roofT
+  out.ceil = ceil + lift
+  out.air = Number.isNaN(water) ? out.ceil : Math.min(out.ceil, water)
   return out
 }
 
@@ -378,6 +521,30 @@ export function caveThemeAt(x: number): CaveTheme | null {
   const cave = caveInCell(Math.floor(x / CAVE_CELL))
   if (!cave || x <= cave.x0 || x >= cave.x1) return null
   return cave.theme
+}
+
+/**
+ * 洞窟裡離最近的洞口有多深（0..1）：洞口附近還有微光，越往裡越暗，
+ * 大約 60 公尺後就完全黑了。不在洞窟裡是 0。
+ */
+export function caveDarkness(x: number): number {
+  const cave = caveInCell(Math.floor(x / CAVE_CELL))
+  if (!cave || x <= cave.x0 || x >= cave.x1) return 0
+  return smoothstep(15, 70, Math.min(x - cave.x0, cave.x1 - x))
+}
+
+/** [x0, x1] 之間每個分岔（岩島）中間的 x。 */
+export function caveForksIn(x0: number, x1: number): number[] {
+  const out: number[] = []
+  for (let c = Math.floor(x0 / CAVE_CELL); c <= Math.floor(x1 / CAVE_CELL); c++) {
+    const cave = caveInCell(c)
+    if (!cave) continue
+    for (const f of cave.forks) {
+      const x = cave.x0 + f.u * (cave.x1 - cave.x0)
+      if (x >= x0 && x <= x1) out.push(x)
+    }
+  }
+  return out
 }
 
 /** 某個 x 是不是在窄縫最窄的地方附近（造景在這裡放一根鐘乳石柱）。 */
@@ -415,7 +582,7 @@ export function caveBiomeAt(x: number): CaveBiome {
   return THEME_BIOME[cave.theme]
 }
 
-const sharedColumn: Column = { seabed: 0, cave: false, ceil: 0, floor: 0 }
+const sharedColumn: Column = newColumn()
 
 /** 遊玩平面上最低的地面（洞窟裡就是洞窟地板）。 */
 export function floorY(x: number): number {
@@ -430,7 +597,8 @@ export function hasRoof(c: Column): boolean {
 
 /**
  * y 所在（或最接近）的那一段水域的上下界 [底, 頂]。
- * 洞窟上方的開放海域是 [海床, 0]，洞窟裡是 [洞窟地板, 洞頂]；以岩層中線決定屬於哪一段。
+ * 洞窟上方的開放海域是 [海床, 0]，洞窟裡是 [洞窟地板, 洞頂（氣室裡是水面）]；以岩層中線決定屬於哪一段。
+ * 有岩島的地方，洞窟裡再分成岩島下面 [地板, 岩島底] 和上面 [岩島頂, 洞頂] 兩段。
  */
 export function waterSpan(x: number, y: number, out: [number, number]): [number, number] {
   const c = column(x)
@@ -438,8 +606,10 @@ export function waterSpan(x: number, y: number, out: [number, number]): [number,
     out[0] = c.floor
     out[1] = 0
   } else if (y < (c.ceil + c.seabed) / 2) {
-    out[0] = c.floor
-    out[1] = c.ceil
+    // 岩島把洞道分成上下兩條：看 y 在岩島中線的哪一邊
+    const below = c.isle && y < (c.isleTop + c.isleBottom) / 2
+    out[0] = c.isle && !below ? c.isleTop : c.floor
+    out[1] = below ? c.isleBottom : c.air
   } else {
     out[0] = c.seabed
     out[1] = 0
@@ -574,7 +744,23 @@ export const CAVE_ROOF_FRONT_Z = 1.6
 
 /** 洞窟背壁在 x 處的 z：前後彎曲，牆才不會是一直線。 */
 export function caveBackZ(x: number): number {
-  return CAVE_BACK_Z + valueNoise2(x * 0.06, 0.3, 621) * 1.6 + valueNoise2(x * 0.25, 0.7, 622) * 0.5
+  const z =
+    CAVE_BACK_Z + valueNoise2(x * 0.06, 0.3, 621) * 1.6 + valueNoise2(x * 0.25, 0.7, 622) * 0.5
+  // 凹洞不能凹到洞頂岩層後緣的後面，不然從洞裡看得到岩層外面
+  return Math.max(z - alcoveAt(x), CAVE_ROOF_BACK_Z + 1.5)
+}
+
+/** 背壁在 x 處往後凹進去多少公尺（背壁上的小洞）。 */
+export function alcoveAt(x: number): number {
+  const cave = caveInCell(Math.floor(x / CAVE_CELL))
+  if (!cave || x <= cave.x0 || x >= cave.x1) return 0
+  const u = (x - cave.x0) / (cave.x1 - cave.x0)
+  let d = 0
+  for (const a of cave.alcoves) {
+    const k = Math.abs(u - a.u) / a.w
+    if (k < 1) d = Math.max(d, a.d * Math.cos((k * Math.PI) / 2) ** 2)
+  }
+  return d
 }
 
 /**
