@@ -216,6 +216,59 @@ const REENTRY_TIME = 0.5
 const ZERO_INPUT: PlayerInput = { x: 0, y: 0, boost: false }
 
 /** 特化的生態域：四處游的大洋性生物很少進來。 */
+/**
+ * 各生態域養得起多少魚（相對於最熱鬧的珊瑚礁）：珊瑚礁、海藻林、紅樹林擠滿了魚，
+ * 外洋藍水其實很空曠（大洋的「沙漠」），深海平原與海溝更是難得看到一隻。
+ */
+const RICHNESS: Readonly<Record<Biome, number>> = {
+  reef: 1,
+  kelp: 0.9,
+  wreck: 0.85,
+  mangrove: 0.8,
+  rocky: 0.7,
+  meadow: 0.65,
+  coldcoral: 0.55,
+  vents: 0.55,
+  whalefall: 0.55,
+  ice: 0.5,
+  seep: 0.45,
+  sargassum: 0.45,
+  sand: 0.4,
+  sponge: 0.4,
+  cave: 0.4,
+  crystal: 0.3,
+  cavern: 0.3,
+  slope: 0.3,
+  ocean: 0.25,
+  plain: 0.15,
+  hadal: 0.1,
+}
+/** 深海裡的綠洲：靠化學能或鯨骨維生，不因為深就變少。 */
+const OASIS: ReadonlySet<Biome> = new Set(['vents', 'seep', 'whalefall', 'coldcoral', 'sponge'])
+
+/** 這片海養得起多少魚（0..1）：看生態域，越深（食物越少）越空曠。 */
+export function richnessAt(x: number, y: number): number {
+  const depth = Math.max(0, -y)
+  const [, hi] = waterSpan(x, y, span)
+  const biome = hi < 0 ? caveBiomeAt(x) : waterBiomeAt(x, depth)
+  const floor = biomeAt(x)
+  // 靠近海床時算海床的生態域（珊瑚礁上方的水），離海床遠的是開闊水層
+  const nearFloor = -floorY(x) - depth < 40
+  const b = hi < 0 ? biome : nearFloor ? floor : biome
+  const r = RICHNESS[b]
+  return OASIS.has(b) ? r : r * lerp(1, 0.35, smoothstep(150, 1200, depth))
+}
+
+/**
+ * 一群有幾隻（真實的魚群：小魚成群結隊，越大的魚群越小）；不群游的魚單獨出現。
+ */
+function groupSize(sp: Species, rng: () => number): number {
+  if (!sp.school) return 1
+  const [lo, hi] =
+    sp.size <= 0.3 ? [10, 24] : sp.size <= 1 ? [6, 14] : sp.size <= 3 ? [3, 8] : [2, 5]
+  return lo + Math.floor(rng() * (hi - lo + 1))
+}
+
 const SPECIALIZED: ReadonlySet<Biome> = new Set([
   'reef',
   'ice',
@@ -448,7 +501,7 @@ export class World {
   readonly fish: Fish[] = []
   readonly players = new Map<string, PlayerState>()
   readonly config: WorldConfig = {
-    targetPopulation: 170,
+    targetPopulation: 150,
     spawnMargin: 2,
     spawnBand: 45,
     despawnExtra: 20,
@@ -463,6 +516,8 @@ export class World {
   /** 已經做過開局補魚的玩家；開局（在選單或剛重生）時才會在玩家身邊直接補滿。 */
   private readonly filled = new Set<string>()
   private populationTimer = 0
+  /** 補魚時玩家附近已經有的物種（群數），挑魚種時避免同一種一直重複。 */
+  private present: Map<number, number> | null = null
   /** 下一次稀有生物事件的倒數（秒）。 */
   private rareTimer = RARE_FIRST
   /** 這一步產生的事件（AI 思考時也會用到）。 */
@@ -1432,11 +1487,19 @@ export class World {
       // 數魚群時的中心往玩家游的方向偏：身後被甩掉的魚不算，前方才會一直補魚
       const cx = a.x + this.lookAhead(a, pop)
       let count = 0
+      // 附近已經有哪些物種、幾群：同一種已經在附近的，就少放一點（真實的海裡不會每種都好幾群）
+      const present = new Map<number, number>()
       for (const f of this.fish) {
         if (f.playerId !== null) continue
-        if ((f.x - cx) ** 2 + (f.y - a.y) ** 2 < pop * pop) count++
+        if ((f.x - cx) ** 2 + (f.y - a.y) ** 2 < pop * pop) {
+          count++
+          present.set(f.species, (present.get(f.species) ?? 0) + 1)
+        }
       }
-      const deficit = targetPopulation - count
+      for (const [k, n] of present) present.set(k, SPECIES[k]!.school ? n / 10 : n)
+      this.present = present
+      // 這片海養得起的數量：熱鬧的珊瑚礁滿滿都是魚，外洋與深海空曠得多
+      const deficit = Math.round(targetPopulation * richnessAt(a.x, a.y)) - count
       if (deficit <= 0) continue
       // 開局直接在身邊補滿；之後只在畫面與雷達範圍外補，游得快時一次補多一點
       const first = !this.filled.has(a.playerId!)
@@ -1446,6 +1509,7 @@ export class World {
         budget -= this.spawnAround(a, first, anchors)
       }
     }
+    this.present = null
   }
 
   /**
@@ -1556,7 +1620,8 @@ export class World {
       if (hi2 < 0 || hi2 - lo2 < 3) return 0
       y = clamp(y, lo2 + 1.5, hi2 - 1.5)
     }
-    const group = sp.school ? 4 + Math.floor(this.rng() * 9) : 1
+    const group = groupSize(sp, this.rng)
+    if (this.present) this.present.set(species, (this.present.get(species) ?? 0) + 1)
     const dir = this.rng() < 0.5 ? -1 : 1
     const spread = Math.min(1 + sp.size * 2, cave ? (hi - lo) * 0.4 : Infinity)
     // 底棲的放在海床上
@@ -1643,7 +1708,8 @@ export class World {
         const over = sp.size / sizeLimit
         const fits = over > 1 ? Math.max(0, 1 - (over - 1) / 0.5) : 1
         // 越大的物種越稀有（大型動物本來數量就少）：1 公尺左右照常，5 公尺剩三成多
-        const rarity = Math.min(1, (2 / sp.size) ** 0.7)
+        const rarity =
+          Math.min(1, (2 / sp.size) ** 0.7) / (1 + (this.present?.get(weights.length) ?? 0) * 1.2)
         w =
           fits * rarity * sp.spawnWeight * (rel < 0.08 ? 0.4 : rel < 0.9 ? 1.6 : rel < 3 ? 1 : 0.6)
         // 難度：出生點附近（danger 低）吃得下你的掠食者較少、小魚多；
