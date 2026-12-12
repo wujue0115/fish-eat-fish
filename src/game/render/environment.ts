@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { SNOW_TEMP, type Weather } from '../sim/weather'
-import { hash2, lerp, smoothstep } from '../sim/math'
+import { clamp, hash2, lerp, smoothstep } from '../sim/math'
 import {
   backdropFloorY,
   biomeAt,
@@ -23,12 +23,13 @@ import {
 import { Backdrop } from './backdrop'
 import {
   barrelSpongeGeometry,
-  crystalGeometry,
-  glowMushroomGeometry,
+  caveCrystalGeometry,
+  caveMushroomGeometry,
+  caveTuftGeometry,
+  speleothemGeometry,
   rockGeometry,
   seaPenGeometry,
   shellGeometry,
-  stalactiteGeometry,
   bellStoneGeometry,
   starfishGeometry,
   tubeSpongeGeometry,
@@ -130,7 +131,15 @@ const ICE_COLORS = [0xffffff, 0xd8f4ff, 0xa8e2ff].map((h) => new THREE.Color(h))
 /** 發光洞的發光蕈與晶體：青綠、藍綠。 */
 const GLOW_COLORS = [0x5effd0, 0x3ee6ff, 0x9dff7a].map((h) => new THREE.Color(h))
 
-type CaveProp = 'bell' | 'stalactite' | 'stalagmite' | 'crystal' | 'mushroom' | 'rock' | 'none'
+type CaveProp =
+  | 'bell'
+  | 'stalactite'
+  | 'stalagmite'
+  | 'crystal'
+  | 'mushroom'
+  | 'tuft'
+  | 'rock'
+  | 'none'
 /** 每種洞窟一個區塊裡最多放幾個造景。 */
 const CAVE_PROP_COUNT: Readonly<Record<CaveBiome, number>> = {
   cave: 26,
@@ -145,33 +154,46 @@ const CAVE_PROP_COUNT: Readonly<Record<CaveBiome, number>> = {
 }
 /** 每種洞窟的造景組成（t 是 0..1 的亂數）。 */
 const CAVE_PROP_MIX: Readonly<Record<CaveBiome, (t: number) => CaveProp>> = {
+  // 石灰岩溶洞：滴水石為主，角落有一叢叢發光絲和少數發光蕈
   cave: (t) =>
-    t < 0.08
+    t < 0.07
       ? 'bell'
-      : t < 0.5
+      : t < 0.42
         ? 'stalactite'
-        : t < 0.85
+        : t < 0.72
           ? 'stalagmite'
-          : t < 0.9
-            ? 'crystal'
-            : 'mushroom',
+          : t < 0.88
+            ? 'tuft'
+            : t < 0.94
+              ? 'mushroom'
+              : 'crystal',
   crystal: (t) => (t < 0.15 ? 'stalactite' : t < 0.25 ? 'stalagmite' : 'crystal'),
-  cavern: (t) => (t < 0.25 ? 'stalactite' : t < 0.7 ? 'stalagmite' : 'mushroom'),
+  cavern: (t) => (t < 0.22 ? 'stalactite' : t < 0.6 ? 'stalagmite' : t < 0.8 ? 'mushroom' : 'tuft'),
   undersea: (t) =>
     t < 0.06
       ? 'bell'
       : t < 0.15
         ? 'stalactite'
-        : t < 0.6
+        : t < 0.5
           ? 'stalagmite'
-          : t < 0.75
+          : t < 0.65
             ? 'rock'
-            : 'mushroom',
+            : t < 0.82
+              ? 'tuft'
+              : 'mushroom',
   lavatube: (t) => (t < 0.6 ? 'rock' : 'stalagmite'),
   icecave: (t) => (t < 0.45 ? 'stalactite' : t < 0.6 ? 'stalagmite' : 'crystal'),
-  seacave: (t) => (t < 0.3 ? 'stalactite' : t < 0.7 ? 'rock' : 'none'),
+  seacave: (t) => (t < 0.3 ? 'stalactite' : t < 0.6 ? 'rock' : t < 0.8 ? 'tuft' : 'none'),
   glowcave: (t) =>
-    t < 0.25 ? 'stalactite' : t < 0.4 ? 'stalagmite' : t < 0.6 ? 'crystal' : 'mushroom',
+    t < 0.2
+      ? 'stalactite'
+      : t < 0.3
+        ? 'stalagmite'
+        : t < 0.48
+          ? 'crystal'
+          : t < 0.75
+            ? 'mushroom'
+            : 'tuft',
   wreckhold: () => 'none',
 }
 /** 冷水珊瑚（如 Lophelia）：白色、奶油色與橘色。 */
@@ -346,11 +368,16 @@ export class Environment {
       shell: plant(withTip(shellGeometry(), 0.2), 160),
       urchin: plant(withTip(urchinGeometry(3), 0.15), 200),
       seaPen: plant(withTip(seaPenGeometry(5), 0.25), 160, 0.03),
-      crystal: plant(withTip(crystalGeometry(7), 0.35), 400),
-      mushroom: plant(withTip(glowMushroomGeometry(3), 0.3), 300),
-      stalactite: plant(withTip(stalactiteGeometry(4, true), 0.1), 220),
+      crystal: plant(withTip(caveCrystalGeometry(7), 0.15), 400),
+      crystal2: plant(withTip(caveCrystalGeometry(23), 0.15), 300),
+      mushroom: plant(withTip(caveMushroomGeometry(3), 0.05), 300),
+      mushroom2: plant(withTip(caveMushroomGeometry(11), 0.05), 300),
+      tuft: plant(withTip(caveTuftGeometry(5), 0.1), 400, 0.15),
+      stalactite: plant(withTip(speleothemGeometry(4, true), 0.03), 220),
+      stalactite2: plant(withTip(speleothemGeometry(15, true), 0.03), 220),
       bell: plant(withTip(bellStoneGeometry(12), 0.1), 80),
-      stalagmite: plant(withTip(stalactiteGeometry(9, false), 0.15), 160),
+      stalagmite: plant(withTip(speleothemGeometry(9, false), 0.04), 160),
+      stalagmite2: plant(withTip(speleothemGeometry(21, false), 0.04), 160),
       wreck: plant(withTip(wreckGeometry(), 0.1), 16),
       mangroveA: plant(withTip(mangroveGeometry(3), 0.25), 50),
       mangroveB: plant(withTip(mangroveGeometry(17), 0.25), 50),
@@ -1059,6 +1086,56 @@ export class Environment {
     const k = this.kinds
     const s = new THREE.Vector3()
     const c: Column = newColumn()
+    const c2: Column = newColumn()
+    const m = new THREE.Matrix4()
+    const q = new THREE.Quaternion()
+    const qy = new THREE.Quaternion()
+    const up = new THREE.Vector3()
+    const n = new THREE.Vector3()
+    const p = new THREE.Vector3()
+    const Y = new THREE.Vector3(0, 1, 0)
+    const D = 0.5
+    /**
+     * 立在洞底：align 0 是直立（跟著重力長的滴水石），1 是完全貼著坡面（石頭）。
+     * 底部的圓盤（半徑 foot × sc）沒貼齊坡面的那一邊照坡度埋進地裡，不會一邊浮空。
+     */
+    const stand = (
+      kind: PropKind,
+      x: number,
+      z: number,
+      sc: number,
+      foot: number,
+      align: number,
+      color: THREE.Color | undefined,
+      rot: number,
+    ) => {
+      const y = backdropFloorY(x, z)
+      const dx = (backdropFloorY(x + D, z) - backdropFloorY(x - D, z)) / (2 * D)
+      const dz = (backdropFloorY(x, z + D) - backdropFloorY(x, z - D)) / (2 * D)
+      n.set(-dx, 1, -dz).normalize()
+      up.copy(Y).lerp(n, align).normalize()
+      q.setFromUnitVectors(Y, up).multiply(qy.setFromAxisAngle(Y, rot))
+      const tilt = Math.acos(clamp(up.dot(n), -1, 1))
+      const sink = foot * sc * Math.tan(Math.min(tilt, 1.1)) + 0.08 * sc
+      m.compose(p.set(x, y - sink, z), q, s.setScalar(sc))
+      kind.add(m, color)
+    }
+    /** 掛在洞頂：一樣是直的，洞頂斜的話往上多埋一點。 */
+    const hang = (
+      kind: PropKind,
+      x: number,
+      z: number,
+      sc: number,
+      foot: number,
+      color: THREE.Color | undefined,
+      rot: number,
+    ) => {
+      const ceil = column(x, c2).ceil
+      const slope = Math.abs(column(x + D, c2).ceil - column(x - D, c2).ceil) / (2 * D)
+      q.setFromAxisAngle(Y, rot)
+      m.compose(p.set(x, ceil + 0.1 + foot * sc * Math.min(slope, 2), z), q, s.setScalar(sc))
+      kind.add(m, color)
+    }
     for (let i = 0; i < 30; i++) {
       const r = (j: number) => hash2(cx, i * 16 + j, 540 + mapSalt())
       const x = x0 + (r(0) - 0.5) * CLUSTER
@@ -1078,7 +1155,9 @@ export class Environment {
       const back = caveBackZ(x) + 0.5
       const zr = lerp(back, -1, r(2) * r(2))
       /** 造景整個（含寬度）都在遊玩平面後方的 z。 */
-      const behind = (sc: number): number => Math.max(back, Math.min(zr, -(sc * 0.9 + 0.5)))
+      /** 造景整個（含底部的寬度 foot）都在遊玩平面後方的 z。 */
+      const behind = (sc: number, foot: number): number =>
+        Math.max(back, Math.min(zr, -(sc * foot + 0.5)))
       const rot = r(4) * 6.28
 
       // 窄縫最窄的地方：上下長在一起的鐘乳石柱
@@ -1087,42 +1166,52 @@ export class Environment {
       const t = r(1)
       const ice = biome === 'icecave' ? pick(ICE_COLORS, r(5)) : undefined
       const kindOf = CAVE_PROP_MIX[biome](t)
+      const variant = r(9) < 0.5
       if (kindOf === 'bell') {
         // 鐘形石比鐘乳石長，只長在夠高的洞裡，一樣貼著背壁
         const sc = Math.min(0.6 + r(3) * 0.5, (height * 0.2) / 2.4)
         const z = lerp(back, Math.max(back, -4.5), r(7))
-        if (roofed && sc > 0.35) placeAt(k.bell!, x, c.ceil + 0.3, z, s.setScalar(sc), ice, rot)
+        if (roofed && sc > 0.35) hang(k.bell!, x, z, sc, 0.5, ice, rot)
       } else if (kindOf === 'stalactite') {
         if (!roofed) continue
         // 鐘乳石短短的、貼著背壁：太長會垂在通道中間，看起來擋住了魚
         const sc = Math.min(0.5 + r(3) * 0.8, (height * 0.15) / 2.4)
         const z = lerp(back, Math.max(back, -4), r(7))
-        if (sc > 0.25) placeAt(k.stalactite!, x, c.ceil + 0.3, z, s.setScalar(sc), ice, rot)
+        if (sc > 0.25) hang(variant ? k.stalactite! : k.stalactite2!, x, z, sc, 0.8, ice, rot)
       } else if (kindOf === 'stalagmite') {
         // 大洞室和地底海裡的石筍特別大
         const big =
           biome === 'cavern' || biome === 'undersea' ? 2.5 : biome === 'lavatube' ? 0.5 : 1
         const sc = Math.min((0.6 + r(3)) * big, (height * 0.3) / 2.4)
-        const z = behind(sc)
+        // 滴水石跟著重力長，永遠是直的；底部照坡度埋進地裡
         if (sc > 0.25)
-          placeAt(k.stalagmite!, x, backdropFloorY(x, z) - 0.1, z, s.setScalar(sc), ice, rot)
+          stand(variant ? k.stalagmite! : k.stalagmite2!, x, behind(sc, 0.8), sc, 0.8, 0, ice, rot)
       } else if (kindOf === 'crystal') {
         const big = biome === 'crystal' ? 2.2 : biome === 'icecave' ? 1.6 : 1
         const sc = Math.min((0.7 + r(3) * 0.9) * big, (height * 0.35) / 2)
         const color =
           ice ?? (biome === 'glowcave' ? pick(GLOW_COLORS, r(5)) : pick(CRYSTAL_COLORS, r(5)))
-        const z = behind(sc)
         if (sc > 0.25)
-          placeAt(k.crystal!, x, backdropFloorY(x, z) - 0.1, z, s.setScalar(sc), color, rot)
-      } else if (kindOf === 'mushroom') {
-        const sc = Math.min(0.8 + r(3) * 0.8, (height * 0.4) / 1)
+          stand(variant ? k.crystal! : k.crystal2!, x, behind(sc, 0.6), sc, 0.6, 0.8, color, rot)
+      } else if (kindOf === 'mushroom' || kindOf === 'tuft') {
+        // 發光蕈和發光絲一小片一小片地長：兩三叢擠在一起
+        const tuft = kindOf === 'tuft'
         const color = biome === 'glowcave' ? pick(GLOW_COLORS, r(5)) : pick(MUSHROOM_COLORS, r(5))
-        const z = behind(sc)
-        placeAt(k.mushroom!, x, backdropFloorY(x, z) - 0.05, z, s.setScalar(sc), color, rot)
+        const n = 1 + Math.floor(r(8) * 3)
+        for (let j = 0; j < n; j++) {
+          const sc = Math.min(
+            (tuft ? 0.8 : 0.9) + r(10 + j) * 0.7,
+            (height * 0.4) / (tuft ? 0.8 : 0.9),
+          )
+          const fx = x + (j - (n - 1) / 2) * 0.9 * sc + (r(20 + j) - 0.5) * 0.4
+          if (!column(fx, c2).cave) continue
+          const z = behind(sc, 0.45) - r(30 + j) * 0.8
+          const kind = tuft ? k.tuft! : r(40 + j) < 0.5 ? k.mushroom! : k.mushroom2!
+          stand(kind, fx, Math.max(back, z), sc, 0.45, tuft ? 0.6 : 0.5, color, rot + j * 2.1)
+        }
       } else if (kindOf === 'rock') {
         const sc = 0.5 + r(3) * 0.8
-        const z = behind(sc)
-        placeAt(k.rockPlain!, x, backdropFloorY(x, z) - 0.1, z, s.setScalar(sc), undefined, rot)
+        stand(k.rockPlain!, x, behind(sc, 1.4), sc, 1.2, 1, undefined, rot)
       }
     }
   }

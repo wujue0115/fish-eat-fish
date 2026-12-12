@@ -257,63 +257,231 @@ export function seaPenGeometry(seed: number): THREE.BufferGeometry {
   return merge(parts)
 }
 
-/** 發光水晶：一簇六角柱，尖端朝上。 */
-export function crystalGeometry(seed: number): THREE.BufferGeometry {
+/** 旋轉體：接縫的頂點合併後重算法線，表面才是平滑的（沒有一條條裂縫）。 */
+function smoothLathe(pts: THREE.Vector2[], segments: number): THREE.BufferGeometry {
+  let g: THREE.BufferGeometry = new THREE.LatheGeometry(pts, segments)
+  g.deleteAttribute('normal')
+  g.deleteAttribute('uv')
+  g = mergeVertices(g, 1e-4)
+  g.computeVertexNormals()
+  return g
+}
+
+/** 切面分明的模型：每個面各自的法線（水晶的切面）。 */
+function faceted(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const ng = g.index ? g.toNonIndexed() : g
+  ng.deleteAttribute('normal')
+  ng.computeVertexNormals()
+  return ng
+}
+
+/**
+ * 一根滴水石的輪廓：底部往外擴開埋進地裡，往上慢慢變細，
+ * 表面有一圈圈滴水留下的環紋，尖端是圓的。
+ */
+function dripColumn(rand: () => number, h: number, r: number): THREE.BufferGeometry {
+  const pts = [new THREE.Vector2(0, -0.4), new THREE.Vector2(r * 1.6, -0.4)]
+  const rings = 4 + rand() * 4
+  const phase = rand() * 6.28
+  const N = 16
+  for (let k = 0; k < N; k++) {
+    const t = k / N
+    const taper = Math.pow(1 - t, 0.7)
+    const flare = 1 + 0.6 * Math.pow(1 - t, 6)
+    const ridge = 1 + 0.08 * Math.sin(t * rings * 6.28 + phase) * (1 - t * 0.6)
+    pts.push(new THREE.Vector2(Math.max(r * 0.09, r * taper * flare * ridge), t * h))
+  }
+  pts.push(new THREE.Vector2(r * 0.07, h), new THREE.Vector2(0, h + r * 0.12))
+  const g = smoothLathe(pts, 12)
+  // 微微彎曲，不會每根都筆直
+  const bend = (rand() - 0.5) * h * 0.12
+  const bendZ = (rand() - 0.5) * h * 0.12
+  const pos = g.getAttribute('position')
+  for (let i = 0; i < pos.count; i++) {
+    const t = Math.max(0, pos.getY(i)) / h
+    pos.setX(i, pos.getX(i) + bend * t * t)
+    pos.setZ(i, pos.getZ(i) + bendZ * t * t)
+  }
+  g.computeVertexNormals()
+  return g
+}
+
+/**
+ * 石筍（hanging 時是鐘乳石）：一根主柱旁邊長著一兩根矮的，底部連在一起。
+ * 原點在地面（鐘乳石在洞頂），主柱高約 1.6～2.4 m，底部半徑約 0.8 m。
+ */
+export function speleothemGeometry(seed: number, hanging: boolean): THREE.BufferGeometry {
+  const rand = mulberry32(seed)
+  const base = c(0x7d7066)
+  const mid = c(0xb3a594)
+  const tip = c(0xece2d2)
+  const H = 2.4
+  const color: ColorFn = (_x, y) => {
+    const t = Math.min(1, Math.max(0, y / H))
+    return t < 0.5 ? base.clone().lerp(mid, t / 0.5) : mid.clone().lerp(tip, (t - 0.5) / 0.5)
+  }
+  const parts: THREE.BufferGeometry[] = []
+  const mainH = 1.6 + rand() * 0.8
+  const mainR = 0.3 + rand() * 0.12
+  parts.push(dripColumn(rand, mainH, mainR))
+  const side = 1 + Math.floor(rand() * 2)
+  for (let i = 0; i < side; i++) {
+    const a = rand() * 6.28
+    const d = mainR * (0.9 + rand() * 0.5)
+    const g = dripColumn(rand, mainH * (0.3 + rand() * 0.35), mainR * (0.5 + rand() * 0.25))
+    g.translate(Math.cos(a) * d, 0, Math.sin(a) * d)
+    parts.push(g)
+  }
+  const out = merge(parts.map((g) => part(g, color)))
+  // 倒過來掛在洞頂（用旋轉而不是鏡射，面的方向才不會反過來）
+  if (hanging) out.rotateX(Math.PI)
+  return out
+}
+
+/**
+ * 水晶簇：一塊深色的岩石底座，往外長出一簇有切面的六角水晶，尖端最亮。
+ * 原點在地面，高約 1.6 m，底部半徑約 0.6 m。
+ */
+export function caveCrystalGeometry(seed: number): THREE.BufferGeometry {
   const rand = mulberry32(seed)
   const parts: THREE.BufferGeometry[] = []
-  const n = 4 + Math.floor(rand() * 4)
+  const lump = blob(1, (v) => {
+    v.multiplyScalar(1 + 0.15 * Math.sin(v.x * 4 + seed) + 0.1 * Math.sin(v.z * 5 + seed))
+  })
+  lump.scale(0.55, 0.32, 0.5)
+  lump.translate(0, -0.05, 0)
+  parts.push(part(lump, c(0x4f4a55)))
+  const body = c(0x9a9aa6)
+  const bright = c(0xffffff)
+  const n = 6 + Math.floor(rand() * 4)
   for (let i = 0; i < n; i++) {
-    const h = 0.5 + rand() * 1.4
-    const r = 0.08 + rand() * 0.1
-    const g = new THREE.CylinderGeometry(r, r, h, 6).translate(0, h / 2, 0)
-    const tip = new THREE.ConeGeometry(r, r * 2.2, 6).translate(0, h + r * 1.1, 0)
-    const tilt = new THREE.Quaternion().setFromEuler(
-      new THREE.Euler((rand() - 0.5) * 0.9, rand() * 6.28, (rand() - 0.5) * 0.9),
-    )
-    for (const p of [g, tip]) {
-      p.applyQuaternion(tilt)
-      p.translate((rand() - 0.5) * 0.3, 0, (rand() - 0.5) * 0.3)
-      parts.push(part(p, (_x, y) => c(0xb0b0b0).lerp(c(0xffffff), Math.min(1, y / 1.2)), 1))
+    const hero = i === 0
+    const len = hero ? 1.3 + rand() * 0.4 : 0.35 + rand() * 0.8
+    const r = hero ? 0.15 + rand() * 0.04 : 0.06 + rand() * 0.08
+    const a = rand() * 6.28
+    const d = hero ? 0 : 0.12 + rand() * 0.3
+    // 越外圍的越往外斜，像從中心炸開
+    const tilt = hero ? rand() * 0.2 : 0.3 + (d / 0.42) * 0.6 + rand() * 0.15
+    const prism = new THREE.CylinderGeometry(r, r * 0.92, len, 6, 1).translate(0, len / 2, 0)
+    const point = new THREE.ConeGeometry(r, r * 2.4, 6, 1).translate(0, len + r * 1.2, 0)
+    const q = new THREE.Quaternion()
+      .setFromEuler(new THREE.Euler(tilt, 0, 0))
+      .premultiply(new THREE.Quaternion().setFromAxisAngle(Y, a))
+    const top = len + r * 2.4
+    for (const [g, glow] of [
+      [prism, 0.55],
+      [point, 1],
+    ] as const) {
+      const fg = faceted(g)
+      fg.applyQuaternion(q)
+      fg.translate(Math.cos(a) * d, 0, Math.sin(a) * d)
+      // 顏色照沿著水晶的長度漸亮（先算好再轉）
+      parts.push(
+        part(
+          fg,
+          (x, y, z) => {
+            const t = Math.min(1, Math.hypot(x - Math.cos(a) * d, y, z - Math.sin(a) * d) / top)
+            return body.clone().lerp(bright, t * t)
+          },
+          glow,
+        ),
+      )
     }
   }
   return merge(parts)
 }
 
-/** 發光蕈狀珊瑚：細柄頂著會發光的圓傘。 */
-export function glowMushroomGeometry(seed: number): THREE.BufferGeometry {
+/**
+ * 發光蕈：一個小土丘上長出一叢彎彎的菌柄，頂著會發光的圓傘，傘下有一圈淡色的菌褶。
+ * 原點在地面，高約 0.5～0.9 m。
+ */
+export function caveMushroomGeometry(seed: number): THREE.BufferGeometry {
   const rand = mulberry32(seed)
   const parts: THREE.BufferGeometry[] = []
+  const mound = blob(1, (v) => v.multiplyScalar(1 + 0.12 * Math.sin(v.x * 5 + seed)))
+  mound.scale(0.42, 0.18, 0.38)
+  parts.push(part(mound, c(0x4b4038)))
+  const stemCol = c(0xe9e0cf)
   const n = 3 + Math.floor(rand() * 4)
   for (let i = 0; i < n; i++) {
-    const x = (rand() - 0.5) * 0.8
-    const z = (rand() - 0.5) * 0.8
-    const h = 0.25 + rand() * 0.6
-    const r = 0.12 + rand() * 0.16
-    parts.push(
-      part(new THREE.CylinderGeometry(r * 0.25, r * 0.3, h, 5).translate(x, h / 2, z), c(0xcfc6b8)),
+    const a = rand() * 6.28
+    const d = i === 0 ? 0 : 0.1 + rand() * 0.22
+    const bx = Math.cos(a) * d
+    const bz = Math.sin(a) * d
+    const h = i === 0 ? 0.6 + rand() * 0.25 : 0.25 + rand() * 0.4
+    // 外圍的菌柄往外彎，傘才不會疊在一起
+    const lean = d * 0.9 + 0.04
+    const topX = bx + Math.cos(a) * lean
+    const topZ = bz + Math.sin(a) * lean
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(bx, -0.05, bz),
+      new THREE.Vector3(bx + Math.cos(a) * lean * 0.2, h * 0.5, bz + Math.sin(a) * lean * 0.2),
+      new THREE.Vector3(topX, h, topZ),
+    ])
+    const rs = 0.03 + h * 0.04
+    parts.push(part(new THREE.TubeGeometry(curve, 8, rs, 6, false), stemCol, 0.15))
+    // 菌傘：一個封閉的旋轉體（圓頂＋外翻的傘緣＋底下的菌褶）
+    const R = 0.1 + h * 0.22 + rand() * 0.05
+    const H = R * (0.5 + rand() * 0.3)
+    const pts: THREE.Vector2[] = [new THREE.Vector2(0, H)]
+    for (let k = 1; k <= 7; k++) {
+      const t = (k / 7) * (Math.PI / 2)
+      pts.push(new THREE.Vector2(R * Math.sin(t), H * Math.cos(t)))
+    }
+    pts.push(
+      new THREE.Vector2(R * 1.04, -R * 0.06),
+      new THREE.Vector2(R * 0.85, -R * 0.12),
+      new THREE.Vector2(rs * 1.3, -R * 0.08),
+      new THREE.Vector2(0, -R * 0.06),
     )
-    const cap = new THREE.SphereGeometry(r, 9, 5, 0, Math.PI * 2, 0, Math.PI / 2)
-    cap.scale(1, 0.6, 1)
-    cap.translate(x, h, z)
-    parts.push(part(cap, c(0xffffff), 1))
+    const cap = smoothLathe(pts, 14)
+    // 傘順著菌柄的方向歪一點
+    const tip = curve.getTangent(1)
+    cap.applyQuaternion(
+      new THREE.Quaternion().setFromUnitVectors(Y, Y.clone().lerp(tip, 0.5).normalize()),
+    )
+    cap.translate(topX, h, topZ)
+    const gill = c(0xcfc4b2)
+    const top = c(0xffffff)
+    parts.push(part(cap, (_x, y) => (y < h - R * 0.02 ? gill : top), 1))
   }
   return merge(parts)
 }
 
-/** 鐘乳石（hanging）或石筍：一簇尖錐，hanging 時從 y = 0 往下長。 */
-export function stalactiteGeometry(seed: number, hanging: boolean): THREE.BufferGeometry {
+/**
+ * 發光絲叢：洞底一叢細細的絲（像水螅或洞穴裡的微生物絲），頂端各有一顆發光的小球，
+ * 輕輕隨水搖擺。原點在地面，高約 0.4～0.8 m。
+ */
+export function caveTuftGeometry(seed: number): THREE.BufferGeometry {
   const rand = mulberry32(seed)
   const parts: THREE.BufferGeometry[] = []
-  const top = c(0x9a8e84)
-  const tip = c(0xd9cfc2)
-  const n = 3 + Math.floor(rand() * 4)
+  const foot = blob(1, (v) => v.multiplyScalar(1 + 0.1 * Math.sin(v.z * 6 + seed)))
+  foot.scale(0.16, 0.08, 0.16)
+  parts.push(part(foot, c(0x5a5048)))
+  const n = 8 + Math.floor(rand() * 6)
   for (let i = 0; i < n; i++) {
-    const h = 0.6 + rand() * 1.8
-    const r = 0.12 + rand() * 0.2
-    const g = new THREE.ConeGeometry(r, h, 7).translate(0, h / 2, 0)
-    if (hanging) g.rotateX(Math.PI)
-    g.translate((rand() - 0.5) * 1.2, 0, (rand() - 0.5) * 1.2)
-    parts.push(part(g, (_x, y) => top.clone().lerp(tip, Math.min(1, Math.abs(y) / h))))
+    const a = rand() * 6.28
+    const d = rand() * 0.1
+    const len = 0.35 + rand() * 0.45
+    const out = 0.15 + rand() * 0.25
+    const x0 = Math.cos(a) * d
+    const z0 = Math.sin(a) * d
+    const end = new THREE.Vector3(x0 + Math.cos(a) * out, len, z0 + Math.sin(a) * out)
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(x0, -0.02, z0),
+      new THREE.Vector3(x0 + Math.cos(a) * out * 0.25, len * 0.55, z0 + Math.sin(a) * out * 0.25),
+      end,
+    ])
+    parts.push(
+      part(new THREE.TubeGeometry(curve, 8, 0.012 + rand() * 0.008, 4, false), c(0xd8e2dc), 0.3),
+    )
+    parts.push(
+      part(
+        new THREE.SphereGeometry(0.03 + rand() * 0.025, 8, 6).translate(end.x, end.y, end.z),
+        c(0xffffff),
+        1,
+      ),
+    )
   }
   return merge(parts)
 }
