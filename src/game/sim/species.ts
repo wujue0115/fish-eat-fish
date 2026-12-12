@@ -23,6 +23,7 @@ import { REPTILES } from './fauna/reptiles'
 import { SHARKS } from './fauna/sharks'
 import { TEMPERATE } from './fauna/temperate'
 import { WRECK_REEF } from './fauna/wreckReef'
+import { COLD, COOL, TEMPS, WARM } from './fauna/temps'
 import { WRECK_HOLD } from './fauna/wreckHold'
 import type { Def } from './fauna/types'
 import { DEEP } from './constants'
@@ -281,6 +282,8 @@ export interface Species {
   biomes?: readonly Biome[]
   /** 只在偏好的生態域出現。 */
   biomeOnly?: boolean
+  /** 適合的海面水溫（°C，見 fauna/temps.ts）；null 是哪裡都能出現。 */
+  temp: readonly [number, number] | null
   /** 海鳥俯衝入水能到的深度（公尺；遊戲裡最多衝到水下 6 公尺就浮上來）。 */
   dive?: number
   /** 海鳥吃得下的獵物最大遊戲體型（由實際體長換算）。 */
@@ -328,6 +331,23 @@ export function sizeAt(sp: Species, r: number): number {
   return sp.minSize + (sp.maxSize - sp.minSize) * r
 }
 
+const WARM_BIOMES: ReadonlySet<Biome> = new Set(['reef', 'mangrove', 'wreck', 'sargassum'])
+
+/** 適合的海面水溫：明確寫了的照寫的，不然從生態域推（只住熱帶、冰海或海藻林的才推得出來）。 */
+function tempOf(d: Def): readonly [number, number] | null {
+  if (d.temp) return d.temp
+  const listed = TEMPS[d.key]
+  if (listed) return listed
+  if (!d.biomes) return null
+  const warm = d.biomes.some((b) => WARM_BIOMES.has(b))
+  const ice = d.biomes.includes('ice')
+  const kelp = d.biomes.includes('kelp')
+  if (warm && !ice && !kelp) return WARM
+  if (ice && !warm) return COLD
+  if (kelp && !warm) return COOL
+  return null
+}
+
 function define(d: Def): Species {
   const [lo, hi] = d.len
   const motion = realMotion(d.key, d.group, Math.sqrt(lo * hi), d.speed, d.biomes)
@@ -351,6 +371,7 @@ function define(d: Def): Species {
     habitat: d.habitat,
     biomes: d.biomes,
     biomeOnly: d.biomeOnly,
+    temp: tempOf(d),
     dive: d.dive,
     maxPreySize: d.maxPrey !== undefined ? gameSize(d.maxPrey) : undefined,
     bottom: d.bottom ?? false,

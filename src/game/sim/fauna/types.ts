@@ -21,6 +21,8 @@ export interface Def {
   habitat?: 'cave' | 'air'
   biomes?: readonly Biome[]
   biomeOnly?: boolean
+  /** 適合的海面水溫（°C）；沒寫就看 temps.ts 或從生態域推。 */
+  temp?: readonly [number, number]
   dive?: number
   /** 海鳥吃得下的獵物最大體長（公尺）：鳥的嘴和食道有限，只吃比自己小很多的魚。 */
   maxPrey?: number

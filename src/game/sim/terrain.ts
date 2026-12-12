@@ -137,7 +137,9 @@ export function mangroveAt(x: number): number {
   // 第二層較密的雜訊把太長的紅樹林切成幾段
   const big = smoothstep(0.4, 0.55, valueNoise2(x * 0.0024, 6.1, 850))
   const cut = smoothstep(-0.25, 0.05, valueNoise2(x * 0.008, 6.3, 853))
-  return big * cut * smoothstep(350, 550, Math.abs(x))
+  // 紅樹林只長在熱帶
+  const warm = smoothstep(TROPICAL_TEMP - 2, TROPICAL_TEMP + 2, surfaceTemp(x))
+  return big * cut * smoothstep(350, 550, Math.abs(x)) * warm
 }
 
 const TRENCH_CELL = 2600
@@ -720,6 +722,35 @@ export const BIOME_NAMES: Readonly<Record<Biome, string>> = {
   wreckhold: '沉船艙',
 }
 
+/**
+ * 這一帶海面的水溫（°C）：出生的熱帶珊瑚礁約 28 度，往外慢慢變冷，冰海只剩 1 度左右。
+ * 冷暖跟冰海用同一層雜訊，越靠近冰海越冷；遠方也有幾段暖流經過的溫暖海域。
+ */
+export function surfaceTemp(x: number): number {
+  const n = valueNoise2(x * 0.0004, 4.2, 830)
+  const cold = smoothstep(500, 3500, Math.abs(x)) * smoothstep(-0.2, 0.3, n)
+  return 28 - 27 * cold
+}
+
+/** 熱帶的海面至少這麼暖：珊瑚礁、紅樹林、沉船礁、馬尾藻只長在這裡。 */
+export const TROPICAL_TEMP = 20
+
+/**
+ * 某個位置的水溫（°C）：海面最暖，往下慢慢降到深海的 4 度左右（極地本來就冷，一路都是冷的）；
+ * 熱泉口附近的水是熱的。
+ */
+export function waterTemp(x: number, y: number): number {
+  const sea = surfaceTemp(x)
+  const depth = Math.max(0, -y)
+  const deep = Math.min(sea, 4)
+  let t = deep + (sea - deep) * Math.exp(-depth / 250)
+  if (biomeAt(x) === 'vents') {
+    const above = y - seabedY(x)
+    if (above < 40) t += 30 * (1 - Math.max(0, above) / 40)
+  }
+  return t
+}
+
 /** 極地海域：遠方的一大片冷水區，海面漂著冰山。 */
 export function isIcy(x: number): boolean {
   // 冰海離出生的熱帶珊瑚礁很遠，中間隔著大片溫帶海域
@@ -744,10 +775,14 @@ export function biomeAt(x: number): Biome {
     // 出生點附近是一片珊瑚礁；其他淺海生態域每片大約一兩百公尺，游一下就會換到下一區
     if (Math.abs(x) < 220) return 'reef'
     if (mangroveAt(x) > 0.5 && depth < 60) return 'mangrove'
-    if (Math.abs(x) > 400 && valueNoise2(x * 0.006, 7.3, 851) > 0.35) return 'wreck'
+    // 熱帶是珊瑚礁和沉船礁，溫帶的冷水裡是海藻林；岩礁、沙地、海草床哪裡都有
+    const warm = surfaceTemp(x) >= TROPICAL_TEMP
+    if (warm && Math.abs(x) > 400 && valueNoise2(x * 0.006, 7.3, 851) > 0.35) return 'wreck'
     const n = valueNoise2(x * 0.003, 0.5, 801) + valueNoise2(x * 0.009, 1.5, 802) * 0.35
     if (n < -0.55) return 'sand'
-    return n < -0.3 ? 'meadow' : n < 0.05 ? 'reef' : n < 0.4 ? 'kelp' : 'rocky'
+    if (n < -0.3) return 'meadow'
+    if (warm) return n < 0.25 ? 'reef' : 'rocky'
+    return n < 0.2 ? 'kelp' : 'rocky'
   }
   if (depth < 700) {
     const n = valueNoise2(x * 0.007, 2.5, 803)
@@ -767,7 +802,10 @@ export function biomeAt(x: number): Biome {
 export function waterBiomeAt(x: number, depth: number): Biome {
   const floor = biomeAt(x)
   if (floor === 'ice' || floor === 'bluehole' || depth > 200 || -seabedY(x) < 300) return floor
-  return valueNoise2(x * 0.005, 8.7, 852) > 0.2 ? 'sargassum' : 'ocean'
+  // 馬尾藻只漂在溫暖的海面
+  return surfaceTemp(x) >= TROPICAL_TEMP - 2 && valueNoise2(x * 0.005, 8.7, 852) > 0.2
+    ? 'sargassum'
+    : 'ocean'
 }
 
 /** 某個位置所在的生態域：洞窟裡就看洞窟的種類。 */

@@ -20,6 +20,7 @@ import {
   caveBiomeAt,
   caveDarkness,
   caveForksIn,
+  surfaceTemp,
   waterBiomeAt,
   column,
   floorY,
@@ -723,6 +724,11 @@ export interface WorldConfig {
 
 /** 以個體實際位置判斷棲地。海鳥看海面，底棲生物看海床，洞穴專屬種不能出洞。 */
 export function habitatAllows(sp: Species, x: number, y: number): boolean {
+  // 水溫不對的海域不去：熱帶魚不會游進冷水裡，海豹也不會跑到熱帶
+  if (sp.temp) {
+    const t = surfaceTemp(x)
+    if (t < sp.temp[0] || t > sp.temp[1]) return false
+  }
   if (sp.habitat === 'air') return !sp.biomes || sp.biomes.includes(waterBiomeAt(x, 0))
   const cave = inCave(x, y)
   if (sp.habitat === 'cave' && !cave) return false
@@ -761,6 +767,8 @@ export class World {
   private events: WorldEvent[] = []
   /** 這一局已經被碰過的遺跡（遺跡 id）。 */
   readonly relicsTaken = new Set<number>()
+  /** 正在挑選生成物種的地方的海面水溫（只在挑選的時候有值）。 */
+  private spawnTemp: number | null = null
   /** 打開過的沉船寶箱（沉船編號）。 */
   readonly chestsTaken = new Set<number>()
   /** 這一局撿走的永久道具。 */
@@ -2632,8 +2640,10 @@ export class World {
       sizeLimitAt(x, -y),
     ] as const
     let species = -1
+    this.spawnTemp = surfaceTemp(x)
     if (!cave && this.rng() < lerp(0.02, 0.2, danger)) species = this.pickSpecies(...args, true)
     if (species < 0) species = this.pickSpecies(...args, false, cave ? caveDarkness(x) : 0)
+    this.spawnTemp = null
     if (species < 0) return 0
     const sp = SPECIES[species]!
     const group = groupSize(sp, this.rng)
@@ -2667,8 +2677,10 @@ export class World {
   private spawnBirds(anchor: Fish, x: number, anywhere: boolean, anchors: readonly Fish[]): number {
     let total = 0
     const biome = waterBiomeAt(x, 0)
+    const sst = surfaceTemp(x)
     const weights = SPECIES.map((sp) => {
       if (sp.habitat !== 'air') return 0
+      if (sp.temp && (sst < sp.temp[0] || sst > sp.temp[1])) return 0
       // 海鳥也看生態域：北極海鸚、賊鷗只在冰海上空
       if (sp.biomes && !sp.biomes.includes(biome)) return 0
       const rel = sp.size / anchor.size
@@ -2714,8 +2726,13 @@ export class World {
     let total = 0
     const weights: number[] = []
     const night = 1 - this.light
+    const sst = this.spawnTemp
     for (const sp of SPECIES) {
       let w = 0
+      if (sst !== null && sp.temp && (sst < sp.temp[0] || sst > sp.temp[1])) {
+        weights.push(0)
+        continue
+      }
       const [minD, maxD] = this.depthRange(sp)
       const d = sp.bottom ? floorDepth : depth
       // 洞穴物種在洞裡不管深度；沉船艙是人造的，一樣看棲息深度（深海沉船裡不會有淺水洞穴魚）

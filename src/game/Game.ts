@@ -13,6 +13,7 @@ import {
   getMapSeed,
   inCave,
   setMapSeed,
+  waterTemp,
   wreckAt,
   wreckChest,
   wrecksIn,
@@ -81,6 +82,8 @@ export interface HudState {
   wreck: boolean
   /** 目前所在的生態域名稱。 */
   biome: string
+  /** 所在位置的水溫（°C）。 */
+  temp: number
   /** 時刻「06:30」與是不是夜裡。 */
   clock: string
   night: boolean
@@ -1045,6 +1048,7 @@ export class Game {
       cave: inCave(me.x, me.y),
       wreck: inCave(me.x, me.y) && wreckAt(me.x) !== null,
       biome: me.y > 0 ? '海面上' : BIOME_NAMES[biomeHere(me.x, me.y)],
+      temp: Math.round(waterTemp(me.x, Math.min(me.y, 0))),
       clock: clockText(this.world.phase),
       night: this.world.light < 0.5,
       stamina: me.stamina,

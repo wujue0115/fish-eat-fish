@@ -179,6 +179,7 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
       <div class="meta">
         <span class="num">{{ Math.round(store.hud.depth) }} m</span>
         <span v-if="store.hud.biome">· {{ store.hud.biome }}</span>
+        <span class="num" title="水溫">· {{ store.hud.temp }}°C</span>
         <span>· <UiIcon :name="store.hud.night ? 'moon' : 'sun'" :size="11" /></span>
         <span v-if="isDev" class="num fps">{{ store.hud.fps }}fps</span>
       </div>

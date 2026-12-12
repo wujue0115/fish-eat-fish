@@ -177,6 +177,7 @@ export const useGameStore = defineStore('game', () => {
     cave: false,
     wreck: false,
     biome: '',
+    temp: 28,
     clock: '',
     hp: 1,
     hpMax: 100,

@@ -14,10 +14,20 @@ it('珊瑚礁排除全部企鵝、洞穴專屬種及未列入珊瑚礁的限定�
   }
 })
 
-it('洪堡企鵝從海藻林向珊瑚礁游時會在邊界折返', () => {
+it('洪堡企鵝游到海藻林的邊界會折返', () => {
   setMapSeed(0)
+  const penguin = SPECIES.find((s) => s.key === 'humboldt-penguin')!
   let x = 220
-  while (x < 20000 && !(biomeAt(x) === 'kelp' && biomeAt(x + 1) === 'reef')) x++
+  // 海藻林在冷水裡，旁邊接的是岩礁、沙地之類企鵝不去的地方（不會再緊鄰熱帶珊瑚礁）
+  while (
+    x < 20000 &&
+    !(
+      biomeAt(x) === 'kelp' &&
+      !penguin.biomes!.includes(biomeAt(x + 1)) &&
+      biomeAt(x + 1) !== 'kelp'
+    )
+  )
+    x++
   expect(x).toBeLessThan(20000)
   const w = new World(42, { targetPopulation: 0, targetItems: 0 })
   w.addPlayer('p', { x: x - 5, y: -8 }).shield = 10
