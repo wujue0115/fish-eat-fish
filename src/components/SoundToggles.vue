@@ -69,7 +69,7 @@ onBeforeUnmount(() => window.removeEventListener('pointerdown', onDown, true))
   z-index: 20;
 }
 .settings.beside {
-  right: calc(150px + var(--safe-r));
+  right: calc(190px + var(--safe-r));
 }
 .gear {
   width: 40px;
@@ -141,7 +141,7 @@ onBeforeUnmount(() => window.removeEventListener('pointerdown', onDown, true))
 /* 手機：排在雷達正下方，不跟左上的狀態卡搶位置 */
 @media (max-width: 640px) {
   .settings.beside {
-    top: calc(112px + var(--safe-t));
+    top: calc(140px + var(--safe-t));
     right: calc(14px + var(--safe-r));
   }
 }
