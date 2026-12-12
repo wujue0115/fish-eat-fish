@@ -140,9 +140,15 @@ const BIOME_MOOD: Record<Biome, MoodName> = {
   seep: 'seep',
   whalefall: 'whalefall',
   hadal: 'hadal',
+  bluehole: 'twilight',
   cave: 'cave',
   crystal: 'crystal',
   cavern: 'cavern',
+  undersea: 'cavern',
+  lavatube: 'cave',
+  icecave: 'ice',
+  seacave: 'cave',
+  glowcave: 'crystal',
 }
 const DEEP_BIOMES: ReadonlySet<Biome> = new Set(['plain', 'vents', 'seep', 'whalefall', 'hadal'])
 

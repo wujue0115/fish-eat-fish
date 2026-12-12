@@ -101,6 +101,24 @@ export const BIOME_LOOKS: Readonly<Record<Biome, BiomeLook>> = {
   // 晶洞：紫色的微光
   crystal: look({ water: 0x3a1c70, tint: 0.4, particle: 0xd6a8ff, particleAmount: 1.3 }),
   cavern: look({ water: 0x10283a, tint: 0.3, clarity: 1.2 }),
+  // 藍洞：一片純淨的深藍
+  bluehole: look({ water: 0x0b2c78, tint: 0.45, clarity: 1.15, particleAmount: 0.6 }),
+  // 地底海：又暗又空曠，看得很遠
+  undersea: look({ water: 0x0a1a2c, tint: 0.35, clarity: 1.5, particleAmount: 0.5 }),
+  // 熔岩管：帶一點暗紅，漂著火山灰
+  lavatube: look({ water: 0x24100a, tint: 0.35, particle: 0xff8a50, particleAmount: 0.8 }),
+  // 冰洞：透著藍光，水很清
+  icecave: look({ water: 0x3c86a8, tint: 0.4, clarity: 1.25, particle: 0xeaf8ff }),
+  // 海蝕洞：還有一點外面的光
+  seacave: look({ water: 0x1e5466, tint: 0.2 }),
+  // 發光洞：青綠色的點點微光
+  glowcave: look({
+    water: 0x08302c,
+    tint: 0.45,
+    particle: 0x6affd8,
+    particleSize: 1.3,
+    particleAmount: 1.6,
+  }),
 }
 
 /** 平滑過渡中的氣氛（顏色用 THREE.Color 才能插值）。 */

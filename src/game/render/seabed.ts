@@ -3,6 +3,8 @@ import { fbm2, smoothstep, valueNoise2 } from '../sim/math'
 import {
   backdropFloorY,
   caveBackZ,
+  caveThemeAt,
+  type CaveTheme,
   CAVE_ROOF_BACK_Z,
   CAVE_ROOF_FRONT_Z,
   column,
@@ -36,8 +38,14 @@ const MANGROVE_MUD = new THREE.Color(0x7a6a4e)
 const DEEP = new THREE.Color(0x1c2240)
 const ROCK = new THREE.Color(0x7d7468)
 const DEEP_ROCK = new THREE.Color(0x2c2a3a)
-const CAVE_ROCK = new THREE.Color(0x5a5250)
-const CAVE_ROCK_DARK = new THREE.Color(0x3a3436)
+/** 各種洞窟岩壁的深淺兩色：石灰岩灰褐、熔岩黑、冰藍、海蝕洞的砂岩、發光洞的暗青。 */
+const CAVE_ROCKS: Readonly<Record<CaveTheme, readonly [THREE.Color, THREE.Color]>> = {
+  limestone: [new THREE.Color(0x3a3436), new THREE.Color(0x5a5250)],
+  lava: [new THREE.Color(0x141112), new THREE.Color(0x3a2824)],
+  ice: [new THREE.Color(0x4f8fb4), new THREE.Color(0xc8ecff)],
+  sea: [new THREE.Color(0x4a3e34), new THREE.Color(0x8a7660)],
+  glow: [new THREE.Color(0x10202a), new THREE.Color(0x284650)],
+}
 
 function groundColor(depth: number, out: THREE.Color): THREE.Color {
   if (depth < 250) return out.lerpColors(SAND, MUD, smoothstep(70, 250, depth))
@@ -53,8 +61,11 @@ function caveRock(x: number, y: number, z: number, out: THREE.Color): THREE.Colo
   const n =
     valueNoise2(x * 0.15 + z * 0.1, y * 0.2, 941) * 0.5 +
     valueNoise2(x * 0.6, y * 0.7 + z * 0.3, 942) * 0.25
-  out.lerpColors(CAVE_ROCK_DARK, CAVE_ROCK, 0.5 + n)
-  return out.lerp(DEEP_ROCK, smoothstep(80, 500, -y) * 0.5)
+  const theme = caveThemeAt(x) ?? 'limestone'
+  const [dark, light] = CAVE_ROCKS[theme]
+  out.lerpColors(dark, light, 0.5 + n)
+  // 冰洞不管多深都是冰的顏色；其他越深越暗
+  return theme === 'ice' ? out : out.lerp(DEEP_ROCK, smoothstep(80, 500, -y) * 0.5)
 }
 
 /**

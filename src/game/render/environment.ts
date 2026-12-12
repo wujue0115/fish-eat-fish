@@ -9,6 +9,8 @@ import {
   column,
   hasRoof,
   caveBiomeAt,
+  cavePinchAt,
+  type CaveBiome,
   biomeHere,
   waterBiomeAt,
   whaleFallAt,
@@ -115,6 +117,37 @@ const STAR_COLORS = [0xff6b35, 0xe63946, 0xffbe0b, 0x8338ec, 0x3a86ff].map(
 const SHELL_COLORS = [0xffe5d9, 0xffcad4, 0xf4d6a0, 0xffffff].map((h) => new THREE.Color(h))
 const CRYSTAL_COLORS = [0x7df9ff, 0xb388ff, 0x69f0ae, 0xff80ab].map((h) => new THREE.Color(h))
 const MUSHROOM_COLORS = [0x76ff03, 0x18ffff, 0xffab40, 0xea80fc].map((h) => new THREE.Color(h))
+/** 冰洞的冰柱與冰晶：白到淡藍。 */
+const ICE_COLORS = [0xffffff, 0xd8f4ff, 0xa8e2ff].map((h) => new THREE.Color(h))
+/** 發光洞的發光蕈與晶體：青綠、藍綠。 */
+const GLOW_COLORS = [0x5effd0, 0x3ee6ff, 0x9dff7a].map((h) => new THREE.Color(h))
+
+type CaveProp = 'stalactite' | 'stalagmite' | 'crystal' | 'mushroom' | 'rock' | 'none'
+/** 每種洞窟一個區塊裡最多放幾個造景。 */
+const CAVE_PROP_COUNT: Readonly<Record<CaveBiome, number>> = {
+  cave: 26,
+  crystal: 30,
+  cavern: 22,
+  undersea: 18,
+  lavatube: 6,
+  icecave: 24,
+  seacave: 10,
+  glowcave: 30,
+}
+/** 每種洞窟的造景組成（t 是 0..1 的亂數）。 */
+const CAVE_PROP_MIX: Readonly<Record<CaveBiome, (t: number) => CaveProp>> = {
+  cave: (t) =>
+    t < 0.5 ? 'stalactite' : t < 0.85 ? 'stalagmite' : t < 0.9 ? 'crystal' : 'mushroom',
+  crystal: (t) => (t < 0.15 ? 'stalactite' : t < 0.25 ? 'stalagmite' : 'crystal'),
+  cavern: (t) => (t < 0.25 ? 'stalactite' : t < 0.7 ? 'stalagmite' : 'mushroom'),
+  undersea: (t) =>
+    t < 0.15 ? 'stalactite' : t < 0.6 ? 'stalagmite' : t < 0.75 ? 'rock' : 'mushroom',
+  lavatube: (t) => (t < 0.6 ? 'rock' : 'stalagmite'),
+  icecave: (t) => (t < 0.45 ? 'stalactite' : t < 0.6 ? 'stalagmite' : 'crystal'),
+  seacave: (t) => (t < 0.3 ? 'stalactite' : t < 0.7 ? 'rock' : 'none'),
+  glowcave: (t) =>
+    t < 0.25 ? 'stalactite' : t < 0.4 ? 'stalagmite' : t < 0.6 ? 'crystal' : 'mushroom',
+}
 /** 冷水珊瑚（如 Lophelia）：白色、奶油色與橘色。 */
 const COLD_CORAL = [0xf5f0e6, 0xffd9b8, 0xff8a5c, 0xffb38a].map((h) => new THREE.Color(h))
 const WHITE = new THREE.Color(1, 1, 1)
@@ -960,7 +993,10 @@ export class Environment {
     this.fgKelp.commit()
   }
 
-  /** 洞窟造景：洞頂垂下的鐘乳石、地上的石筍、發光水晶與發光蕈。 */
+  /**
+   * 洞窟造景，依洞窟種類而不同：石灰岩溶洞掛滿鐘乳石、窄縫處有石柱；熔岩管幾乎光禿禿；
+   * 冰洞是冰柱和冰晶；發光洞長滿發光蕈和發光的晶體；晶洞是水晶；大洞室和地底海有大石筍。
+   */
   private caveProps(
     cx: number,
     x0: number,
@@ -983,64 +1019,61 @@ export class Environment {
       const x = x0 + (r(0) - 0.5) * CLUSTER
       column(x, c)
       if (!c.cave) continue
-      // 晶洞和大洞室裡造景更密：一般洞窟只放前 14 個
       const biome = caveBiomeAt(x)
-      if (i >= 14 && biome === 'cave') continue
+      // 每種洞窟的造景密度
+      const dense = CAVE_PROP_COUNT[biome]
+      if (i >= dense) continue
       const height = (hasRoof(c) ? c.ceil : c.seabed) - c.floor
       if (height < 1.5) continue
-      // 晶洞裡大多是水晶，大洞室裡多是發光蕈
-      const t =
-        biome === 'crystal'
-          ? 0.6 + r(1) * 0.2
-          : biome === 'cavern'
-            ? r(1) < 0.5
-              ? r(1)
-              : 0.85
-            : r(1)
-      const big = biome === 'crystal' ? 2.2 : 1
+      const roofed = hasRoof(c)
       // 後半段靠背壁，前半段在遊玩平面前後
       const z = lerp(caveBackZ(x) + 0.5, 0.8, r(2) * r(2))
       const groundY = backdropFloorY(x, z)
-      if (hasRoof(c) && t < 0.4) {
+      const rot = r(4) * 6.28
+
+      // 窄縫最窄的地方：上下長在一起的鐘乳石柱
+      if (cavePinchAt(x) && roofed && (biome === 'cave' || biome === 'glowcave')) {
+        const sc = (height * 0.55) / 2.4
+        placeAt(
+          k.stalactite!,
+          x,
+          c.ceil + 0.1,
+          Math.min(z, 0),
+          s.set(sc * 1.4, sc, sc * 1.4),
+          undefined,
+          rot,
+        )
+        placeAt(k.stalagmite!, x, groundY - 0.1, z, s.set(sc * 1.4, sc, sc * 1.4), undefined, rot)
+        continue
+      }
+      const t = r(1)
+      const ice = biome === 'icecave' ? pick(ICE_COLORS, r(5)) : undefined
+      const kindOf = CAVE_PROP_MIX[biome](t)
+      if (kindOf === 'stalactite') {
+        if (!roofed) continue
         // 鐘乳石只長在比較寬的地方，最多佔洞高的三分之一
         const sc = Math.min(0.6 + r(3) * 1.2, (height * 0.33) / 2.4)
         if (sc > 0.25)
-          placeAt(
-            k.stalactite!,
-            x,
-            c.ceil + 0.1,
-            Math.min(z, 0),
-            s.setScalar(sc),
-            undefined,
-            r(4) * 6.28,
-          )
-      } else if (t < 0.6) {
-        const sc = Math.min(0.6 + r(3), (height * 0.3) / 2.4)
-        if (sc > 0.25)
-          placeAt(k.stalagmite!, x, groundY - 0.1, z, s.setScalar(sc), undefined, r(4) * 6.28)
-      } else if (t < 0.8) {
+          placeAt(k.stalactite!, x, c.ceil + 0.1, Math.min(z, 0), s.setScalar(sc), ice, rot)
+      } else if (kindOf === 'stalagmite') {
+        // 大洞室和地底海裡的石筍特別大
+        const big =
+          biome === 'cavern' || biome === 'undersea' ? 2.5 : biome === 'lavatube' ? 0.5 : 1
+        const sc = Math.min((0.6 + r(3)) * big, (height * 0.3) / 2.4)
+        if (sc > 0.25) placeAt(k.stalagmite!, x, groundY - 0.1, z, s.setScalar(sc), ice, rot)
+      } else if (kindOf === 'crystal') {
+        const big = biome === 'crystal' ? 2.2 : biome === 'icecave' ? 1.6 : 1
         const sc = Math.min((0.7 + r(3) * 0.9) * big, (height * 0.35) / 2)
-        if (sc > 0.25)
-          placeAt(
-            k.crystal!,
-            x,
-            groundY - 0.1,
-            z,
-            s.setScalar(sc),
-            pick(CRYSTAL_COLORS, r(5)),
-            r(4) * 6.28,
-          )
-      } else {
+        const color =
+          ice ?? (biome === 'glowcave' ? pick(GLOW_COLORS, r(5)) : pick(CRYSTAL_COLORS, r(5)))
+        if (sc > 0.25) placeAt(k.crystal!, x, groundY - 0.1, z, s.setScalar(sc), color, rot)
+      } else if (kindOf === 'mushroom') {
         const sc = Math.min(0.8 + r(3) * 0.8, (height * 0.4) / 1)
-        placeAt(
-          k.mushroom!,
-          x,
-          groundY - 0.05,
-          z,
-          s.setScalar(sc),
-          pick(MUSHROOM_COLORS, r(5)),
-          r(4) * 6.28,
-        )
+        const color = biome === 'glowcave' ? pick(GLOW_COLORS, r(5)) : pick(MUSHROOM_COLORS, r(5))
+        placeAt(k.mushroom!, x, groundY - 0.05, z, s.setScalar(sc), color, rot)
+      } else if (kindOf === 'rock') {
+        const sc = 0.5 + r(3) * 0.8
+        placeAt(k.rockPlain!, x, groundY - 0.1, z, s.setScalar(sc), undefined, rot)
       }
     }
   }
