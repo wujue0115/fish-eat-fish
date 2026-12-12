@@ -22,9 +22,10 @@ const loadoutText = computed(
   () =>
     `${formOf(store.loadout.form).name} · ${ORIGIN_BY_ID.get(store.loadout.origin)?.name ?? '珊瑚礁'}`,
 )
-const emit = defineEmits<{ respawn: []; dex: [] }>()
+const emit = defineEmits<{ respawn: []; dex: []; home: [] }>()
 
 function onKey(e: KeyboardEvent): void {
+  if (e.target instanceof Element && e.target.closest('button')) return
   if (e.code === 'Enter' || e.code === 'Space') {
     e.preventDefault()
     emit('respawn')
@@ -96,6 +97,9 @@ onBeforeUnmount(() => {
       <LoadoutPanel v-if="showLoadout" compact />
       <button class="btn dex" @click="emit('dex')">
         <UiIcon name="book" :size="18" />生物圖鑑
+      </button>
+      <button class="btn home" @click="emit('home')">
+        <UiIcon name="home" :size="18" />回到首頁
       </button>
     </div>
   </div>
@@ -238,5 +242,15 @@ h2 {
 }
 .dex {
   margin-top: 10px;
+}
+
+.overlay {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  padding: calc(12px + var(--safe-t)) calc(12px + var(--safe-r)) calc(12px + var(--safe-b))
+    calc(12px + var(--safe-l));
+}
+.home {
+  margin-top: 10px;
+  width: 100%;
 }
 </style>

@@ -359,7 +359,7 @@ onBeforeUnmount(() => {
   place-items: center;
   padding: calc(12px + var(--safe-t)) calc(12px + var(--safe-r)) calc(12px + var(--safe-b))
     calc(12px + var(--safe-l));
-  background: rgba(2, 12, 24, 0.55);
+  background: rgba(2, 12, 24, 0.2);
   animation: fade-in 0.25s ease-out;
   z-index: 6;
 }
@@ -478,5 +478,47 @@ h2 {
   margin: 6px 0 0;
   font-size: 12px;
   color: var(--aqua);
+}
+
+.map {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.chart {
+  box-sizing: border-box;
+}
+@media (max-width: 640px), (max-height: 500px) {
+  .map {
+    padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);
+  }
+  .panel {
+    padding: 8px;
+    border-radius: 0;
+  }
+  header {
+    align-items: center;
+    gap: 4px;
+  }
+  h2 {
+    font-size: 15px;
+  }
+  .tools {
+    gap: 2px;
+  }
+  .sub {
+    font-size: 11px;
+  }
+}
+@media (max-width: 480px) {
+  header {
+    display: grid;
+    grid-template-columns: 1fr auto;
+  }
+  header > div:first-child {
+    display: contents;
+  }
+  .sub {
+    grid-row: 2;
+    grid-column: 1/-1;
+  }
 }
 </style>

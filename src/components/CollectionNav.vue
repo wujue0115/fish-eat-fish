@@ -140,4 +140,36 @@ h2 {
     display: none;
   }
 }
+
+.cnav {
+  flex: none;
+  align-items: center;
+}
+@media (max-width: 720px) {
+  .cnav {
+    gap: 6px;
+    padding: 8px;
+  }
+  h2,
+  .seg button small {
+    display: none;
+  }
+  .seg {
+    min-width: 0;
+    gap: 2px;
+    padding: 3px;
+  }
+  .seg button {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    min-height: 42px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 410px) {
+  .seg button :deep(svg) {
+    display: none;
+  }
+}
 </style>

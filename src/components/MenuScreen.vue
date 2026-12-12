@@ -26,10 +26,7 @@ const emit = defineEmits<{
   collection: [tab: CollectionTab]
 }>()
 const store = useGameStore()
-/** 開著的小視窗：選形態與出生地、怎麼玩。第一次玩（沒有最高分）先看怎麼玩。 */
-const sheet = ref<'loadout' | 'howto' | null>(
-  props.best <= 0 && !props.saved && props.dexFound === 0 ? 'howto' : null,
-)
+const sheet = ref<'loadout' | 'howto' | null>(null)
 const formCount = computed(() => store.unlockedForms.length)
 const loadoutForm = computed(() => formOf(store.loadout.form))
 const loadoutOrigin = computed(() => ORIGIN_BY_ID.get(store.loadout.origin)?.name ?? '珊瑚礁')
@@ -43,7 +40,8 @@ const savedText = computed(() => {
 })
 
 function onKey(e: KeyboardEvent): void {
-  if (props.error || sheet.value) return
+  if (props.error || sheet.value || (e.target instanceof Element && e.target.closest('button')))
+    return
   if (e.code === 'Enter' || e.code === 'Space') {
     e.preventDefault()
     if (props.saved) emit('continue')
@@ -60,9 +58,25 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
     <main class="center">
       <div class="intro">
-        <p class="kicker"><span class="live-dot" /> FISH EAT FISH <span class="edition">深海探索</span></p>
+        <svg class="emblem" viewBox="0 0 180 80" aria-hidden="true">
+          <path fill="#ffc456" d="M49 40 15 19 24 42 13 65zM42 41Q91 -11 147 37Q105 90 42 41" />
+          <path
+            fill="#ff8439"
+            d="M42 41Q97 56 147 37Q105 90 42 41M62 25 93 4 112 18M67 50 95 44 81 63"
+          />
+          <path
+            fill="#fff9df"
+            d="M72 21Q57 42 78 61L90 65Q70 43 84 18ZM111 19Q96 44 114 60L123 55Q108 41 121 22Z"
+          />
+          <circle cx="130" cy="34" r="5" fill="#082d43" />
+          <g stroke="white" stroke-width="2" fill="none">
+            <circle cx="154" cy="24" r="4" />
+            <circle cx="164" cy="9" r="6" />
+          </g>
+        </svg>
+        <p class="kicker">FISH EAT FISH</p>
         <h1 class="title">深海獵食</h1>
-        <p class="tag">從最小的魚開始，一口一口吃到深淵之王。</p>
+        <p class="tag">吃掉小魚，避開大魚，探索更深的海域。</p>
       </div>
 
       <p v-if="error" class="error glass">你的瀏覽器無法啟動 WebGL：{{ error }}</p>
@@ -80,10 +94,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           <UiIcon name="play" :size="20" fill />開始潛水
         </button>
 
-        <p class="group-label">本次旅程</p>
         <button type="button" class="loadout" @click="sheet = 'loadout'">
           <span class="lo-item">
-            <small>形態</small><b>{{ loadoutForm.name }}</b>
+            <small>{{ saved ? '下一局形態' : '形態' }}</small
+            ><b>{{ loadoutForm.name }}</b>
           </span>
           <span class="lo-item">
             <small>出生地</small><b>{{ loadoutOrigin }}</b>
@@ -91,7 +105,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           <span class="lo-change">更換<UiIcon name="chevron" :size="14" class="right" /></span>
         </button>
 
-        <p class="group-label">探索紀錄</p>
         <div class="links">
           <button class="btn" @click="emit('collection', 'dex')">
             <UiIcon name="book" :size="18" />收藏
@@ -115,7 +128,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
       </p>
       <LoadoutPanel />
       <template #footer>
-        <button class="btn btn-primary" @click="sheet = null">完成</button>
+        <div class="selection">
+          <span>{{ loadoutForm.name }} · {{ loadoutOrigin }}</span>
+          <button class="btn btn-primary" @click="sheet = null">完成</button>
+        </div>
       </template>
     </UiSheet>
     <UiSheet v-if="sheet === 'howto'" title="怎麼玩" @close="sheet = null">
@@ -131,189 +147,216 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 .menu {
   position: absolute;
   inset: 0;
+  overflow: auto;
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: calc(24px + var(--safe-t)) calc(20px + var(--safe-r)) calc(24px + var(--safe-b))
-    calc(20px + var(--safe-l));
-  box-sizing: border-box;
-  overflow: hidden auto;
+  padding: calc(64px + var(--safe-t)) calc(18px + var(--safe-r)) calc(46px + var(--safe-b))
+    calc(18px + var(--safe-l));
 }
-/* 中間壓暗，標題和按鈕才讀得清楚 */
-.shade {
-  position: absolute;
+.shade,
+.menu :deep(.sheet-wrap) {
+  position: fixed;
   inset: 0;
+}
+.shade {
   pointer-events: none;
   background:
-    radial-gradient(ellipse 70% 65% at 50% 50%, rgba(4, 17, 26, 0.16), rgba(3, 12, 20, 0.74)),
-    linear-gradient(90deg, rgba(0, 10, 18, 0.45), transparent 45%, rgba(0, 10, 18, 0.45));
+    linear-gradient(180deg, #00375865, #00578266 45%, #00193288 85%, #001929bb),
+    radial-gradient(ellipse at 50% 24%, #00355770, transparent 67%);
 }
 .center {
   position: relative;
-  box-sizing: border-box;
+  margin: auto;
   display: flex;
   flex-direction: column;
+  justify-content: space-between;
   align-items: center;
+  width: 100%;
+  min-height: min(100%, 780px);
+  gap: clamp(32px, 10vh, 130px);
   text-align: center;
-  width: min(460px, 100%);
-  padding: 30px;
-  border: 1px solid var(--line-2);
-  border-radius: 18px;
-  background: var(--glass-strong);
-  box-shadow: 0 22px 70px rgba(0, 7, 15, 0.42);
-  backdrop-filter: var(--blur);
-  animation: rise-in 0.6s ease-out;
 }
-.intro { width: 100%; text-align: left; }
+.intro {
+  color: white;
+  text-shadow: 0 3px 14px #00304c;
+}
+.emblem {
+  width: clamp(108px, 18vh, 172px);
+  display: block;
+  margin: auto;
+  filter: drop-shadow(0 4px 6px #00314c66);
+}
 .kicker {
-  margin: 0;
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  color: var(--ink-2);
-}
-.live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px rgba(237,179,42,.15); }
-.edition { margin-left: auto; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; letter-spacing: 0; color: var(--ink-3); }
-.title {
-  margin: 18px 0 0;
-  font-family: var(--font-round);
-  font-size: clamp(40px, 8vw, 58px);
+  justify-content: center;
+  gap: 14px;
+  font-size: 13px;
   font-weight: 800;
-  line-height: 1.15;
-  letter-spacing: 0.02em;
-  color: var(--ink);
+  letter-spacing: 0.32em;
+  margin: 8px 0;
+}
+.kicker::before,
+.kicker::after {
+  content: '';
+  height: 1px;
+  width: 36px;
+  background: #fff9;
+}
+.title {
+  margin: 0;
+  font-size: clamp(48px, min(15vw, 11vh), 104px);
+  font-weight: 900;
+  line-height: 1.2;
+  letter-spacing: 0.06em;
+  text-indent: 0.06em;
+  text-shadow:
+    0 4px #08506d,
+    0 8px 22px #002f52aa;
 }
 .tag {
-  margin: 8px 0 26px;
-  font-size: 14px;
-  color: var(--ink-2);
+  margin: 12px 0 0;
+  font-weight: 500;
+  font-size: clamp(13px, 3.6vw, 16px);
 }
 .actions {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
+  width: min(100%, 380px);
+  display: grid;
   gap: 10px;
-  width: 100%;
 }
 .start {
-  min-height: 52px;
-  font-size: 16px;
+  font-size: 20px;
+  min-height: 58px;
+  letter-spacing: 0.08em;
+  border-radius: 18px;
+  background: linear-gradient(#ffdb74, #ffb83e);
+  box-shadow:
+    0 4px #b77122,
+    0 9px 24px #00264455;
+  margin-bottom: 4px;
 }
-.group-label { align-self: start; margin: 12px 0 -4px; color: var(--ink-3); font-size: 11px; font-weight: 700; letter-spacing: .12em; }
-.btn-quiet {
-  align-self: center;
-  min-height: 36px;
-  padding: 0 14px;
-  border-color: transparent;
-  background: none;
-  font-size: 14px;
-  color: var(--ink-2);
-  gap: 6px;
+.links {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 10px;
 }
-.saved {
-  margin: -4px 0 0;
-  font-size: 13px;
+.links .btn,
+.btn-quiet,
+.loadout {
+  border-radius: 14px;
+  border: 1px solid #ffffff50;
+  color: white;
+  min-height: 48px;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+.links small {
+  font-size: 12px;
   color: var(--ink-2);
 }
 .loadout {
   display: flex;
   align-items: center;
-  gap: 16px;
-  min-height: 62px;
-  padding: 0 14px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: rgba(255,255,255,.04);
-  color: var(--ink);
-  font: inherit;
   text-align: left;
+  gap: 18px;
+  padding: 9px 16px;
+  background: var(--glass);
+  backdrop-filter: var(--blur);
   cursor: pointer;
 }
 .loadout:hover {
   border-color: var(--accent);
 }
 .lo-item {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.25;
+  display: grid;
+  gap: 2px;
+  font-size: 14px;
 }
-.lo-item small {
-  font-size: 11.5px;
-  color: var(--ink-3);
-}
-.lo-item b {
-  font-size: 15px;
+.lo-item small,
+.sheet-note {
+  color: var(--ink-2);
 }
 .lo-change {
   margin-left: auto;
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 2px;
   font-size: 13px;
-  font-weight: 700;
-  color: var(--gold);
 }
 .right {
   rotate: -90deg;
 }
-.links {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-.links .btn {
-  gap: 8px;
-}
-.links small {
-  font-size: 12px;
-  color: var(--ink-3);
-}
-.best {
-  margin: 4px 0 0;
-  font-size: 14px;
-  color: var(--ink-2);
-}
-.best b {
-  color: var(--gold);
-  font-size: 16px;
-}
+.saved,
+.best,
 .enter {
   margin: 0;
-  font-size: 12px;
-  color: var(--ink-3);
+  font-size: 13px;
+  color: white;
+  text-shadow: 0 1px 6px #001629;
 }
-.enter kbd {
-  padding: 0 5px;
-  border: 1px solid var(--line-2);
-  border-radius: 4px;
-  font: inherit;
+.best b {
+  color: #ffdc83;
 }
 .error {
-  max-width: 420px;
-  padding: 14px 18px;
-  color: #ffd0d0;
+  padding: 16px;
 }
-.sheet-note {
-  margin: 0 0 4px;
-  font-size: 13px;
-  color: var(--ink-3);
+@media (max-height: 650px) {
+  .menu {
+    padding-block: calc(20px + var(--safe-t)) calc(18px + var(--safe-b));
+  }
+  .emblem {
+    width: 90px;
+  }
+  .center {
+    gap: 24px;
+  }
 }
-@media (max-height: 560px) {
-  .tag {
-    margin: 6px 0 14px;
+@media (min-width: 560px) and (max-height: 550px) {
+  .menu {
+    padding: calc(14px + var(--safe-t)) calc(76px + var(--safe-r)) calc(14px + var(--safe-b))
+      calc(14px + var(--safe-l));
+  }
+  .center {
+    display: grid;
+    grid-template-columns: 1fr 1.2fr;
+    max-width: 850px;
+    gap: 16px;
   }
   .title {
-    font-size: 48px;
+    font-size: clamp(34px, 7vw, 58px);
+  }
+  .actions {
+    gap: 6px;
+  }
+  .start {
+    min-height: 46px;
+  }
+  .links .btn,
+  .btn-quiet,
+  .loadout {
+    min-height: 42px;
+    padding: 4px;
+    gap: 4px;
+  }
+  .enter {
+    display: none;
   }
 }
-@media (max-width: 560px) {
-  .menu { justify-content: flex-start; padding: calc(64px + var(--safe-t)) 12px calc(16px + var(--safe-b)); }
-  .center { padding: 22px 18px; }
-  .title { font-size: 42px; }
-  .tag { margin-bottom: 16px; }
+.sheet-note {
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+.selection {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.selection button {
+  flex: none;
+  min-height: 44px;
+  padding: 0 20px;
 }
 </style>

@@ -212,7 +212,7 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
     </section>
 
     <!-- 右上：雷達 -->
-    <canvas ref="sonar" class="sonar" />
+    <div class="radar-tools"><canvas ref="sonar" class="sonar" /><slot /></div>
 
     <!-- 左側：深度計 -->
     <div class="gauge" aria-hidden="true">
@@ -265,7 +265,7 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
       <p>{{ memory.text }}</p>
     </div>
 
-    <div v-if="!isTouch && showHint" class="hint glass">
+    <div v-if="!isTouch && showHint && !memory" class="hint glass">
       <span>魚會朝滑鼠游過去</span>
       <span><kbd>左鍵</kbd> 或 <kbd>Space</kbd> 衝刺</span>
       <span v-if="store.hud.skill"><kbd>E</kbd> 或 <kbd>右鍵</kbd> {{ store.hud.skill }}</span>
@@ -344,7 +344,7 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
   }
 }
 
-/* 狀態：沒有底板，靠文字陰影在亮的水裡也看得清楚 */
+/* 狀態卡 */
 .status {
   position: absolute;
   top: calc(12px + var(--safe-t));
@@ -755,6 +755,143 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
     top: calc(10px + var(--safe-t));
     bottom: auto;
     max-width: calc(100vw - 440px);
+  }
+}
+
+@media (max-width: 640px), (max-height: 500px) {
+  .sonar {
+    width: var(--radar-size);
+    height: var(--radar-size);
+    top: calc(10px + var(--safe-t));
+    right: calc(10px + var(--safe-r));
+  }
+  .status {
+    box-sizing: border-box;
+    width: 162px;
+    padding: 8px;
+    gap: 4px;
+  }
+  .meta {
+    flex-wrap: wrap;
+  }
+  .center-stack {
+    top: calc(116px + var(--safe-t));
+    left: calc(10px + var(--safe-l));
+    transform: none;
+    max-width: calc(100vw - 124px - var(--safe-l) - var(--safe-r));
+    align-items: flex-start;
+  }
+  .biome-banner {
+    padding: 6px 10px;
+  }
+  .biome-banner strong {
+    font-size: 16px;
+  }
+}
+@media (min-width: 560px) and (max-height: 500px) {
+  .center-stack {
+    left: 50%;
+    top: calc(8px + var(--safe-t));
+    transform: translateX(-50%);
+    max-width: calc(100vw - 380px - var(--safe-l) - var(--safe-r));
+  }
+}
+
+/* 訊息留在狀態與雷達之間，直向時排到狀態下方。 */
+.hud {
+  display: grid;
+  box-sizing: border-box;
+  padding: calc(10px + var(--safe-t)) calc(10px + var(--safe-r)) calc(10px + var(--safe-b))
+    calc(10px + var(--safe-l));
+  grid-template-columns: 214px minmax(0, 1fr) 280px;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+}
+.status,
+.center-stack,
+.sonar {
+  position: static;
+  transform: none;
+  grid-row: 1;
+  margin: 0;
+}
+.status {
+  grid-column: 1;
+}
+.sonar {
+  grid-column: 3;
+  justify-self: end;
+}
+.center-stack {
+  grid-column: 2;
+  justify-self: center;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.center-stack > * {
+  box-sizing: border-box;
+  max-width: 100%;
+}
+@media (max-width: 820px), (max-height: 500px) {
+  .hud {
+    grid-template-columns: 162px minmax(0, 1fr) 96px;
+  }
+  .status {
+    width: 162px;
+    box-sizing: border-box;
+    padding: 8px;
+    gap: 4px;
+  }
+  .sonar {
+    width: var(--radar-size);
+    height: var(--radar-size);
+  }
+  .gauge,
+  .hint {
+    display: none;
+  }
+  .center-stack {
+    align-items: center;
+  }
+}
+@media (max-width: 559px) {
+  .hud {
+    grid-template-columns: minmax(0, 1fr) var(--radar-size);
+  }
+  .sonar {
+    grid-column: 2;
+  }
+  .center-stack {
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: start;
+    align-items: start;
+  }
+}
+
+.radar-tools {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
+  display: flex;
+  flex-direction: row-reverse;
+  gap: 12px;
+  align-items: flex-start;
+  z-index: 2;
+}
+@media (max-width: 820px), (max-height: 500px) {
+  .radar-tools {
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+}
+@media (max-width: 559px) {
+  .radar-tools {
+    grid-column: 2;
+    grid-row: 1/3;
+    align-self: start;
   }
 }
 </style>

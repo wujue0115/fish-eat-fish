@@ -179,9 +179,17 @@ function closeCollection(): void {
   <div class="stage">
     <canvas ref="canvas" class="scene" />
     <template v-if="game && store.phase === 'playing'">
-      <HudOverlay :game="game" :is-touch="isTouch" />
+      <HudOverlay :game="game" :is-touch="isTouch">
+        <SoundToggles
+          v-if="!mapData && !store.perkOffer"
+          :game="game"
+          beside-sonar
+          @home="goHome"
+          @map="openMap"
+        />
+      </HudOverlay>
       <TouchControls
-        v-if="isTouch"
+        v-if="isTouch && !mapData && !store.perkOffer"
         :controls="game.controls"
         :tired="store.hud.tired"
         :skill="store.hud.skill"
@@ -216,7 +224,8 @@ function closeCollection(): void {
       :best="store.best"
       :new-best="store.newBest"
       @respawn="respawn"
-      @collection="openCollection('dex')"
+      @home="store.toHome()"
+      @dex="openCollection('dex')"
     />
     <DexScreen v-if="collection === 'dex'" @go="openCollection" @close="closeCollection" />
     <JournalScreen
@@ -226,9 +235,9 @@ function closeCollection(): void {
       @close="closeCollection"
     />
     <SoundToggles
-      v-if="game && !collection"
+      v-if="game && !collection && store.phase !== 'playing'"
       :game="game"
-      :beside-sonar="store.phase === 'playing'"
+      :beside-sonar="false"
       @home="goHome"
       @map="openMap"
     />
@@ -240,6 +249,11 @@ function closeCollection(): void {
   position: fixed;
   inset: 0;
   overflow: hidden;
+}
+@media (max-width: 820px), (max-height: 500px) {
+  .stage {
+    --radar-size: 96px;
+  }
 }
 .scene {
   display: block;

@@ -1,10 +1,10 @@
 /* Warm, compact controls inspired by the venue editor, over the live ocean. */
 :root {
   --ink: #f4f1e9;
-  --ink-2: #c4c4c0;
-  --ink-3: #92969b;
-  --glass: rgba(32, 35, 41, 0.88);
-  --glass-strong: rgba(25, 28, 33, 0.96);
+  --ink-2: #deeff7;
+  --ink-3: #b2cedc;
+  --glass: rgba(4, 36, 54, 0.52);
+  --glass-strong: rgba(4, 29, 46, 0.72);
   --line: rgba(221, 216, 202, 0.15);
   --line-2: rgba(221, 216, 202, 0.28);
   --accent: #edb32a;
@@ -17,7 +17,7 @@
   --radius: 14px;
   --radius-sm: 10px;
   --shadow: 0 12px 36px rgba(0, 0, 0, 0.38);
-  --blur: blur(18px);
+  --blur: blur(10px) saturate(125%);
   --font: system-ui, -apple-system, 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
   --font-round:
     ui-rounded, 'SF Pro Rounded', 'Hiragino Maru Gothic ProN', 'Arial Rounded MT Bold',
@@ -90,7 +90,7 @@ button {
   -webkit-backdrop-filter: var(--blur);
 }
 .btn:hover {
-  background: #363940;
+  background: rgba(15, 66, 88, 0.78);
   border-color: var(--line-2);
 }
 .btn:active {

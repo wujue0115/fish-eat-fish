@@ -43,7 +43,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
   place-items: center;
   padding: calc(16px + var(--safe-t)) calc(16px + var(--safe-r)) calc(16px + var(--safe-b))
     calc(16px + var(--safe-l));
-  background: rgba(0, 8, 15, 0.68);
+  background: rgba(0, 8, 15, 0.34);
   animation: fade-in 0.2s ease-out;
 }
 .sheet {
@@ -97,6 +97,41 @@ footer :slotted(.btn) {
     max-height: 88%;
     border-radius: 16px 16px 0 0;
     padding-bottom: calc(18px + var(--safe-b));
+  }
+}
+
+.sheet-wrap {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.sheet {
+  background: var(--glass-strong);
+  min-height: 0;
+}
+@media (max-height: 500px) {
+  .sheet-wrap {
+    padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);
+  }
+  .sheet {
+    padding: 8px 16px;
+    max-height: 100%;
+  }
+  header,
+  footer {
+    margin: 0;
+  }
+}
+
+.body {
+  overscroll-behavior: contain;
+}
+header,
+footer {
+  flex: none;
+}
+@media (max-width: 560px) {
+  .sheet.wide {
+    padding: 12px 14px calc(14px + var(--safe-b));
+    max-height: calc(100% - var(--safe-t) - 12px);
   }
 }
 </style>

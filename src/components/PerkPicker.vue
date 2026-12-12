@@ -214,4 +214,14 @@ h2 {
     display: none;
   }
 }
+
+.overlay {
+  overflow: auto;
+  align-items: safe center;
+  padding: calc(12px + var(--safe-t)) calc(12px + var(--safe-r)) calc(12px + var(--safe-b))
+    calc(12px + var(--safe-l));
+}
+.box {
+  min-width: 0;
+}
 </style>

@@ -50,86 +50,93 @@ onBeforeUnmount(() => stop?.())
 </script>
 
 <template>
-  <section class="loadout" :class="{ compact }">
-    <h3><UiIcon name="fish" :size="15" />形態</h3>
-    <div class="forms" role="radiogroup" aria-label="形態">
-      <button
-        v-for="f in forms"
-        :key="f.id"
-        type="button"
-        role="radio"
-        :aria-checked="store.loadout.form === f.id"
-        class="form"
-        :class="{ on: store.loadout.form === f.id, locked: !f.open }"
-        :title="f.open ? f.tagline : `未解鎖：${FORM_UNLOCK[f.id].text}`"
-        @click="pickForm(f.id, f.open)"
-      >
-        <span class="pic">
-          <img
-            v-if="portraits.get(f.index)"
-            :src="portraits.get(f.index)"
-            alt=""
-            :class="{ shadow: !f.open }"
-          />
-          <UiIcon v-if="!f.open" name="lock" :size="14" class="lock" />
-        </span>
-        <span class="name">{{ f.open ? f.name : '？？？' }}</span>
-        <span v-if="!f.open" class="bar"
-          ><i :style="{ width: (f.now / f.goal) * 100 + '%' }"
-        /></span>
-      </button>
-    </div>
-    <p class="about">
-      <template v-if="current">
-        <b>{{ current.name }}</b> · {{ current.tagline }}
-        <span v-if="current.skill" class="skill"
-          ><UiIcon name="bolt" :size="12" />{{ SKILL_INFO[current.skill].name }}：{{
-            SKILL_INFO[current.skill].desc
-          }}</span
+  <section class="loadout-panel" :class="{ compact }">
+    <div class="group">
+      <h3><UiIcon name="fish" :size="15" />形態</h3>
+      <div class="forms" role="radiogroup" aria-label="形態">
+        <button
+          v-for="f in forms"
+          :key="f.id"
+          type="button"
+          role="radio"
+          :aria-checked="store.loadout.form === f.id"
+          class="form"
+          :disabled="!f.open"
+          :class="{ on: store.loadout.form === f.id, locked: !f.open }"
+          :title="f.open ? f.tagline : `未解鎖：${FORM_UNLOCK[f.id].text}`"
+          @click="pickForm(f.id, f.open)"
         >
-        <span v-for="p in current.perks" :key="p" class="perk">{{ p }}</span>
-      </template>
-    </p>
-    <p v-if="!compact" class="hint">
-      鎖著的形態：{{
-        forms
-          .filter((f) => !f.open)
-          .map((f) => FORM_UNLOCK[f.id].text)
-          .slice(0, 3)
-          .join('、') || '全部解鎖了！'
-      }}
-    </p>
-
-    <h3><UiIcon name="compass" :size="15" />出生地</h3>
-    <div class="origins" role="radiogroup" aria-label="出生地">
-      <button
-        v-for="o in origins"
-        :key="o.id"
-        type="button"
-        role="radio"
-        :aria-checked="store.loadout.origin === o.id"
-        class="origin"
-        :class="{ on: store.loadout.origin === o.id, locked: !o.open }"
-        :title="o.open ? o.desc : `去過${BIOME_NAMES[o.biome]}才能從這裡出生`"
-        @click="pickOrigin(o.id, o.open)"
-      >
-        <UiIcon v-if="!o.open" name="lock" :size="12" />{{ o.name }}
-      </button>
+          <span class="pic">
+            <img
+              v-if="portraits.get(f.index)"
+              :src="portraits.get(f.index)"
+              alt=""
+              :class="{ shadow: !f.open }"
+            />
+            <UiIcon v-if="!f.open" name="lock" :size="14" class="lock" />
+          </span>
+          <span class="name">{{ f.open ? f.name : f.now + ' / ' + f.goal }}</span>
+          <span v-if="!f.open" class="bar"
+            ><i :style="{ width: (f.now / f.goal) * 100 + '%' }"
+          /></span>
+        </button>
+      </div>
+      <p class="about">
+        <template v-if="current">
+          <b>{{ current.name }}</b> · {{ current.tagline }}
+          <span v-if="current.skill" class="skill"
+            ><UiIcon name="bolt" :size="12" />{{ SKILL_INFO[current.skill].name }}：{{
+              SKILL_INFO[current.skill].desc
+            }}</span
+          >
+          <span v-for="p in current.perks" :key="p" class="perk">{{ p }}</span>
+        </template>
+      </p>
+      <p v-if="!compact" class="hint">
+        鎖著的形態：{{
+          forms
+            .filter((f) => !f.open)
+            .map((f) => FORM_UNLOCK[f.id].text)
+            .slice(0, 3)
+            .join('、') || '全部解鎖了！'
+        }}
+      </p>
     </div>
-    <p v-if="!compact" class="hint">去過的生態域就能當出生地，每個起點的節奏都不一樣。</p>
+    <div class="group">
+      <h3><UiIcon name="compass" :size="15" />出生地</h3>
+      <div class="origins" role="radiogroup" aria-label="出生地">
+        <button
+          v-for="o in origins"
+          :key="o.id"
+          type="button"
+          role="radio"
+          :aria-checked="store.loadout.origin === o.id"
+          class="origin"
+          :disabled="!o.open"
+          :class="{ on: store.loadout.origin === o.id, locked: !o.open }"
+          :title="o.open ? o.desc : `去過${BIOME_NAMES[o.biome]}才能從這裡出生`"
+          @click="pickOrigin(o.id, o.open)"
+        >
+          <UiIcon v-if="!o.open" name="lock" :size="12" />{{ o.name }}
+        </button>
+      </div>
+      <p class="about">{{ origins.find((o) => o.id === store.loadout.origin)?.desc }}</p>
+      <p v-if="!compact" class="hint">探索新海域，即可解鎖更多出生地。</p>
+    </div>
   </section>
 </template>
 
 <style scoped>
-.loadout {
-  width: min(560px, 100%);
+.loadout-panel {
+  display: grid;
+  gap: 16px;
   text-align: left;
 }
 h3 {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin: 14px 0 8px;
+  margin: 0 0 8px;
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.1em;
@@ -140,7 +147,7 @@ h3 {
 }
 .forms {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
 }
 .form {
@@ -178,11 +185,12 @@ h3 {
   height: 32px;
 }
 .pic img {
-  max-width: 100%;
-  max-height: 100%;
+  width: 48px;
+  height: 32px;
+  object-fit: contain;
 }
 .pic img.shadow {
-  filter: brightness(0) opacity(0.5);
+  filter: brightness(0) opacity(0.55);
 }
 .lock {
   position: absolute;
@@ -231,28 +239,57 @@ h3 {
   color: var(--ink-3);
 }
 .origins {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
 }
 .origin {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 6px 12px;
+  justify-content: center;
+  min-height: 44px;
+  padding: 4px;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: 10px;
   background: rgba(255, 255, 255, 0.05);
   font-size: 13px;
   cursor: pointer;
 }
 .origin.on {
-  border-color: var(--aqua);
-  background: rgba(94, 230, 216, 0.16);
+  border-color: var(--accent);
+  background: rgba(237, 179, 42, 0.16);
   color: var(--ink);
 }
 .origin.locked {
-  opacity: 0.5;
+  color: var(--ink-3);
   cursor: default;
+}
+
+.group {
+  min-width: 0;
+}
+.about {
+  padding: 9px 10px;
+  background: #001a3144;
+  border-radius: 8px;
+}
+.hint {
+  line-height: 1.6;
+}
+.form {
+  min-width: 0;
+}
+.name {
+  font-variant-numeric: tabular-nums;
+}
+@media (min-width: 600px) {
+  .loadout-panel:not(.compact) {
+    grid-template-columns: 1.15fr 1fr;
+    gap: 22px;
+  }
+  .loadout-panel:not(.compact) .origins {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 </style>

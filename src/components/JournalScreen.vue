@@ -169,7 +169,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   place-items: center;
   padding: calc(14px + var(--safe-t)) calc(14px + var(--safe-r)) calc(14px + var(--safe-b))
     calc(14px + var(--safe-l));
-  background: rgba(2, 12, 24, 0.55);
+  background: rgba(2, 12, 24, 0.2);
   animation: fade-in 0.25s ease-out both;
 }
 .panel {
@@ -229,7 +229,7 @@ ul {
   gap: 10px;
 }
 .items {
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
 }
 .achievements {
   grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
@@ -375,7 +375,7 @@ p {
 }
 .legends {
   padding: 0;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
   overflow: visible;
 }
 .legends .met {
@@ -391,5 +391,27 @@ p {
   margin-top: 3px;
   font-size: 11px;
   color: var(--ink-3);
+}
+
+.journal {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.panel {
+  box-sizing: border-box;
+}
+@media (max-width: 720px), (max-height: 500px) {
+  .journal {
+    padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);
+    background: rgba(0, 24, 46, 0.18);
+  }
+  .panel {
+    height: 100%;
+    border: 0;
+    border-radius: 0;
+  }
+  .panel > .cnav {
+    padding: 8px;
+    align-items: center;
+  }
 }
 </style>

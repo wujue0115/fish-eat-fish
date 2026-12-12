@@ -179,79 +179,84 @@ onBeforeUnmount(() => {
   <div class="dex" @click.self="emit('close')">
     <section class="panel glass">
       <CollectionNav tab="dex" @go="(t) => emit('go', t)" @close="emit('close')" />
-      <div class="summary">
-        <p class="progress">
-          已收集 <b class="num">{{ found }}</b
-          ><span class="num">/{{ entries.length }}</span>
-          <span class="bar"><i :style="{ width: `${(found / entries.length) * 100}%` }" /></span>
-        </p>
-        <button
-          type="button"
-          class="research"
-          :aria-expanded="showLevels"
-          @click="showLevels = !showLevels"
-        >
-          <b>研究員 Lv.{{ store.research }}</b>
-          <span v-if="nextLevel"
-            >再 <b class="num">{{ nextLevel.species - store.dex.seen.length }}</b> 種升級：{{
-              nextLevel.reward
-            }}</span
+      <div class="browse">
+        <div class="summary">
+          <p class="progress">
+            已收集 <b class="num">{{ found }}</b
+            ><span class="num">/{{ entries.length }}</span>
+            <span class="bar"><i :style="{ width: `${(found / entries.length) * 100}%` }" /></span>
+          </p>
+          <button
+            type="button"
+            class="research"
+            :aria-expanded="showLevels"
+            @click="showLevels = !showLevels"
           >
-          <span v-else>已經是最高等級</span>
-          <UiIcon name="chevron" :size="14" class="chev" :class="{ up: showLevels }" />
-        </button>
-      </div>
-      <ol v-if="showLevels" class="levels">
-        <li v-for="r in RESEARCH_LEVELS" :key="r.level" :class="{ got: store.research >= r.level }">
-          <b class="num">Lv.{{ r.level }}</b>
-          <span class="num">{{ r.species }} 種</span>
-          <span>{{ r.desc }}</span>
-        </li>
-      </ol>
-      <nav class="tabs">
-        <button :class="{ on: tab === 'all' }" @click="tab = 'all'">
-          全部 <small class="num">{{ filteredFound }}/{{ filtered.length }}</small>
-        </button>
-        <button
-          v-for="g in groups"
-          v-show="countOf(g)[1] > 0"
-          :key="g"
-          :class="{ on: tab === g }"
-          @click="tab = g"
-        >
-          {{ GROUP_NAMES[g] }} <small class="num">{{ countOf(g)[0] }}/{{ countOf(g)[1] }}</small>
-        </button>
-      </nav>
+            <b>研究員 Lv.{{ store.research }}</b>
+            <span v-if="nextLevel"
+              >再 <b class="num">{{ nextLevel.species - store.dex.seen.length }}</b> 種升級：{{
+                nextLevel.reward
+              }}</span
+            >
+            <span v-else>已經是最高等級</span>
+            <UiIcon name="chevron" :size="14" class="chev" :class="{ up: showLevels }" />
+          </button>
+        </div>
+        <ol v-if="showLevels" class="levels">
+          <li
+            v-for="r in RESEARCH_LEVELS"
+            :key="r.level"
+            :class="{ got: store.research >= r.level }"
+          >
+            <b class="num">Lv.{{ r.level }}</b>
+            <span class="num">{{ r.species }} 種</span>
+            <span>{{ r.desc }}</span>
+          </li>
+        </ol>
+        <nav class="tabs">
+          <button :class="{ on: tab === 'all' }" @click="tab = 'all'">
+            全部 <small class="num">{{ filteredFound }}/{{ filtered.length }}</small>
+          </button>
+          <button
+            v-for="g in groups"
+            v-show="countOf(g)[1] > 0"
+            :key="g"
+            :class="{ on: tab === g }"
+            @click="tab = g"
+          >
+            {{ GROUP_NAMES[g] }} <small class="num">{{ countOf(g)[0] }}/{{ countOf(g)[1] }}</small>
+          </button>
+        </nav>
 
-      <div class="filters">
-        <label class="search">
-          <UiIcon name="search" :size="16" />
-          <input v-model="query" type="search" placeholder="搜尋名字或編號" />
-        </label>
-      </div>
+        <div class="filters">
+          <label class="search">
+            <UiIcon name="search" :size="16" />
+            <input v-model="query" type="search" placeholder="搜尋名字或編號" />
+          </label>
+        </div>
 
-      <!-- 各生態域的收集進度：點一下只看那一區；集滿的變金色，沒去過的暗暗的 -->
-      <div class="biome-progress" role="list" aria-label="各生態域的收集進度">
-        <button
-          v-for="s in biomeStats"
-          :key="s.b"
-          role="listitem"
-          :class="{ on: biome === s.b, done: s.done, unvisited: !s.visited }"
-          :title="
-            !s.visited
-              ? '還沒去過這個生態域'
-              : s.done && s.b !== 'any'
-                ? '專精：在這裡游速、長大 +10%，道具也比較多'
-                : '集滿這個生態域的生物，就能在這裡得到專精加成'
-          "
-          @click="pickBiome(s.b)"
-        >
-          <UiIcon v-if="s.done" name="trophy" :size="13" />
-          {{ DEX_BIOME_NAMES[s.b] }}
-          <small class="num">{{ s.got }}/{{ s.total }}</small>
-        </button>
+        <!-- 各生態域的收集進度：點一下只看那一區；集滿的變金色，沒去過的暗暗的 -->
+        <div class="biome-progress" role="list" aria-label="各生態域的收集進度">
+          <button
+            v-for="s in biomeStats"
+            :key="s.b"
+            role="listitem"
+            :class="{ on: biome === s.b, done: s.done, unvisited: !s.visited }"
+            :title="
+              !s.visited
+                ? '還沒去過這個生態域'
+                : s.done && s.b !== 'any'
+                  ? '專精：在這裡游速、長大 +10%，道具也比較多'
+                  : '集滿這個生態域的生物，就能在這裡得到專精加成'
+            "
+            @click="pickBiome(s.b)"
+          >
+            <UiIcon v-if="s.done" name="trophy" :size="13" />
+            {{ DEX_BIOME_NAMES[s.b] }}
+            <small class="num">{{ s.got }}/{{ s.total }}</small>
+          </button>
+        </div>
       </div>
-
       <p v-if="!shown.length" class="empty">找不到符合的生物</p>
       <ul ref="grid" class="grid">
         <li v-for="e in shown" :key="e.sp.key" :data-index="e.index">
@@ -361,7 +366,7 @@ onBeforeUnmount(() => {
   place-items: center;
   padding: calc(14px + var(--safe-t)) calc(14px + var(--safe-r)) calc(14px + var(--safe-b))
     calc(14px + var(--safe-l));
-  background: rgba(2, 12, 24, 0.55);
+  background: rgba(2, 12, 24, 0.2);
   animation: fade-in 0.25s ease-out both;
 }
 .panel {
@@ -804,5 +809,108 @@ dd {
   color: var(--gold);
   letter-spacing: 0.05em;
   margin-right: 4px;
+}
+
+.dex {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.panel {
+  box-sizing: border-box;
+}
+@media (max-width: 720px), (max-height: 500px) {
+  .dex {
+    padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);
+    background: rgba(0, 24, 46, 0.18);
+  }
+  .panel {
+    height: 100%;
+    border: 0;
+    border-radius: 0;
+  }
+  .panel > .cnav {
+    padding: 8px;
+    align-items: center;
+  }
+}
+
+.summary,
+.levels {
+  padding: 8px 16px;
+}
+.levels {
+  overflow: auto;
+  max-height: 20vh;
+  flex: none;
+}
+.search input {
+  font-size: 16px;
+}
+@media (max-width: 720px), (max-height: 500px) {
+  .tabs button,
+  .biome-progress button {
+    border-radius: 8px;
+    min-height: 38px;
+  }
+  .biome-progress,
+  .filters,
+  .tabs {
+    padding: 4px 10px;
+    flex: none;
+  }
+  .grid {
+    padding: 10px;
+    grid-template-columns: repeat(auto-fill, minmax(94px, 1fr));
+  }
+  .progress {
+    margin: 0;
+  }
+}
+@media (max-height: 500px) {
+  .panel {
+    overflow-y: auto;
+  }
+  .panel > * {
+    flex: none;
+  }
+  .cnav {
+    position: sticky;
+    top: 0;
+    background: rgba(0, 24, 46, 0.18);
+    z-index: 2;
+  }
+  .grid {
+    min-height: 65dvh;
+  }
+}
+@media (min-width: 560px) and (max-height: 500px) {
+  .panel {
+    display: grid;
+    grid-template-columns: 42% minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    overflow: hidden;
+  }
+  .cnav {
+    grid-column: 1/-1;
+  }
+  .browse {
+    min-width: 0;
+    overflow: auto;
+  }
+  .grid {
+    min-height: 0;
+    grid-column: 2;
+    grid-row: 2;
+    align-content: start;
+    border-left: 1px solid var(--line);
+  }
+  .empty {
+    grid-column: 2;
+    grid-row: 2;
+  }
+}
+@media (min-height: 501px), (max-width: 559px) {
+  .browse {
+    display: contents;
+  }
 }
 </style>

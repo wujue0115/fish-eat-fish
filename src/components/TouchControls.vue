@@ -79,28 +79,33 @@ const knob = computed(() => {
   return { x: (joy.dx / l) * KNOB_MAX, y: (joy.dy / l) * KNOB_MAX }
 })
 
+let offsetX = 0
+let offsetY = 0
 function onDown(e: PointerEvent): void {
   if (joy.id !== -1) return
+  insets = null
   touched.value = true
   joy.id = e.pointerId
   joy.ox = e.clientX
   joy.oy = e.clientY
   clampCenter()
+  offsetX = e.clientX - joy.ox
+  offsetY = e.clientY - joy.oy
   joy.dx = joy.dy = 0
   ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
 }
 
 function onMove(e: PointerEvent): void {
   if (e.pointerId !== joy.id) return
-  let dx = e.clientX - joy.ox
-  let dy = e.clientY - joy.oy
+  let dx = e.clientX - offsetX - joy.ox
+  let dy = e.clientY - offsetY - joy.oy
   const l = Math.hypot(dx, dy)
   if (l > FOLLOW_AT) {
     joy.ox += (dx / l) * (l - FOLLOW_AT)
     joy.oy += (dy / l) * (l - FOLLOW_AT)
     clampCenter()
-    dx = e.clientX - joy.ox
-    dy = e.clientY - joy.oy
+    dx = e.clientX - offsetX - joy.ox
+    dy = e.clientY - offsetY - joy.oy
   }
   joy.dx = dx
   joy.dy = dy
@@ -133,12 +138,13 @@ onBeforeUnmount(() => {
       @pointermove="onMove"
       @pointerup="onUp"
       @pointercancel="onUp"
+      @lostpointercapture="onUp"
       @contextmenu.prevent
     >
       <div v-if="!touched" class="joy-hint" aria-hidden="true">
         <div class="ring" />
         <div class="knob" />
-        <span>按住拖曳游動</span>
+        <span>拖曳游動，拖出圈衝刺</span>
       </div>
       <div v-if="joy.id !== -1" class="joy" :style="{ left: joy.ox + 'px', top: joy.oy + 'px' }">
         <div class="ring" :class="{ boosting }" />
@@ -159,7 +165,6 @@ onBeforeUnmount(() => {
     </div>
     <div v-if="skill" class="buttons">
       <button
-        v-if="skill"
         type="button"
         class="skill"
         :class="{ ready: !skillCd }"
@@ -226,8 +231,7 @@ onBeforeUnmount(() => {
   margin-bottom: 0;
   border-radius: 50%;
   border: 2px solid var(--line-2);
-  background:
-    conic-gradient(rgba(10, 12, 16, 0.7) var(--cd), transparent 0), var(--glass-strong);
+  background: conic-gradient(rgba(10, 12, 16, 0.7) var(--cd), transparent 0), var(--glass-strong);
   color: var(--ink);
   font-size: 14px;
   font-weight: 800;

@@ -91,7 +91,10 @@ onBeforeUnmount(() => window.removeEventListener('pointerdown', onDown, true))
   z-index: 20;
 }
 .settings.beside {
-  right: calc(190px + var(--safe-r));
+  position: relative;
+  top: auto;
+  right: auto;
+  pointer-events: auto;
 }
 .map-btn {
   position: absolute;
@@ -110,7 +113,8 @@ onBeforeUnmount(() => window.removeEventListener('pointerdown', onDown, true))
   transition: transform 0.3s ease;
 }
 .gear.on {
-  transform: rotate(60deg);
+  color: var(--accent-ink);
+  background: var(--accent);
 }
 .menu {
   position: absolute;
@@ -185,11 +189,35 @@ onBeforeUnmount(() => window.removeEventListener('pointerdown', onDown, true))
 .switch:checked::after {
   transform: translateX(16px);
 }
-/* 手機：排在雷達正下方，不跟左上的狀態卡搶位置 */
-@media (max-width: 640px) {
-  .settings.beside {
-    top: calc(140px + var(--safe-t));
-    right: calc(14px + var(--safe-r));
+
+.settings {
+  display: flex;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--glass-strong);
+  backdrop-filter: var(--blur);
+  gap: 2px;
+}
+.map-btn,
+.gear {
+  position: static;
+  border: none;
+  background: transparent;
+}
+.menu {
+  top: 52px;
+  background: var(--glass-strong);
+  backdrop-filter: var(--blur);
+}
+.row {
+  min-height: 44px;
+  box-sizing: border-box;
+}
+@media (max-width: 820px), (max-height: 500px) {
+  .settings.beside .menu {
+    max-height: calc(100dvh - 186px - var(--safe-t) - var(--safe-b));
+    overflow: auto;
   }
 }
 </style>
