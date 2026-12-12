@@ -53,6 +53,7 @@ const BIOME_COLOR: Readonly<Record<Biome, string>> = {
   icecave: '#bfe8ff',
   seacave: '#c8b898',
   glowcave: '#5effd0',
+  wreckhold: '#a0623a',
 }
 
 const cells = computed<[number, number]>(() => {

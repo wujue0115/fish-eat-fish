@@ -364,6 +364,7 @@ const RICHNESS: Readonly<Record<Biome, number>> = {
   icecave: 0.3,
   seacave: 0.55,
   glowcave: 0.35,
+  wreckhold: 0.5,
   bluehole: 0.3,
   slope: 0.3,
   ocean: 0.25,

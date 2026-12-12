@@ -30,6 +30,7 @@ export const BIOME_INTRO: Readonly<Record<Biome, string>> = {
   icecave: '冰山底下的洞，冰壁透著藍光',
   seacave: '海浪在岸邊岩壁鑿出的洞，洞口透著光',
   glowcave: '牆上長滿會發光的藻類和菌類，像滿天星斗',
+  wreckhold: '沉在深處的船艙，一間間艙房只靠窄門相通，大魚擠不進來',
 }
 
 /** 圖鑑裡的生態域分類：牠有指定生態域就歸到那幾個；沒有指定的是「到處都有」。 */

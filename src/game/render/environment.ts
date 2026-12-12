@@ -138,6 +138,7 @@ const CAVE_PROP_COUNT: Readonly<Record<CaveBiome, number>> = {
   icecave: 24,
   seacave: 10,
   glowcave: 30,
+  wreckhold: 0,
 }
 /** 每種洞窟的造景組成（t 是 0..1 的亂數）。 */
 const CAVE_PROP_MIX: Readonly<Record<CaveBiome, (t: number) => CaveProp>> = {
@@ -168,6 +169,7 @@ const CAVE_PROP_MIX: Readonly<Record<CaveBiome, (t: number) => CaveProp>> = {
   seacave: (t) => (t < 0.3 ? 'stalactite' : t < 0.7 ? 'rock' : 'none'),
   glowcave: (t) =>
     t < 0.25 ? 'stalactite' : t < 0.4 ? 'stalagmite' : t < 0.6 ? 'crystal' : 'mushroom',
+  wreckhold: () => 'none',
 }
 /** 冷水珊瑚（如 Lophelia）：白色、奶油色與橘色。 */
 const COLD_CORAL = [0xf5f0e6, 0xffd9b8, 0xff8a5c, 0xffb38a].map((h) => new THREE.Color(h))

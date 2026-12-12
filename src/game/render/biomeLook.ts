@@ -119,6 +119,8 @@ export const BIOME_LOOKS: Readonly<Record<Biome, BiomeLook>> = {
     particleSize: 1.3,
     particleAmount: 1.6,
   }),
+  // 沉船艙：鏽色的暗水，漂著鐵鏽和木屑
+  wreckhold: look({ water: 0x1a140e, tint: 0.35, particle: 0xc08a5a, particleAmount: 0.9 }),
 }
 
 /** 平滑過渡中的氣氛（顏色用 THREE.Color 才能插值）。 */

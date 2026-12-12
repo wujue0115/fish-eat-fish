@@ -8,6 +8,7 @@ import {
   mapHash,
   seabedY,
   SPAWN_POINT,
+  wreckAt,
 } from './terrain'
 
 /**
@@ -32,6 +33,8 @@ let cacheSeed = -1
 
 /** 某個位置的遺跡屬於哪一卷；不是特別的地方就是 null。 */
 function siteAt(x: number): { site: RelicSite; y: number } | null {
+  // 沉船上的遺跡另外安排（船殼裡外都不是放石碑的地方）
+  if (wreckAt(x)) return null
   const c = column(x)
   const bounds = caveBounds(x)
   if (hasRoof(c) && bounds) {

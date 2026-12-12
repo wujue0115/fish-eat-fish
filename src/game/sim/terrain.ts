@@ -20,6 +20,7 @@ export function setMapSeed(seed: number): void {
   if (seed === mapSeed) return
   mapSeed = seed
   caveCache.clear()
+  wreckCache.clear()
 }
 
 /** 地形用的雜訊都加上地圖種子。 */
@@ -59,9 +60,20 @@ const SAFE_HALF = 450
 
 /**
  * 外側海床的高度（y，負值），不含洞窟。大尺度上是淺海陸棚、斜坡與深海平原交錯，
- * 深海平原上偶爾有海溝。
+ * 深海平原上偶爾有海溝。沉船底下與周圍一小段被整平，船身斜躺在上面。
  */
 export function seabedY(x: number): number {
+  const base = baseSeabed(x)
+  const w = wreckBedNear(x)
+  if (!w) return base
+  const len = w.x1 - w.x0
+  const line = lerp(w.k0, w.k1, clamp01((x - w.x0) / len)) + 1
+  const out = Math.max(w.x0 - x, x - w.x1, 0)
+  return lerp(base, line, smoothstep(WRECK_BED, 0, out))
+}
+
+/** 沒有沉船整平之前的海床（洞窟、沉船的位置都用它來決定，免得互相牽動）。 */
+function baseSeabed(x: number): number {
   const t = deepness(x)
   // 離出生點越遠，深海平原越深
   const far = smoothstep(3500, 14000, Math.abs(x))
@@ -228,11 +240,11 @@ const caveCache = new Map<number, CaveDef | null>()
 function caveLength(c: number, x0: number): number {
   const len = 220 + hash2(c, 0, 602) ** 2 * 900
   if (hash2(c, 0, 620) > 0.45) return len
-  const s0 = seabedY(x0)
+  const s0 = baseSeabed(x0)
   let best = len
   let drop = 0
   for (let l = 450; l <= CAVE_CELL - 150; l += 50) {
-    const d = s0 - seabedY(x0 + l)
+    const d = s0 - baseSeabed(x0 + l)
     if (d > drop) {
       drop = d
       best = l
@@ -263,8 +275,8 @@ function caveInCell(c: number): CaveDef | null {
 function makeCave(c: number, x0: number, x1: number): CaveDef {
   const h = (k: number) => hash2(c, k, 630)
   const len = x1 - x0
-  const s0 = seabedY(x0)
-  const s1 = seabedY(x1)
+  const s0 = baseSeabed(x0)
+  const s1 = baseSeabed(x1)
   const theme: CaveTheme = isIcy(x0)
     ? 'ice'
     : len < 340 && s0 > -60 && s1 > -60 && h(0) < 0.7
@@ -390,7 +402,7 @@ function makeCave(c: number, x0: number, x1: number): CaveDef {
 
 /** 洞窟在 x 處的洞頂高度（不含氣室）：沿著兩端入口的連線，往下潛、上下彎，豎井處往下掉。 */
 function caveCeil(cave: CaveDef, x: number): number {
-  const seabed = seabedY(x)
+  const seabed = baseSeabed(x)
   const len = cave.x1 - cave.x0
   const u = (x - cave.x0) / len
   const ue = Math.min(0.2, 40 / len)
@@ -480,6 +492,8 @@ function pinchAt(cave: CaveDef, half: number, u: number): number {
  * 或在深處有一整片地底海。
  */
 export function column(x: number, out: Column = sharedColumn): Column {
+  const wreck = wreckAt(x)
+  if (wreck) return wreckColumn(wreck, x, out)
   const seabed = seabedY(x)
   out.seabed = seabed
   out.cave = false
@@ -578,6 +592,7 @@ export type CaveBiome =
   | 'icecave'
   | 'seacave'
   | 'glowcave'
+  | 'wreckhold'
 
 const THEME_BIOME: Readonly<Record<CaveTheme, CaveBiome>> = {
   limestone: 'cave',
@@ -596,6 +611,7 @@ export function caveBounds(x: number): { x0: number; x1: number } | null {
 
 /** 洞窟裡的生態域：看洞窟的種類，洞室裡則是晶洞、大洞室或地底海。 */
 export function caveBiomeAt(x: number): CaveBiome {
+  if (wreckAt(x)) return 'wreckhold'
   const cave = caveInCell(Math.floor(x / CAVE_CELL))
   if (!cave || x <= cave.x0 || x >= cave.x1) return 'cave'
   const ch = chamberAt(cave, (x - cave.x0) / (cave.x1 - cave.x0))
@@ -699,6 +715,7 @@ export const BIOME_NAMES: Readonly<Record<Biome, string>> = {
   icecave: '冰洞',
   seacave: '海蝕洞',
   glowcave: '發光洞',
+  wreckhold: '沉船艙',
 }
 
 /** 極地海域：遠方的一大片冷水區，海面漂著冰山。 */
@@ -828,4 +845,271 @@ export function zoneIndexAt(depth: number): number {
   let idx = 0
   for (let i = 0; i < ZONES.length; i++) if (depth >= ZONES[i]!.top) idx = i
   return idx
+}
+
+const WRECK_CELL = 1200
+
+/**
+ * 可以游進去的沉船：貨輪是又長又高的鋼殼，底下是大貨艙，甲板上有貨艙口；
+ * 古帆船是比較短的木船，兩層甲板，船尾樓裡是船長室。
+ */
+export type WreckKind = 'freighter' | 'galleon'
+
+/**
+ * 一艘沉船。位置以「離船尾幾公尺」(s) 表示：船尾是完整、實心收尾的一端，
+ * 船頭那一端斷掉了，沒有甲板，是主要的入口。
+ */
+export interface WreckDef {
+  x0: number
+  x1: number
+  kind: WreckKind
+  seed: number
+  /** 船頭在右邊（x1 那一端）。 */
+  bowRight: boolean
+  /** 兩端龍骨（船底外側）的高度：船身是直的，順著兩端的海床斜躺。 */
+  k0: number
+  k1: number
+  /** 龍骨到主甲板頂的高度。 */
+  height: number
+  /** 船底、主甲板、中層甲板的厚度。 */
+  hull: number
+  deck: number
+  tween: number
+  /** 下層艙（貨艙）的高度；上層艙就是剩下的。 */
+  lower: number
+  /** 船尾收圓的長度。 */
+  stern: number
+  /** 船尾樓（貨輪的駕駛台、帆船的船尾樓）：離船尾 len 公尺內甲板抬高 rise。 */
+  castle: { len: number; rise: number }
+  /** 船頭斷掉的那一段長度：沒有甲板，直接看得到船艙。 */
+  breach: number
+  /** 艙壁：離船尾 s 公尺，上下兩層各有一扇貼著地板的門（門高幾公尺）。 */
+  bulkheads: readonly { s: number; low: number; up: number }[]
+  /** 甲板上的開口（貨艙口、被打穿的洞）：中心離船尾 s、半寬 w，往下一路通到貨艙。 */
+  hatches: readonly { s: number; w: number }[]
+  /** 中層甲板上的樓梯口：上下兩層在這裡相通。 */
+  wells: readonly { s: number; w: number }[]
+}
+
+/** 船尾內壁的厚度。 */
+const WRECK_WALL = 1.5
+/** 艙壁的半厚。 */
+const BULKHEAD_HALF = 0.6
+
+const wreckCache = new Map<number, WreckDef | null>()
+
+/** 沉船出現的機率：60 公尺以內的淺海沒有，越深越常見，深海平原上又少一點。 */
+function wreckChance(depth: number): number {
+  if (depth < 60) return 0
+  if (depth < 150) return 0.5
+  return depth < 700 ? 0.75 : 0.55
+}
+
+function wreckInCell(c: number): WreckDef | null {
+  const hit = wreckCache.get(c)
+  if (hit !== undefined) return hit
+  let def: WreckDef | null = null
+  const roll = hash2(c, 0, 759)
+  // 在格子裡試幾個位置，找一段夠平、沒有洞窟的海床
+  for (let k = 0; k < 12 && !def; k++) def = tryWreck(c, k, roll)
+  if (wreckCache.size > 4000) wreckCache.clear()
+  wreckCache.set(c, def)
+  return def
+}
+
+function tryWreck(c: number, k: number, roll: number): WreckDef | null {
+  const h = (i: number) => hash2(c, k * 64 + i, 760)
+  const kind: WreckKind = h(0) < 0.4 ? 'galleon' : 'freighter'
+  const freighter = kind === 'freighter'
+  const len = freighter ? 120 + h(1) * 70 : 50 + h(1) * 25
+  const x0 = c * WRECK_CELL + 60 + h(2) * (WRECK_CELL - len - 120)
+  const x1 = x0 + len
+  if (x1 > -SAFE_HALF - 250 && x0 < SAFE_HALF + 250) return null
+  const s0 = baseSeabed(x0)
+  const s1 = baseSeabed(x1)
+  const depth = -Math.max(s0, s1)
+  // 木造的古帆船只在大陸坡以上
+  if (!freighter && depth > 400) return null
+  if (roll >= wreckChance(depth)) return null
+  if (Math.abs(s1 - s0) > len * 0.3) return null
+  // 船身是直的，斜躺在兩端的海床上，船底下的海床會被整平（見 seabedY）；
+  // 起伏太大的地方（海溝、藍洞、山丘）整平起來太突兀，不放；深海又暗又空曠，可以放寬一點
+  const bumpy = depth > 700 ? 45 : 25
+  for (let x = x0 - WRECK_BED; x <= x1 + WRECK_BED; x += 5) {
+    const d = baseSeabed(x) - lerp(s0, s1, clamp01((x - x0) / len))
+    if (Math.abs(d) > bumpy) return null
+  }
+  // 不和洞窟重疊
+  for (let cc = Math.floor((x0 - 60) / CAVE_CELL); cc <= Math.floor((x1 + 60) / CAVE_CELL); cc++) {
+    const cave = caveInCell(cc)
+    if (cave && cave.x1 > x0 - 60 && cave.x0 < x1 + 60) return null
+  }
+
+  const height = freighter ? 16 + h(3) * 4 : 10.5 + h(3) * 2
+  const hull = freighter ? 1.2 : 1
+  const deck = freighter ? 1 : 0.7
+  const tween = freighter ? 0.7 : 0.6
+  const upper = freighter ? 4 + h(4) * 0.8 : 3.6 + h(4) * 0.6
+  const stern = freighter ? 7 : 5
+  const castle = {
+    len: len * (freighter ? 0.14 + h(5) * 0.04 : 0.22 + h(5) * 0.05),
+    rise: freighter ? 6 + h(6) * 2 : 3.5 + h(6),
+  }
+  const breach = freighter ? 10 + h(7) * 6 : 6 + h(7) * 4
+  const start = stern + WRECK_WALL
+  const bowEnd = len - breach
+
+  // 艙壁：船尾樓前面一定有一道（門比較小，裡面是駕駛台或船長室），之後每隔一段一道
+  const door = (i: number, lo: number, hi: number) => lo + h(i) * (hi - lo)
+  const bulkheads: { s: number; low: number; up: number }[] = [
+    freighter
+      ? { s: castle.len, low: door(8, 1.6, 2), up: door(9, 1.6, 2) }
+      : { s: castle.len, low: door(8, 1.2, 1.5), up: door(9, 1.2, 1.5) },
+  ]
+  const spacing = freighter ? 26 : 18
+  const room = bowEnd - 10 - castle.len
+  const n = Math.max(0, Math.min(freighter ? 3 : 1, Math.floor(room / spacing)))
+  for (let i = 0; i < n; i++) {
+    const s = castle.len + (room * (i + 1)) / (n + 1) + (h(10 + i) - 0.5) * 6
+    bulkheads.push(
+      freighter
+        ? { s, low: door(20 + i, 2.2, 3), up: door(30 + i, 1.8, 2.2) }
+        : { s, low: door(20 + i, 1.5, 1.9), up: door(30 + i, 1.4, 1.7) },
+    )
+  }
+  const nearBulkhead = (s: number, gap: number) => bulkheads.some((b) => Math.abs(b.s - s) < gap)
+
+  // 甲板開口：貨輪有兩個大貨艙口，帆船中段被打穿一個洞
+  const hatches: { s: number; w: number }[] = []
+  const nh = freighter ? 2 : 1
+  for (let i = 0; i < 12 && hatches.length < nh; i++) {
+    const w = freighter ? 3.5 + h(40 + i) * 1.5 : 1.8 + h(40 + i) * 1.2
+    const s = castle.len + 6 + w + h(50 + i) * Math.max(0, bowEnd - castle.len - 14 - 2 * w)
+    if (nearBulkhead(s, w + 4)) continue
+    if (hatches.some((o) => Math.abs(o.s - s) < o.w + w + 8)) continue
+    hatches.push({ s, w })
+  }
+  // 樓梯口：每一間沒有甲板開口的艙房都要有一個，上下兩層才走得通
+  const wells: { s: number; w: number }[] = []
+  const edges = [start, ...bulkheads.map((b) => b.s).sort((a, b) => a - b), bowEnd]
+  for (let i = 0; i + 1 < edges.length; i++) {
+    const a = edges[i]!
+    const b = edges[i + 1]!
+    if (hatches.some((o) => o.s > a && o.s < b)) continue
+    if (b - a < 10) continue
+    const w = 1.6
+    wells.push({ s: a + 4 + w + h(70 + i) * (b - a - 8 - 2 * w), w })
+  }
+
+  const bowRight = h(11) < 0.5
+  return {
+    x0,
+    x1,
+    kind,
+    seed: c,
+    bowRight,
+    k0: s0 - 1,
+    k1: s1 - 1,
+    height,
+    hull,
+    deck,
+    tween,
+    lower: height - hull - deck - tween - upper,
+    stern,
+    castle,
+    breach,
+    bulkheads,
+    hatches,
+    wells,
+  }
+}
+
+/** x 所在的沉船（不在沉船範圍裡是 null）。 */
+export function wreckAt(x: number): WreckDef | null {
+  const w = wreckInCell(Math.floor(x / WRECK_CELL))
+  return w && x > w.x0 && x < w.x1 ? w : null
+}
+
+/** [x0, x1] 之間的沉船。 */
+export function wrecksIn(x0: number, x1: number): WreckDef[] {
+  const out: WreckDef[] = []
+  for (let c = Math.floor(x0 / WRECK_CELL); c <= Math.floor(x1 / WRECK_CELL); c++) {
+    const w = wreckInCell(c)
+    if (w && w.x1 > x0 && w.x0 < x1) out.push(w)
+  }
+  return out
+}
+
+/** x 在沉船上離船尾幾公尺。 */
+export function wreckS(w: WreckDef, x: number): number {
+  return w.bowRight ? x - w.x0 : w.x1 - x
+}
+
+/** 沉船上離船尾 s 公尺處的 x。 */
+export function wreckX(w: WreckDef, s: number): number {
+  return w.bowRight ? w.x0 + s : w.x1 - s
+}
+
+/**
+ * 沉船所在的地形剖面：外側是船殼（甲板頂當作海床），裡面是船艙（洞窟的地板與洞頂），
+ * 中層甲板就像洞窟的岩島，把船艙分成上下兩層。船頭斷口與甲板開口沒有頂，可以直接游進去。
+ */
+function wreckColumn(w: WreckDef, x: number, out: Column): Column {
+  const len = w.x1 - w.x0
+  const s = wreckS(w, x)
+  const seabed = seabedY(x)
+  const keel = lerp(w.k0, w.k1, (x - w.x0) / len)
+  const top = keel + w.height + w.castle.rise * smoothstep(w.castle.len + 2, w.castle.len - 2, s)
+  // 船尾是圓的：從龍骨一路收到甲板的高度
+  const hullTop = keel + (top - keel) * Math.sin((Math.min(1, s / w.stern) * Math.PI) / 2)
+  out.cave = false
+  out.isle = false
+  out.seabed = Math.max(seabed, hullTop)
+  out.ceil = out.floor = out.air = out.isleTop = out.isleBottom = out.seabed
+  if (s < w.stern + WRECK_WALL) return out
+  out.cave = true
+  const bowEnd = len - w.breach
+  // 船頭斷口的地板，最後幾公尺接回外面的海床
+  const floor = lerp(keel + w.hull, seabed, smoothstep(len - 5, len, s))
+  out.floor = floor
+  const open = s > bowEnd || w.hatches.some((o) => Math.abs(s - o.s) < o.w)
+  if (open) {
+    // 沒有甲板：往上直通外面的海
+    out.seabed = out.ceil = out.air = out.isleTop = out.isleBottom = floor
+    return out
+  }
+  let ceil = top - w.deck
+  let isleBottom = floor + w.lower
+  const isleTop = isleBottom + w.tween
+  const isle = s < bowEnd - 1 && !w.wells.some((o) => Math.abs(s - o.s) < o.w)
+  // 艙壁：上下兩層各只留一扇貼著地板的門
+  for (const b of w.bulkheads) {
+    if (Math.abs(s - b.s) >= BULKHEAD_HALF) continue
+    if (isle) {
+      isleBottom = floor + b.low
+      ceil = Math.min(ceil, isleTop + b.up)
+    } else ceil = Math.min(ceil, floor + b.low)
+  }
+  out.ceil = out.air = ceil
+  out.isle = isle
+  out.isleBottom = isle ? isleBottom : floor
+  out.isleTop = isle ? isleTop : floor
+  return out
+}
+
+/** 沉船兩端往外再整平多遠（公尺）。 */
+const WRECK_BED = 40
+
+function clamp01(v: number): number {
+  return v < 0 ? 0 : v > 1 ? 1 : v
+}
+
+/** 海床被 x 附近的哪一艘沉船整平（含兩端外 WRECK_BED 公尺）。 */
+function wreckBedNear(x: number): WreckDef | null {
+  const c = Math.floor(x / WRECK_CELL)
+  for (const cc of [c, c - 1, c + 1]) {
+    const w = wreckInCell(cc)
+    if (w && x > w.x0 - WRECK_BED && x < w.x1 + WRECK_BED) return w
+  }
+  return null
 }
