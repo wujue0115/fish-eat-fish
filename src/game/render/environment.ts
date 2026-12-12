@@ -237,6 +237,11 @@ class PropKind {
   }
 }
 
+/** 石頭模型前後方向的半徑（每一單位縮放）。 */
+const ROCK_DEPTH = 1.45
+/** 石頭前緣至少離遊玩平面這麼遠。 */
+const ROCK_GAP = 1
+
 const weatherTmp = new THREE.Color()
 const FLASH_WATER = new THREE.Color(0xb8d4ff)
 
@@ -492,6 +497,8 @@ export class Environment {
     }
     const rock = (x: number, z: number, sc: number, mossy: boolean, shade: number, rot: number) => {
       col.setScalar(shade)
+      // 石頭前後的半徑大約 1.4 × sc：大石頭要往後推，前緣才不會凸到遊玩平面前面蓋住魚
+      z = Math.min(z, -ROCK_GAP - ROCK_DEPTH * sc)
       place(
         mossy ? k.rockMossy! : k.rockPlain!,
         x,
