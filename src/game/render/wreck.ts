@@ -13,6 +13,7 @@ import {
   wreckX,
   type WreckDef,
 } from '../sim/terrain'
+import { buildChest, type ChestView } from './chest'
 import { softGradient } from './style'
 
 /**
@@ -397,44 +398,9 @@ function buildPlate(w: WreckDef): { geo: THREE.BufferGeometry; tex: THREE.Canvas
 /** 寶箱在遊玩平面後面一點，魚游過去時在箱子前面。 */
 const CHEST_Z = -1.4
 
-/**
- * 寶箱：木頭箱身、金色的箍，蓋子的轉軸在後上緣。
- * 打開後蓋子掀起來，裡面的金光慢慢暗下去。
- */
-function buildChest(kind: WreckDef['kind'], depth: number) {
-  const wood = shade(kind === 'galleon' ? 0x6a4424 : 0x4a4e52, depth)
-  const band = shade(0xc89a3a, depth)
-  const group = new THREE.Group()
-  const body = new THREE.Mesh(
-    mergeGeometries([
-      box(0, 0.4, 0, 1.6, 0.8, 1, wood),
-      box(-0.55, 0.4, 0, 0.12, 0.82, 1.02, band),
-      box(0.55, 0.4, 0, 0.12, 0.82, 1.02, band),
-      box(0, 0.55, 0.51, 0.22, 0.26, 0.04, band),
-    ])!,
-    new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: softGradient() }),
-  )
-  // 蓋子：轉軸在後上緣（z = -0.5），往後掀開
-  const lid = new THREE.Mesh(
-    mergeGeometries([
-      box(0, 0.17, 0.5, 1.64, 0.34, 1.04, wood),
-      box(-0.55, 0.17, 0.5, 0.12, 0.36, 1.08, band),
-      box(0.55, 0.17, 0.5, 0.12, 0.36, 1.08, band),
-    ])!,
-    body.material,
-  )
-  lid.position.set(0, 0.8, -0.5)
-  // 箱子裡的金光（不受光照，深處也看得到）
-  const glowMat = new THREE.MeshBasicMaterial({ color: 0xffd76a })
-  const glow = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.12, 0.8), glowMat)
-  glow.position.set(0, 0.76, 0)
-  group.add(body, lid, glow)
-  return { group, lid, glowMat }
-}
-
 interface Built {
   fittings: THREE.Mesh
-  chest: ReturnType<typeof buildChest>
+  chest: ChestView
   /** 蓋子打開的程度，0 關著、1 全開。 */
   open: number
   plate: THREE.Mesh
@@ -480,9 +446,7 @@ export class Wrecks {
       // 寶箱：關著的時候蓋縫透出一閃一閃的金光；打開了蓋子往後掀、金光暗下去
       const want = this.chestsTaken.has(k) ? 1 : 0
       b.open += (want - b.open) * Math.min(1, dt * 3)
-      b.chest.lid.rotation.x = -b.open * 1.25
-      const pulse = 0.75 + 0.25 * Math.sin(this.time * 3 + k)
-      b.chest.glowMat.color.setRGB(1, 0.84, 0.42).multiplyScalar(pulse * (1 - b.open * 0.8))
+      b.chest.update(b.open, this.time, k % 97)
       const w = inside && inside.seed === k ? inside : null
       const target =
         w && focusY < wreckDeckTop(w, focusX) + 0.5 && focusY > wreckKeel(w, focusX)
@@ -509,7 +473,7 @@ export class Wrecks {
     })
     const plate = new THREE.Mesh(geo, plateMat)
     plate.frustumCulled = false
-    const chest = buildChest(w.kind, depth)
+    const chest = buildChest(w.kind)
     const c = wreckChest(w)
     chest.group.position.set(c.x, c.y - 0.6, CHEST_Z)
     // 跟著船身一起歪
@@ -521,11 +485,7 @@ export class Wrecks {
 
   private disposeOne(b: Built): void {
     this.scene.remove(b.fittings, b.plate, b.chest.group)
-    b.chest.group.traverse((o) => {
-      if (o instanceof THREE.Mesh) o.geometry.dispose()
-    })
-    ;(b.chest.lid.material as THREE.Material).dispose()
-    b.chest.glowMat.dispose()
+    b.chest.dispose()
     b.fittings.geometry.dispose()
     b.plate.geometry.dispose()
     b.plateMat.dispose()
