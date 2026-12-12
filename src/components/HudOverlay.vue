@@ -793,8 +793,18 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
   }
 }
 @media (max-height: 500px) {
+  /* 橫放的手機：左下角是搖桿，深度計改放在右邊、地圖和設定按鈕的下面 */
   .gauge {
-    display: none;
+    left: auto;
+    right: calc(28px + var(--safe-r));
+    top: calc(172px + var(--safe-t));
+    bottom: calc(110px + var(--safe-b));
+    height: auto;
+    transform: none;
+  }
+  .marker span {
+    left: auto;
+    right: 18px;
   }
   .center-stack {
     top: calc(10px + var(--safe-t));
@@ -892,7 +902,6 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
     width: var(--radar-size);
     height: var(--radar-size);
   }
-  .gauge,
   .hint {
     display: none;
   }
