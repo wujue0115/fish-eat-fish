@@ -3,7 +3,7 @@ import { biomeAt, BIOME_NAMES, seabedY, waterBiomeAt, type Biome } from '../terr
 
 describe('生態域', () => {
   it('出生點附近是一整片珊瑚礁', () => {
-    for (let x = -400; x <= 400; x += 20) expect(biomeAt(x)).toBe('reef')
+    for (let x = -200; x <= 200; x += 20) expect(biomeAt(x)).toBe('reef')
   })
 
   it('走遠一點每個海床生態域都找得到', () => {

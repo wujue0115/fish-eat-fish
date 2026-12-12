@@ -29,12 +29,13 @@ export function seabedY(x: number): number {
 
 /**
  * 紅樹林的程度 0..1：只看 x 的雜訊，不看海床（海床高度反過來要用它）。
- * 離出生點至少七百公尺，一段大約綿延幾百公尺。
+ * 離出生點至少三百五十公尺，一段大約綿延一兩百公尺。
  */
 export function mangroveAt(x: number): number {
-  return (
-    smoothstep(0.28, 0.45, valueNoise2(x * 0.0009, 6.1, 850)) * smoothstep(700, 1000, Math.abs(x))
-  )
+  // 第二層較密的雜訊把太長的紅樹林切成幾段
+  const big = smoothstep(0.4, 0.55, valueNoise2(x * 0.0024, 6.1, 850))
+  const cut = smoothstep(-0.25, 0.05, valueNoise2(x * 0.008, 6.3, 853))
+  return big * cut * smoothstep(350, 550, Math.abs(x))
 }
 
 const TRENCH_CELL = 2600
@@ -265,7 +266,7 @@ export const BIOME_NAMES: Readonly<Record<Biome, string>> = {
 /** 極地海域：遠方的一大片冷水區，海面漂著冰山。 */
 export function isIcy(x: number): boolean {
   // 冰海離出生的熱帶珊瑚礁很遠，中間隔著大片溫帶海域
-  return Math.abs(x) > 7000 && valueNoise2(x * 0.00016, 4.2, 830) > 0.3
+  return Math.abs(x) > 3500 && valueNoise2(x * 0.0004, 4.2, 830) > 0.3
 }
 
 const WHALE_CELL = 1500
@@ -282,22 +283,22 @@ export function biomeAt(x: number): Biome {
   const depth = -seabedY(x)
   if (isIcy(x) && depth < 900) return 'ice'
   if (depth < 150) {
-    // 出生點附近是一整片珊瑚礁；其他淺海生態域每片都綿延好幾百公尺，才有「身在某個生態圈」的感覺
-    if (Math.abs(x) < 450) return 'reef'
+    // 出生點附近是一片珊瑚礁；其他淺海生態域每片大約一兩百公尺，游一下就會換到下一區
+    if (Math.abs(x) < 220) return 'reef'
     if (mangroveAt(x) > 0.5 && depth < 60) return 'mangrove'
-    if (Math.abs(x) > 900 && valueNoise2(x * 0.0013, 7.3, 851) > 0.3) return 'wreck'
-    const n = valueNoise2(x * 0.0011, 0.5, 801) + valueNoise2(x * 0.0035, 1.5, 802) * 0.15
+    if (Math.abs(x) > 400 && valueNoise2(x * 0.006, 7.3, 851) > 0.35) return 'wreck'
+    const n = valueNoise2(x * 0.003, 0.5, 801) + valueNoise2(x * 0.009, 1.5, 802) * 0.35
     if (n < -0.55) return 'sand'
     return n < -0.3 ? 'meadow' : n < 0.05 ? 'reef' : n < 0.4 ? 'kelp' : 'rocky'
   }
   if (depth < 700) {
-    const n = valueNoise2(x * 0.003, 2.5, 803)
+    const n = valueNoise2(x * 0.007, 2.5, 803)
     return n > 0.25 ? 'sponge' : n < -0.3 ? 'coldcoral' : 'slope'
   }
   if (depth > 3000) return 'hadal'
   const wf = whaleFallAt(x)
   if (wf !== null && Math.abs(x - wf) < 70) return 'whalefall'
-  const n = valueNoise2(x * 0.0025, 3.5, 804)
+  const n = valueNoise2(x * 0.006, 3.5, 804)
   return n > 0.3 ? 'vents' : n < -0.35 ? 'seep' : 'plain'
 }
 
@@ -308,7 +309,7 @@ export function biomeAt(x: number): Biome {
 export function waterBiomeAt(x: number, depth: number): Biome {
   const floor = biomeAt(x)
   if (floor === 'ice' || depth > 200 || -seabedY(x) < 300) return floor
-  return valueNoise2(x * 0.0012, 8.7, 852) > 0.35 ? 'sargassum' : 'ocean'
+  return valueNoise2(x * 0.005, 8.7, 852) > 0.2 ? 'sargassum' : 'ocean'
 }
 
 /** 某個位置所在的生態域：洞窟裡就看洞窟的種類。 */
