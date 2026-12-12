@@ -109,8 +109,11 @@ export const PERKS: readonly Perk[] = [
 
 export const PERK_BY_ID: ReadonlyMap<PerkId, Perk> = new Map(PERKS.map((p) => [p.id, p]))
 
-/** 長到這些體長（公尺）時各挑一次天賦。 */
-export const PERK_LENGTHS: readonly number[] = [0.15, 0.25, 0.4, 0.6, 1, 1.6, 2.5, 4, 6, 9, 13]
+/**
+ * 長到這些體長（公尺）時各挑一次天賦。每一次大約要長到兩倍，
+ * 開局先專心學吃、學躲，越往後越難得，選起來也越有份量。
+ */
+export const PERK_LENGTHS: readonly number[] = [0.5, 1, 2, 4, 7, 12]
 
 /** 形態的基本能力疊上天賦。 */
 export function computeMods(form: FormId | undefined, perks: readonly PerkId[]): Mods {
