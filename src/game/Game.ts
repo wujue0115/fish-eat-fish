@@ -1,11 +1,11 @@
-import { Sfx } from './audio'
+import { Sfx, type MoodName } from './audio'
 import { Controls } from './input/controls'
 import { GameRenderer } from './render/renderer'
 import { clamp } from './sim/math'
 import { PLAYER_SPECIES, realLength, SPECIES } from './sim/species'
 import { clockText } from './sim/daylight'
 import { threatOf, type Threat } from './sim/threat'
-import { BIOME_NAMES, biomeHere, inCave, zoneIndexAt } from './sim/terrain'
+import { BIOME_NAMES, biomeHere, inCave, zoneIndexAt, type Biome } from './sim/terrain'
 import {
   PLAYER_START_SIZE,
   sonarRange,
@@ -70,6 +70,37 @@ const HURT_TEXT = {
 } as const
 
 const LOCAL_ID = 'local'
+
+/** 每個生態域的背景音樂；深海生態域的上層還是暮光層的音樂。 */
+const BIOME_MOOD: Record<Biome, MoodName> = {
+  reef: 'shallow',
+  meadow: 'shallow',
+  sand: 'shallow',
+  kelp: 'kelp',
+  rocky: 'kelp',
+  mangrove: 'mangrove',
+  wreck: 'wreck',
+  ocean: 'ocean',
+  sargassum: 'sargassum',
+  ice: 'ice',
+  slope: 'twilight',
+  sponge: 'twilight',
+  coldcoral: 'coldcoral',
+  plain: 'abyss',
+  vents: 'vents',
+  seep: 'seep',
+  whalefall: 'whalefall',
+  hadal: 'hadal',
+  cave: 'cave',
+  crystal: 'crystal',
+  cavern: 'cavern',
+}
+const DEEP_BIOMES: ReadonlySet<Biome> = new Set(['plain', 'vents', 'seep', 'whalefall', 'hadal'])
+
+function moodFor(biome: Biome, depth: number): MoodName {
+  if (DEEP_BIOMES.has(biome) && depth < 600) return 'twilight'
+  return BIOME_MOOD[biome]
+}
 
 /** 雷達上各種生物的顏色（和魚身上的光暈同色）。 */
 const SONAR_COLORS: Record<Threat, string> = {
@@ -232,10 +263,7 @@ export class Game {
 
   /** 依所在位置換背景音樂的氣氛；被盯上、開始衝刺、附近有海鳥時播提示音。 */
   private updateAudio(me: Fish, dt: number): void {
-    const depth = -me.y
-    this.sfx.music.setMood(
-      inCave(me.x, me.y) ? 'cave' : depth < 120 ? 'shallow' : depth < 500 ? 'twilight' : 'abyss',
-    )
+    this.sfx.music.setMood(moodFor(biomeHere(me.x, me.y), -me.y))
     if (!this.active) {
       this.lastSize = me.size
       return

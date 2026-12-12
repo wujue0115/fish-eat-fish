@@ -481,7 +481,16 @@ interface Mood {
   seaVol: number
   /** 遠方類似鯨魚的長鳴出現的機率（每秒）。 */
   whale: number
+  /** 生態域的環境音與出現的頻率（每秒幾次）。 */
+  amb?: Ambience
+  ambRate?: number
 }
+
+/**
+ * 環境音：shrimp 是槍蝦夾螯的劈啪聲（珊瑚礁、紅樹林），creak 是沉船木頭的低沉嘎吱聲，
+ * ice 是冰層裂開的脆響，rumble 是熱泉的低頻轟鳴，bubble 是冷泉冒出的一串氣泡。
+ */
+type Ambience = 'shrimp' | 'creak' | 'ice' | 'rumble' | 'bubble'
 
 /** 五聲音階組成的和弦音，循環週期參考《Music for Airports》的作法，取互質的長度。 */
 const PERIODS = [11.7, 13.9, 16.3, 17.9, 19.7, 21.1, 23.3, 26.1, 29.3]
@@ -497,6 +506,80 @@ const MOODS = {
     sea: 520,
     seaVol: 0.05,
     whale: 0,
+    amb: 'shrimp',
+    ambRate: 1.2,
+  },
+  // 溫帶海藻林與岩礁：G 調五聲，偏涼一點、清爽
+  kelp: {
+    notes: [55, 62, 64, 67, 69, 71, 74, 76, 79],
+    periods: PERIODS.map((p) => p * 0.7),
+    bright: 2000,
+    attack: 0.15,
+    release: 4,
+    sea: 480,
+    seaVol: 0.06,
+    whale: 0,
+  },
+  // 紅樹林：F 調、低一點的溫暖音色，慢；混濁的水裡偶爾有槍蝦聲
+  mangrove: {
+    notes: [53, 57, 60, 62, 65, 67, 69, 72],
+    periods: PERIODS.slice(0, 8).map((p) => p * 0.9),
+    bright: 1300,
+    attack: 0.35,
+    release: 4.5,
+    sea: 380,
+    seaVol: 0.06,
+    whale: 0,
+    amb: 'shrimp',
+    ambRate: 0.5,
+  },
+  // 沉船礁：D 多利安小調，神秘；船骸偶爾嘎吱作響
+  wreck: {
+    notes: [50, 57, 60, 62, 65, 69, 72, 74],
+    periods: PERIODS.slice(0, 8).map((p) => p * 0.95),
+    bright: 1300,
+    attack: 0.4,
+    release: 5,
+    sea: 360,
+    seaVol: 0.07,
+    whale: 0,
+    amb: 'creak',
+    ambRate: 0.12,
+  },
+  // 外洋：空曠，只有五度與九度的長音，遠方有鯨鳴
+  ocean: {
+    notes: [52, 59, 64, 66, 71, 76, 83],
+    periods: PERIODS.slice(0, 7).map((p) => p * 1.15),
+    bright: 2200,
+    attack: 0.7,
+    release: 7,
+    sea: 460,
+    seaVol: 0.07,
+    whale: 0.025,
+  },
+  // 馬尾藻海：A 利底亞，飄浮、夢幻
+  sargassum: {
+    notes: [57, 64, 69, 71, 75, 76, 81, 83],
+    periods: PERIODS.slice(0, 8).map((p) => p * 0.8),
+    bright: 2400,
+    attack: 0.25,
+    release: 5,
+    sea: 500,
+    seaVol: 0.06,
+    whale: 0.008,
+  },
+  // 冰海：稀疏的高音像冰晶，底下一個低音，偶爾冰層裂開
+  ice: {
+    notes: [50, 74, 79, 81, 86, 88, 93],
+    periods: PERIODS.slice(0, 7),
+    bright: 4200,
+    attack: 0.02,
+    release: 5,
+    sea: 420,
+    seaVol: 0.07,
+    whale: 0.01,
+    amb: 'ice',
+    ambRate: 0.1,
   },
   // 暮光層：B 小調五聲，慢一點、暗一點
   twilight: {
@@ -508,6 +591,65 @@ const MOODS = {
     sea: 340,
     seaVol: 0.06,
     whale: 0.015,
+  },
+  // 冷水珊瑚林：暮光層的音再暖一點
+  coldcoral: {
+    notes: [45, 52, 57, 59, 64, 66, 71, 73],
+    periods: PERIODS.slice(0, 8).map((p) => p * 0.9),
+    bright: 1300,
+    attack: 0.5,
+    release: 5.5,
+    sea: 320,
+    seaVol: 0.06,
+    whale: 0.01,
+  },
+  // 熱泉：低沉、不安的小調，底下一直有轟鳴
+  vents: {
+    notes: [36, 43, 48, 51, 55, 58],
+    periods: PERIODS.slice(0, 6).map((p) => p * 1.2),
+    bright: 700,
+    attack: 1,
+    release: 6,
+    sea: 140,
+    seaVol: 0.15,
+    whale: 0,
+    amb: 'rumble',
+    ambRate: 0.15,
+  },
+  // 冷泉：暗暗的音，海床不時冒出一串氣泡
+  seep: {
+    notes: [41, 48, 53, 55, 60, 63],
+    periods: PERIODS.slice(0, 6).map((p) => p * 1.2),
+    bright: 900,
+    attack: 0.9,
+    release: 6,
+    sea: 200,
+    seaVol: 0.08,
+    whale: 0,
+    amb: 'bubble',
+    ambRate: 0.3,
+  },
+  // 鯨落：哀傷的小調，鯨鳴多一些
+  whalefall: {
+    notes: [43, 50, 55, 58, 62, 65],
+    periods: PERIODS.slice(0, 6).map((p) => p * 1.4),
+    bright: 800,
+    attack: 1.2,
+    release: 7,
+    sea: 220,
+    seaVol: 0.08,
+    whale: 0.05,
+  },
+  // 超深淵：幾乎什麼都沒有，只剩極低的音
+  hadal: {
+    notes: [33, 40, 45, 52],
+    periods: PERIODS.slice(0, 4).map((p) => p * 1.7),
+    bright: 500,
+    attack: 1.6,
+    release: 8,
+    sea: 160,
+    seaVol: 0.09,
+    whale: 0.01,
   },
   // 深淵：很少的音，大多是低音，偶爾有遠方的長鳴
   abyss: {
@@ -529,6 +671,28 @@ const MOODS = {
     release: 4,
     sea: 300,
     seaVol: 0.04,
+    whale: 0,
+  },
+  // 晶洞：玻璃般的高音
+  crystal: {
+    notes: [69, 74, 76, 81, 86, 88, 93],
+    periods: PERIODS.slice(0, 7).map((p) => p * 0.7),
+    bright: 3800,
+    attack: 0.02,
+    release: 4.5,
+    sea: 300,
+    seaVol: 0.04,
+    whale: 0,
+  },
+  // 地底大洞室：洞窟的音放慢，殘響更長
+  cavern: {
+    notes: [45, 52, 57, 59, 64, 69, 71],
+    periods: PERIODS.slice(0, 7).map((p) => p * 1.1),
+    bright: 1500,
+    attack: 0.3,
+    release: 7,
+    sea: 260,
+    seaVol: 0.05,
     whale: 0,
   },
 } as const satisfies Record<string, Mood>
@@ -650,6 +814,98 @@ export class Music {
       }
     }
     if (this.enabled && m.whale > 0 && Math.random() < m.whale * 0.25) this.whale(now + 0.2)
+    const amb: Mood = m
+    if (this.enabled && amb.amb && Math.random() < (amb.ambRate ?? 0) * 0.25)
+      this.ambience(amb.amb, now + 0.1 + Math.random() * 0.8)
+  }
+
+  /** 生態域的環境音，都很小聲、大多送進殘響。 */
+  private ambience(kind: Ambience, t: number): void {
+    const mix = this.mix!
+    const { ctx } = mix
+    const out = ctx.createGain()
+    const pan = ctx.createStereoPanner()
+    pan.pan.value = Math.random() * 1.6 - 0.8
+    out.connect(pan).connect(this.out!)
+    pan.connect(mix.reverb)
+    const noise = (at: number, dur: number, hp: number, vol: number) => {
+      const src = ctx.createBufferSource()
+      src.buffer = mix.noise
+      const f = ctx.createBiquadFilter()
+      f.type = 'highpass'
+      f.frequency.value = hp
+      const g = ctx.createGain()
+      g.gain.setValueAtTime(vol, at)
+      g.gain.exponentialRampToValueAtTime(0.0001, at + dur)
+      src.connect(f).connect(g).connect(out)
+      src.start(at, Math.random() * 2, dur + 0.02)
+    }
+    if (kind === 'shrimp') {
+      // 一小串很短的劈啪聲
+      const n = 3 + Math.floor(Math.random() * 6)
+      for (let i = 0; i < n; i++)
+        noise(t + Math.random() * 0.6, 0.006, 3500, 0.06 + Math.random() * 0.06)
+    } else if (kind === 'ice') {
+      // 冰裂：一聲脆響，接著一個往下掉的高音
+      noise(t, 0.05, 1800, 0.12)
+      const o = ctx.createOscillator()
+      o.frequency.setValueAtTime(2600 + Math.random() * 800, t)
+      o.frequency.exponentialRampToValueAtTime(900, t + 0.5)
+      const g = ctx.createGain()
+      g.gain.setValueAtTime(0.025, t)
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6)
+      o.connect(g).connect(out)
+      o.start(t)
+      o.stop(t + 0.65)
+    } else if (kind === 'creak') {
+      // 木頭嘎吱：低音的三角波慢慢滑動，經過低通
+      const o = ctx.createOscillator()
+      o.type = 'triangle'
+      const f0 = 70 + Math.random() * 50
+      o.frequency.setValueAtTime(f0, t)
+      o.frequency.linearRampToValueAtTime(f0 * (1.3 + Math.random() * 0.4), t + 1.2)
+      o.frequency.linearRampToValueAtTime(f0 * 0.9, t + 2)
+      const lp = ctx.createBiquadFilter()
+      lp.type = 'lowpass'
+      lp.frequency.value = 500
+      lp.Q.value = 4
+      const g = ctx.createGain()
+      g.gain.setValueAtTime(0, t)
+      g.gain.linearRampToValueAtTime(0.035, t + 0.4)
+      g.gain.linearRampToValueAtTime(0, t + 2.1)
+      o.connect(lp).connect(g).connect(out)
+      o.start(t)
+      o.stop(t + 2.2)
+    } else if (kind === 'rumble') {
+      // 熱泉噴發：一陣低頻的轟鳴慢慢起來又消失
+      const src = ctx.createBufferSource()
+      src.buffer = mix.noise
+      const lp = ctx.createBiquadFilter()
+      lp.type = 'lowpass'
+      lp.frequency.value = 90
+      const g = ctx.createGain()
+      g.gain.setValueAtTime(0, t)
+      g.gain.linearRampToValueAtTime(0.25, t + 1)
+      g.gain.linearRampToValueAtTime(0, t + 3.5)
+      src.connect(lp).connect(g).connect(out)
+      src.start(t, Math.random() * 2, 3.6)
+    } else {
+      // 冷泉：一串往上冒的小氣泡（音高往上滑的正弦波）
+      const n = 3 + Math.floor(Math.random() * 4)
+      for (let i = 0; i < n; i++) {
+        const at = t + i * (0.07 + Math.random() * 0.08)
+        const f = 350 + Math.random() * 350
+        const o = ctx.createOscillator()
+        o.frequency.setValueAtTime(f, at)
+        o.frequency.exponentialRampToValueAtTime(f * 1.8, at + 0.05)
+        const g = ctx.createGain()
+        g.gain.setValueAtTime(0.03, at)
+        g.gain.exponentialRampToValueAtTime(0.0001, at + 0.07)
+        o.connect(g).connect(out)
+        o.start(at)
+        o.stop(at + 0.08)
+      }
+    }
   }
 
   /**
