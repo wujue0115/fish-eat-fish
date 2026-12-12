@@ -1153,7 +1153,7 @@ export class World {
   }
 
   /**
-   * 玩家碰到別的生物但沒被吃、也沒吃掉對方時：撞到大魚的身體會扣血彈開，
+   * 玩家碰到別的生物但沒被吃、也沒吃掉對方時：碰到身體只會輕輕彈開，不受傷；
    * 碰到有毒的生物（自己吞不下牠）會被螫、中毒扣血。
    */
   private resolveContacts(events: WorldEvent[]): void {
@@ -1165,13 +1165,28 @@ export class World {
         if (wouldEat(p, o)) continue
         const osp = SPECIES[o.species]!
         const venomous = hasTrait(osp, 'venom')
-        const big = o.size * 0.8 >= p.size
-        if (!venomous && !big) continue
         if (!bodiesTouch(p, o) && !bodiesTouch(o, p)) continue
-        this.prick(p, o, events, venomous ? 'venom' : 'bump')
-        break
+        if (venomous) {
+          this.prick(p, o, events, 'venom')
+          break
+        }
+        // 碰到吃不下的魚的身體：不受傷，只是輕輕彈開一點
+        this.nudge(p, o)
       }
     }
+  }
+
+  /** p 碰到 o 的身體：沿著兩者連線輕輕推開，不扣血、不麻痺。 */
+  private nudge(p: Fish, o: Fish): void {
+    const dx = p.x - o.x
+    const dy = p.y - o.y
+    const d = Math.hypot(dx, dy) || 1
+    const push = playerSpeed(p.size) * 0.35
+    // 只在還朝著對方靠近時才推，已經在分開就不用再推
+    const along = (p.vx * dx + p.vy * dy) / d
+    if (along >= push) return
+    p.vx += (dx / d) * (push - along)
+    p.vy += (dy / d) * (push - along)
   }
 
   private eat(e: Fish, o: Fish, events: WorldEvent[]): void {

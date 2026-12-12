@@ -86,7 +86,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
       </div>
       <div class="tip">
         <span class="ico warn"><UiIcon name="heart" :size="18" fill /></span>
-        <p>大魚的<b>嘴</b>咬到你就完了，撞到牠身體會扣血</p>
+        <p>大魚的<b>嘴</b>咬到你就完了，碰到身體只會輕輕彈開</p>
       </div>
       <div class="tip">
         <span class="ico dots"><i class="r" /><i class="y" /><i class="p" /></span>

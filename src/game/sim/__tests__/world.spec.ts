@@ -465,7 +465,7 @@ describe('World', () => {
     expect(w.depthRange(lantern)[0]).toBe(0)
   })
 
-  it('大魚要用嘴咬到才會吃掉玩家，撞到牠的身體只會扣血', () => {
+  it('大魚要用嘴咬到才會吃掉玩家，碰到牠的身體只會輕輕彈開、不受傷', () => {
     const w = emptyWorld()
     const p = w.addPlayer('p1', { x: 0, y: -30 })
     p.shield = 0
@@ -477,8 +477,10 @@ describe('World', () => {
     const ev = w.step(1 / 60, new Map([['p1', { x: 0, y: 0, boost: false }]]))
     expect(ev.some((e) => e.type === 'playerDied')).toBe(false)
     expect(p.alive).toBe(true)
-    expect(p.hp).toBeLessThan(1)
-    expect(ev.some((e) => e.type === 'hurt' && e.kind === 'bump')).toBe(true)
+    expect(p.hp).toBe(1)
+    expect(ev.some((e) => e.type === 'hurt')).toBe(false)
+    // 鯊魚在右邊：玩家被輕輕往左推開
+    expect(p.vx).toBeLessThan(0)
   })
 
   it('掠食者的嘴碰到玩家就直接吃掉', () => {
@@ -523,12 +525,11 @@ describe('World', () => {
 
     p.hp = 0.1
     p.hurtTimer = 0
-    const shark = w.spawnFish(key('great-white'), p.x + 4, p.y, 5, 1)
-    shark.vx = 0.01
-    shark.restTime = 100
+    const jelly = w.spawnFish(key('box-jelly'), p.x + 0.3, p.y, 1, 1)
+    jelly.vx = jelly.vy = 0
     p.vx = p.vy = 0
     const ev = w.step(1 / 60, new Map([['p1', { x: 0, y: 0, boost: false }]]))
-    expect(ev.some((e) => e.type === 'playerDied' && e.killerSpecies === shark.species)).toBe(true)
+    expect(ev.some((e) => e.type === 'playerDied' && e.killerSpecies === jelly.species)).toBe(true)
     expect(p.alive).toBe(false)
   })
 
