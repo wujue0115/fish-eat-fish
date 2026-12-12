@@ -303,6 +303,9 @@ export function canEat(eater: Fish, prey: Fish): boolean {
   return wouldEat(eater, prey) && prey.puff < PUFF_GUARD
 }
 
+/** 海鳥最多衝進水面下幾公尺（潛水很深的鳥在遊戲裡也只衝一下就浮上來）。 */
+const BIRD_DIVE_MAX = 6
+
 /** 小地圖（雷達）看得到的半徑：大約畫面寬度的三、四倍，只預告附近的動靜。 */
 export function sonarRange(size: number): number {
   return 40 + size * 5
@@ -662,7 +665,7 @@ export class World {
         o.size > f.size * 1.15 &&
         (o.playerId !== null || osp.hunter) &&
         // 海鳥只威脅得到靠近水面的魚
-        (osp.habitat !== 'air' || f.y > -(osp.dive ?? 1) - 2)
+        (osp.habitat !== 'air' || f.y > -Math.min(osp.dive ?? 1, BIRD_DIVE_MAX) - 2)
       if (dangerous && (puffer || shocker) && f.stun <= 0) {
         // 天敵靠太近：河豚膨脹，電鰻放電
         const close = d < f.size * 2 + o.size
@@ -834,14 +837,18 @@ export class World {
     f.restTime = Math.max(0, f.restTime - dt)
     this.tickTimers(f, dt)
     const k = Math.min(1, dt * 3)
+    const underwater = f.y < surfaceTop(f.size)
     if (f.stun > 0) {
-      f.vy -= airGravity(f.size) * 0.5 * dt
+      // 被電暈：在空中往下掉，在水裡靠羽毛的浮力漂上去（鳥不會沉到海底）
+      if (underwater) f.vy += (3 - f.vy) * k
+      else f.vy -= airGravity(f.size) * 0.5 * dt
       return
     }
     const prey = f.targetId >= 0 ? this.byId.get(f.targetId) : undefined
-    const dive = sp.dive ?? 1
+    // 鳥只衝進水面下幾公尺就浮上來，不會在水裡游來游去
+    const dive = Math.min(sp.dive ?? 1, BIRD_DIVE_MAX)
     const preyOk = !!prey && prey.alive && prey.y > -dive - 1 && canEat(f, prey)
-    if (f.y < surfaceTop(f.size)) {
+    if (underwater) {
       // 剛衝進水裡：還有一點時間追獵物
       if (preyOk && f.leap > 0 && f.y > -dive) {
         f.leap -= dt
@@ -856,14 +863,14 @@ export class World {
       f.leap = 0
       f.targetId = -1
       f.vx += (f.wanderDir * sp.speed * 0.2 - f.vx) * k
-      f.vy += (sp.speed * 0.6 - f.vy) * k
+      f.vy += (Math.max(6, sp.speed) - f.vy) * k
       return
     }
     let tx: number
     let ty: number
     if (preyOk) {
       // 俯衝：瞄準獵物稍微前方；入水後還能追一小段（潛得越深的鳥追越久）
-      f.leap = 0.4 + dive * 0.12
+      f.leap = 0.25 + dive * 0.06
       tx = prey!.x + prey!.vx * 0.3 - f.x
       ty = prey!.y - f.y
       const d = Math.hypot(tx, ty) || 1
@@ -888,7 +895,7 @@ export class World {
     let bestD = Infinity
     for (const o of this.grid.query(f.x, f.y - reach * 0.5, reach, this.queryBuf)) {
       if (SPECIES[o.species]!.habitat === 'air') continue
-      if (o.y < -(sp.dive ?? 1) || o.y > 0.5 || !canEat(f, o)) continue
+      if (o.y < -Math.min(sp.dive ?? 1, BIRD_DIVE_MAX) || o.y > 0.5 || !canEat(f, o)) continue
       const d = Math.abs(o.x - f.x) + Math.abs(o.y - f.y) * 0.5
       if (d < bestD) {
         bestD = d
