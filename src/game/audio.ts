@@ -279,6 +279,19 @@ export class Sfx {
     this.bubbles(t + 0.05, 6 + Math.round(s * 12), 0.45, 1.5, 6, 0.08)
   }
 
+  /**
+   * 雷聲：一聲低沉的轟隆，接著拖長的悶響。vol 0..1：在深處聽起來小聲，
+   * delay 是閃電之後幾秒才傳到（隔著水和距離）。
+   */
+  thunder(vol: number, delay = 0): void {
+    const t = this.now()
+    if (t === null || vol <= 0.02) return
+    const s = t + delay
+    this.thump(s, 90, 38, 0.9, 0.5 * vol)
+    this.hiss(s, 0.5, 'lowpass', 900, 160, 0.6, 0.35 * vol, 0.01)
+    this.hiss(s + 0.15, 2.2, 'lowpass', 420, 70, 0.5, 0.3 * vol, 0.25)
+  }
+
   /** 河豚鼓起來：一顆大泡泡「啵」地往上滑。 */
   pop(): void {
     const t = this.now()

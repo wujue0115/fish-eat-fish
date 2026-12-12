@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { SNOW_TEMP, type Weather } from '../sim/weather'
 import { hash2, lerp, smoothstep } from '../sim/math'
 import {
   backdropFloorY,
@@ -13,6 +14,7 @@ import {
   cavePinchAt,
   type CaveBiome,
   biomeHere,
+  surfaceTemp,
   waterBiomeAt,
   whaleFallAt,
   getMapSeed,
@@ -234,6 +236,9 @@ class PropKind {
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true
   }
 }
+
+const weatherTmp = new THREE.Color()
+const FLASH_WATER = new THREE.Color(0xb8d4ff)
 
 export class Environment {
   private readonly hemi = new THREE.HemisphereLight(0xdff6ff, 0x24405a, 1.3)
@@ -1245,6 +1250,9 @@ export class Environment {
     cave: number,
     phase: number,
     light: number,
+    weather: Weather,
+    flash: number,
+    bolt: number,
   ): void {
     const depth = Math.max(0, -focus.y)
     const deep = this.u.uDeep.value
@@ -1275,13 +1283,22 @@ export class Environment {
       .lerp(NIGHT_WATER, night * 0.88 * sunlit)
       .lerp(DUSK_WATER, dusk * 0.18)
       .lerp(CAVE_WATER, cave * 0.85)
+    // 陰天、下雨時淺海的水褪成暗一點的灰藍；閃電時亮一下
+    const gloom = weather.cloud * sunlit * (1 - cave)
+    const lum = this.fogColor.r * 0.3 + this.fogColor.g * 0.59 + this.fogColor.b * 0.11
+    weatherTmp.setRGB(lum * 0.55, lum * 0.68, lum * 0.8)
+    this.fogColor.lerp(weatherTmp, gloom * 0.45)
+    this.fogColor.lerp(FLASH_WATER, flash * (1 - smoothstep(0, 80, depth)) * (1 - cave) * 0.35)
     const fog = this.scene.fog as THREE.Fog
     fog.color.copy(this.fogColor)
     fog.near = dist * lerp(0.85, 0.9, cave)
     fog.far = dist + lerp(lerp(150, 70, smoothstep(0, 500, depth)), 60, cave) * L.clarity
     ;(this.scene.background as THREE.Color).copy(this.fogColor)
 
-    const dim = lerp(1, lerp(0.2, 1, light), sunlit)
+    // 陰天、下雨時淺海暗一點；閃電時海面附近亮一下
+    const near = (1 - smoothstep(0, 80, depth)) * (1 - cave)
+    const dim =
+      lerp(1, lerp(0.2, 1, light) * (1 - weather.cloud * 0.45), sunlit) + flash * near * 0.9
     this.hemi.intensity = lerp(1.4, 0.06, smoothstep(0, 450, depth)) * (1 - cave * 0.75) * dim
     // 白天是太陽，黃昏偏橘，夜裡換成淡淡的藍色月光
     this.sun.color
@@ -1289,7 +1306,10 @@ export class Environment {
       .lerp(SUN_DUSK, dusk)
       .lerp(MOON, smoothstep(0.4, 0.9, night))
     this.sun.intensity =
-      lerp(1.7, 0, smoothstep(0, 320, depth)) * (1 - cave * 0.9) * lerp(0.1, 1, light)
+      lerp(1.7, 0, smoothstep(0, 320, depth)) *
+      (1 - cave * 0.9) *
+      lerp(0.1, 1, light) *
+      (1 - weather.cloud * 0.6)
     this.sun.position.set(focus.x + 20, 0, 60)
     this.sun.target.position.set(focus.x, focus.y - 100, 0)
 
@@ -1345,10 +1365,20 @@ export class Environment {
       halfH,
       phase,
       light,
+      weather,
+      flash,
+      1 - smoothstep(SNOW_TEMP - 1, SNOW_TEMP + 1, surfaceTemp(focus.x)),
+      bolt,
     )
     this.seabed.update(focus.x)
     this.wrecks.update(focus.x, focus.y, dt)
-    this.updateRays(focus, depth, stableW, Math.max(cave, night), L.rays)
+    this.updateRays(
+      focus,
+      depth,
+      stableW,
+      Math.max(cave, night),
+      L.rays * (1 - weather.cloud * 0.8),
+    )
     this.refreshProps(focus.x)
   }
 }

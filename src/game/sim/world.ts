@@ -1,5 +1,6 @@
 import { profileHalfHeight, snoutReach } from './bodyShape'
 import { dayPhase, daylight } from './daylight'
+import { lightningAt, STORM_DEPTH, weatherAt, type Weather } from './weather'
 import { bigEnoughToEat, dangerAt, eatsFish, growthCapAt, preyRatio, sizeLimitAt } from './threat'
 import { clamp, hash2, lerp, mulberry32, smoothstep } from './math'
 import { hasTrait, PACE, PLAYER_SPECIES, sizeAt, SPECIES, type Species } from './species'
@@ -816,6 +817,37 @@ export class World {
     return daylight(this.phase)
   }
 
+  /** 現在的天氣（整片海都一樣）。 */
+  get weather(): Weather {
+    if (this.weatherTime !== this.time) {
+      this.weatherNow = weatherAt(this.time, this.seed)
+      this.weatherTime = this.time
+    }
+    return this.weatherNow
+  }
+  private weatherNow: Weather = weatherAt(0, 0)
+
+  /** 閃電的亮度 0..1（暴風雨時才有）。 */
+  get lightning(): number {
+    return lightningAt(this.time, this.seed, this.weather.storm)
+  }
+  private weatherTime = NaN
+
+  /**
+   * 暴風雨時海面附近的水流（每秒幾個遊戲單位）：越靠近海面越急，十公尺以下就沒有了；
+   * 魚越快越不怕，最多推得動自己全速的三成五，用力游還是游得回去。洞裡不受影響。
+   */
+  private stormDrift(f: Fish, sp: Species): number {
+    const w = this.weather
+    if (w.storm <= 0 || f.y < -STORM_DEPTH || f.y > 0) return 0
+    if (inCave(f.x, f.y)) return 0
+    const k = w.storm * (1 + f.y / STORM_DEPTH)
+    const top = f.playerId !== null ? playerSpeed(f.size) : topSpeed(sp, f.size)
+    // 海面的浪一陣一陣的：強弱隨時間和位置起伏
+    const gust = 0.7 + 0.3 * Math.sin(this.time * 0.9 + f.x * 0.05)
+    return w.wind * k * gust * Math.min(3, top * 0.35)
+  }
+
   /** 這種生物現在醒著（夜行性的白天休息、日行性的晚上休息）。 */
   awake(sp: Species): boolean {
     if (sp.active === 'night') return this.light < 0.6
@@ -981,7 +1013,7 @@ export class World {
       this.integrate(f, dt, events)
       if (f.playerId !== null) continue
       const sp = SPECIES[f.species]!
-      if (!sp.biomes && sp.habitat !== 'cave') continue
+      if (!sp.biomes && !sp.temp && sp.habitat !== 'cave') continue
       if (habitatAllows(sp, f.x, f.y) || !habitatAllows(sp, f.px, f.py)) continue
       // 追獵或逃跑也不能越界，掉頭回到原水域。
       f.x = f.px
@@ -1971,7 +2003,7 @@ export class World {
         events.push({ type: 'splash', x: f.x, size: f.size, speed: Math.abs(f.vy) })
       return
     }
-    const nx = f.x + f.vx * dt
+    const nx = f.x + (f.vx + this.stormDrift(f, sp)) * dt
     const where = this.fits(f.size, nx, f.y)
     // 前方的地面（洞裡也看洞頂）比 MAX_CLIMB 還陡就是一面牆：水平方向停住，
     // 不能直接把魚推到牆頂上（看起來像被彈上去）。緩坡照樣順著滑過去
@@ -2678,6 +2710,10 @@ export class World {
     let total = 0
     const biome = waterBiomeAt(x, 0)
     const sst = surfaceTemp(x)
+    // 下雨、起霧時海鳥少，暴風雨裡幾乎看不到
+    const w = this.weather
+    const flying = (1 - w.rain * 0.7) * (1 - w.storm * 0.9) * (1 - w.fog * 0.5)
+    if (this.rng() > flying) return 0
     const weights = SPECIES.map((sp) => {
       if (sp.habitat !== 'air') return 0
       if (sp.temp && (sst < sp.temp[0] || sst > sp.temp[1])) return 0

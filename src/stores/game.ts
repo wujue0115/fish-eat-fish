@@ -178,6 +178,8 @@ export const useGameStore = defineStore('game', () => {
     wreck: false,
     biome: '',
     temp: 28,
+    weather: 'clear',
+    weatherName: '晴天',
     clock: '',
     hp: 1,
     hpMax: 100,

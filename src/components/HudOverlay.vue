@@ -23,6 +23,13 @@ const sizeText = computed(() =>
   store.hud.size < 1 ? String(Math.round(store.hud.size * 100)) : store.hud.size.toFixed(2),
 )
 const sizeUnit = computed(() => (store.hud.size < 1 ? 'cm' : 'm'))
+/** 天氣圖示：晴天看日夜，下的是雪就用雪花。 */
+const weatherIcon = computed(() => {
+  const w = store.hud.weather
+  if (w === 'clear') return store.hud.night ? 'moon' : 'sun'
+  if (w === 'rain' && store.hud.weatherName.includes('雪')) return 'snow'
+  return w === 'cloudy' ? 'cloud' : w
+})
 const zoneName = computed(() =>
   store.hud.wreck
     ? '沉船'
@@ -180,7 +187,9 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
         <span class="num">{{ Math.round(store.hud.depth) }} m</span>
         <span v-if="store.hud.biome">· {{ store.hud.biome }}</span>
         <span class="num" title="水溫">· {{ store.hud.temp }}°C</span>
-        <span>· <UiIcon :name="store.hud.night ? 'moon' : 'sun'" :size="11" /></span>
+        <span :title="store.hud.weatherName"
+          >· <UiIcon :name="weatherIcon" :size="11" /> {{ store.hud.weatherName }}</span
+        >
         <span v-if="isDev" class="num fps">{{ store.hud.fps }}fps</span>
       </div>
       <div

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { boltX } from '../sim/weather'
 import { clamp, smoothstep } from '../sim/math'
 import { hasTrait, PLAYER_SPECIES, SPECIES, type Species } from '../sim/species'
 import { caveDarkness, floorY, inCave } from '../sim/terrain'
@@ -444,6 +445,9 @@ export class GameRenderer {
       this.cave,
       world.phase,
       world.light,
+      world.weather,
+      world.lightning,
+      boltX(world.time),
     )
     // 衝刺：尾巴冒泡、身旁掠過速度線，鏡頭視角稍微張開，有往前衝的感覺
     const boosting = !!focusFish && focusFish.alive && focusFish.boosting && !hideFocus

@@ -5,6 +5,7 @@ import { GameRenderer } from './render/renderer'
 import { clamp } from './sim/math'
 import { PLAYER_SPECIES, realLength, SPECIES } from './sim/species'
 import { clockText } from './sim/daylight'
+import { SNOW_TEMP, weatherName, type WeatherKind } from './sim/weather'
 import { growthCapAt, threatOf } from './sim/threat'
 import {
   BIOME_NAMES,
@@ -13,6 +14,7 @@ import {
   getMapSeed,
   inCave,
   setMapSeed,
+  surfaceTemp,
   waterTemp,
   wreckAt,
   wreckChest,
@@ -84,6 +86,9 @@ export interface HudState {
   biome: string
   /** 所在位置的水溫（°C）。 */
   temp: number
+  /** 天氣。 */
+  weather: WeatherKind
+  weatherName: string
   /** 時刻「06:30」與是不是夜裡。 */
   clock: string
   night: boolean
@@ -943,6 +948,33 @@ export class Game {
   }
 
   /** 依所在位置換背景音樂的氣氛；被盯上、開始衝刺、附近有海鳥時播提示音。 */
+  /** 天氣：打雷、天氣變壞的提示。 */
+  private weatherFx(me: Fish): void {
+    const w = this.world.weather
+    const flash = this.world.lightning
+    // 閃電亮起的那一刻打雷：在海面附近最響，越深越悶；洞裡聽不到
+    if (flash > 0.5 && this.lastFlash <= 0.5 && !inCave(me.x, me.y)) {
+      const depth = Math.max(0, -me.y)
+      this.sfx.thunder(Math.max(0, 1 - depth / 120), 0.25 + Math.random() * 0.6)
+    }
+    this.lastFlash = flash
+    if (w.kind !== this.lastWeather) {
+      const snow = surfaceTemp(me.x) < SNOW_TEMP
+      if (w.kind === 'storm')
+        this.hooks.onTip?.(
+          snow
+            ? '暴風雪來了：海面的浪又大又急，潛到十公尺以下就不會被沖走'
+            : '暴風雨來了：海面的浪又大又急，潛到十公尺以下就不會被沖走',
+        )
+      else if (w.kind === 'fog') this.hooks.onTip?.('起霧了：海面上什麼都看不清楚')
+      else if (w.kind === 'rain' && this.lastWeather !== 'storm')
+        this.hooks.onTip?.(snow ? '下雪了，海鳥都躲起來了' : '下雨了，海鳥都躲起來了')
+      this.lastWeather = w.kind
+    }
+  }
+  private lastFlash = 0
+  private lastWeather: WeatherKind = 'clear'
+
   private updateAudio(me: Fish, dt: number): void {
     this.sfx.music.setMood(moodFor(biomeHere(me.x, me.y), -me.y))
     if (!this.active) {
@@ -951,6 +983,7 @@ export class Game {
     }
     this.exploreTip(me, dt)
     this.journey(me, dt)
+    this.weatherFx(me)
     // 每長大一公尺響一聲
     if (Math.floor(me.size) > Math.floor(this.lastSize)) this.sfx.grow()
     this.lastSize = me.size
@@ -1050,6 +1083,8 @@ export class Game {
       biome: me.y > 0 ? '海面上' : BIOME_NAMES[biomeHere(me.x, me.y)],
       temp: Math.round(waterTemp(me.x, Math.min(me.y, 0))),
       clock: clockText(this.world.phase),
+      weather: this.world.weather.kind,
+      weatherName: weatherName(this.world.weather.kind, surfaceTemp(me.x) < SNOW_TEMP),
       night: this.world.light < 0.5,
       stamina: me.stamina,
       tired: me.tired,
