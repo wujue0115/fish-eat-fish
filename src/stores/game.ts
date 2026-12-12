@@ -1,11 +1,12 @@
 import { defineStore } from 'pinia'
 import { reactive, ref } from 'vue'
-import type { DeathInfo, HudState } from '@/game/Game'
+import type { DeathInfo, HudState, RunSave } from '@/game/Game'
 import { PLAYER_SPECIES, SPECIES } from '@/game/sim/species'
 
 const BEST_KEY = 'fish-eat-fish:best'
 const DEX_KEY = 'fish-eat-fish:dex'
 const SETTINGS_KEY = 'fish-eat-fish:settings'
+const RUN_KEY = 'fish-eat-fish:run'
 
 /** 聲音設定：背景音樂與音效各自的開關。 */
 interface Settings {
@@ -38,6 +39,19 @@ function readDex(): DexRecord {
     return { seen, eaten }
   } catch {
     return { seen: [], eaten: {} }
+  }
+}
+
+/** 上一局還沒結束的進度。 */
+function readRun(): RunSave | null {
+  try {
+    const raw = JSON.parse(localStorage.getItem(RUN_KEY) ?? 'null') as Partial<RunSave> | null
+    if (!raw) return null
+    const nums = [raw.x, raw.y, raw.size, raw.hp, raw.score, raw.kills, raw.time]
+    if (!nums.every((n) => typeof n === 'number' && Number.isFinite(n))) return null
+    return raw as RunSave
+  } catch {
+    return null
   }
 }
 
@@ -74,6 +88,18 @@ export const useGameStore = defineStore('game', () => {
   const newBest = ref(false)
   const dex = reactive<DexRecord>(readDex())
   const settings = reactive<Settings>(readSettings())
+  /** 可以繼續的進度。 */
+  const run = ref<RunSave | null>(readRun())
+
+  function saveRun(save: RunSave | null): void {
+    run.value = save
+    try {
+      if (save) localStorage.setItem(RUN_KEY, JSON.stringify(save))
+      else localStorage.removeItem(RUN_KEY)
+    } catch {
+      // 無痕模式等情況存不了，忽略
+    }
+  }
 
   function saveSettings(): void {
     try {
@@ -157,6 +183,8 @@ export const useGameStore = defineStore('game', () => {
     newBest,
     dex,
     settings,
+    run,
+    saveRun,
     toggleMusic,
     toggleSfx,
     discovery,

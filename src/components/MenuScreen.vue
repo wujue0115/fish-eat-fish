@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted } from 'vue'
+import { computed, onBeforeUnmount, onMounted } from 'vue'
+import type { RunSave } from '@/game/Game'
+import { realLength } from '@/game/sim/species'
 import UiIcon from './UiIcon.vue'
 
 const props = defineProps<{
@@ -8,14 +10,25 @@ const props = defineProps<{
   error: string
   dexFound: number
   dexTotal: number
+  /** 上一局沒結束的存檔，有的話可以繼續。 */
+  saved: RunSave | null
 }>()
-const emit = defineEmits<{ start: []; dex: [] }>()
+const emit = defineEmits<{ start: []; continue: []; dex: [] }>()
+
+const savedText = computed(() => {
+  const s = props.saved
+  if (!s) return ''
+  const len = realLength(s.size)
+  const size = len < 1 ? `${Math.round(len * 100)} cm` : `${len.toFixed(1)} m`
+  return `${size} · 深 ${Math.round(Math.max(0, -s.y))} m · ${s.score.toLocaleString()} 分`
+})
 
 function onKey(e: KeyboardEvent): void {
   if (props.error) return
   if (e.code === 'Enter' || e.code === 'Space') {
     e.preventDefault()
-    emit('start')
+    if (props.saved) emit('continue')
+    else emit('start')
   }
 }
 onMounted(() => window.addEventListener('keydown', onKey))
@@ -33,10 +46,19 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
       <p v-if="error" class="error glass">你的瀏覽器無法啟動 WebGL：{{ error }}</p>
       <template v-else>
-        <button class="btn btn-primary start" @click="emit('start')">
+        <template v-if="saved">
+          <button class="btn btn-primary start" @click="emit('continue')">
+            <UiIcon name="play" :size="18" fill />繼續潛水
+          </button>
+          <p class="saved num">{{ savedText }}</p>
+          <button class="btn restart" @click="emit('start')">
+            <UiIcon name="refresh" :size="16" />重新開始
+          </button>
+        </template>
+        <button v-else class="btn btn-primary start" @click="emit('start')">
           <UiIcon name="play" :size="18" fill />開始潛水
         </button>
-        <p v-if="!isTouch" class="enter">或按 <kbd>Enter</kbd></p>
+        <p v-if="!isTouch" class="enter">按 <kbd>Enter</kbd> {{ saved ? '繼續' : '開始' }}</p>
 
         <div class="row">
           <button class="btn dex" @click="emit('dex')">
@@ -177,6 +199,18 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 .count small {
   font-weight: 500;
   color: var(--ink-3);
+}
+.saved {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--ink-2);
+  text-shadow: 0 1px 3px rgba(0, 20, 40, 0.5);
+}
+.restart {
+  margin-top: 10px;
+  padding: 8px 16px;
+  font-size: 14px;
+  gap: 6px;
 }
 .best {
   display: inline-flex;

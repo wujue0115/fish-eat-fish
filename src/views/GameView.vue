@@ -31,6 +31,7 @@ onMounted(() => {
         onDiscover: store.discover,
         onEat: store.recordEat,
         onNotice: store.warn,
+        onSave: store.saveRun,
       },
       isTouch,
     )
@@ -41,6 +42,9 @@ onMounted(() => {
   game.value.setUnlocked(store.dex.seen)
   // 開發模式下方便在主控台除錯，例如傳送到深海
   if (import.meta.env.DEV) (window as unknown as { __game: Game }).__game = game.value
+  // 切到背景或關掉頁面前先存一次
+  document.addEventListener('visibilitychange', saveNow)
+  window.addEventListener('pagehide', saveNow)
   observer = new ResizeObserver(() => game.value?.resize(el.clientWidth, el.clientHeight))
   observer.observe(el)
   game.value.resize(el.clientWidth, el.clientHeight)
@@ -52,14 +56,29 @@ watchEffect(() => {
   game.value?.setSfx(store.settings.sfx)
 })
 
+function saveNow(): void {
+  game.value?.saveNow()
+}
+
 onBeforeUnmount(() => {
+  document.removeEventListener('visibilitychange', saveNow)
+  window.removeEventListener('pagehide', saveNow)
   observer?.disconnect()
   game.value?.dispose()
 })
 
 function start(): void {
+  // 重新開始：放棄上一局的存檔
+  store.saveRun(null)
   store.play()
   game.value?.begin()
+}
+
+function continueRun(): void {
+  const save = store.run
+  if (!save) return start()
+  store.play()
+  game.value?.resume(save)
 }
 
 function respawn(): void {
@@ -93,7 +112,9 @@ function closeDex(): void {
       :error="webglError"
       :dex-found="store.dex.seen.length"
       :dex-total="dexTotal"
+      :saved="store.run"
       @start="start"
+      @continue="continueRun"
       @dex="openDex"
     />
     <DeathScreen

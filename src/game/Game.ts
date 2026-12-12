@@ -57,7 +57,24 @@ export interface GameHooks {
   onEat?(species: number): void
   /** 畫面上方的警告提示（被刺傷、中毒、麻痺）。 */
   onNotice?(text: string): void
+  /** 每隔幾秒存一次進度（死掉時傳 null，清掉存檔）。 */
+  onSave?(save: RunSave | null): void
 }
+
+/** 一局遊戲的存檔：重新整理頁面後可以從這裡繼續。 */
+export interface RunSave {
+  x: number
+  y: number
+  size: number
+  hp: number
+  score: number
+  kills: number
+  /** 世界時間（決定日夜）。 */
+  time: number
+}
+
+/** 自動存檔的間隔（秒）。 */
+const SAVE_EVERY = 5
 
 /** 受傷時的提示文字。 */
 const HURT_TEXT = {
@@ -135,6 +152,7 @@ export class Game {
   private sonar: HTMLCanvasElement | null = null
   private lastFish: Fish | undefined
   private readonly inputs = new Map<string, PlayerInput>()
+  private saveTimer = SAVE_EVERY
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -162,6 +180,49 @@ export class Game {
     this.world.respawnPlayer(LOCAL_ID)
     this.active = true
     this.controls.enabled = true
+  }
+
+  /** 從存檔繼續：回到存檔時的位置、體型、血量、分數和時刻。 */
+  resume(save: RunSave): void {
+    void this.sfx.resume().then(() => this.sfx.open())
+    this.world.time = save.time
+    const f = this.world.respawnPlayer(LOCAL_ID)
+    f.x = f.px = save.x
+    f.y = f.py = save.y
+    f.size = save.size
+    f.hp = Math.max(0.2, save.hp)
+    f.shield = SPAWN_SHIELD
+    const ps = this.world.players.get(LOCAL_ID)
+    if (ps) {
+      ps.score = save.score
+      ps.kills = save.kills
+    }
+    this.lastSize = save.size
+    this.active = true
+    this.controls.enabled = true
+    this.saveTimer = SAVE_EVERY
+  }
+
+  /** 現在的進度（玩家活著、正在玩的時候才有）。 */
+  snapshot(): RunSave | null {
+    const f = this.world.playerFish(LOCAL_ID)
+    const ps = this.world.players.get(LOCAL_ID)
+    if (!this.active || !f || !f.alive || !ps) return null
+    return {
+      x: f.x,
+      y: f.y,
+      size: f.size,
+      hp: f.hp,
+      score: ps.score,
+      kills: ps.kills,
+      time: this.world.time,
+    }
+  }
+
+  /** 立刻存一次（切到背景、關掉頁面時）。 */
+  saveNow(): void {
+    const snap = this.snapshot()
+    if (snap) this.hooks.onSave?.(snap)
   }
 
   /** 圖鑑裡已經有的魚種（魚種 key）。 */
@@ -253,6 +314,12 @@ export class Game {
 
     if (focus) this.updateAudio(focus, dt)
 
+    this.saveTimer -= dt
+    if (this.saveTimer <= 0) {
+      this.saveTimer = SAVE_EVERY
+      this.saveNow()
+    }
+
     this.hudTimer -= dt
     if (this.hudTimer <= 0 && focus) {
       this.hudTimer = 0.1
@@ -320,6 +387,8 @@ export class Game {
     this.active = false
     this.controls.enabled = false
     this.sfx.death()
+    // 死了就沒有可以繼續的進度
+    this.hooks.onSave?.(null)
     this.hooks.onDeath({
       killer: SPECIES[killerSpecies]?.name ?? '未知生物',
       score: ps?.score ?? 0,
