@@ -1,9 +1,19 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowRef,
+  useTemplateRef,
+  watch,
+} from 'vue'
 import { type Group, PLAYER_SPECIES, SPECIES, type Species } from '@/game/sim/species'
 import UiIcon from './UiIcon.vue'
 import { DEX_ZONES, dexZone, GROUP_NAMES, lengthText, TRAIT_INFO } from '@/game/dexInfo'
-import { speciesPortraits } from '@/game/render/portraits'
+import { cachedPortraits, onPortraits, requestPortraits } from '@/game/render/portraits'
+import { type Biome, BIOME_NAMES } from '@/game/sim/terrain'
 import { useGameStore } from '@/stores/game'
 
 const emit = defineEmits<{ close: [] }>()
@@ -35,20 +45,52 @@ const found = computed(() => entries.value.filter((e) => e.seen).length)
 /** 分類頁籤：全部，或某一類生物。 */
 const groups = Object.keys(GROUP_NAMES) as Group[]
 const tab = ref<Group | 'all'>('all')
+/** 生態域篩選：全部、某個生態域，或「到處都有」（不限生態域的物種）。 */
+const biome = ref<Biome | 'all' | 'any'>('all')
+/** 搜尋：比對名字（還沒收集的只比對編號，免得被搜尋爆雷）。 */
+const query = ref('')
+const biomes = (Object.keys(BIOME_NAMES) as Biome[]).filter((b) =>
+  SPECIES.some((sp) => sp.biomes?.includes(b)),
+)
 const grid = useTemplateRef<HTMLElement>('grid')
-watch(tab, () => grid.value?.scrollTo({ top: 0 }))
+watch([tab, biome, query], () => grid.value?.scrollTo({ top: 0 }))
+
+function inBiome(e: Entry): boolean {
+  if (biome.value === 'all') return true
+  if (biome.value === 'any') return !e.sp.biomes?.length
+  return e.sp.biomes?.includes(biome.value) ?? false
+}
+function matches(e: Entry): boolean {
+  const q = query.value.trim().toLowerCase()
+  if (!q) return true
+  if (String(e.no).padStart(3, '0').includes(q)) return true
+  return e.seen && (e.sp.name.toLowerCase().includes(q) || e.sp.key.includes(q))
+}
+/** 套用生態域與搜尋後的清單（頁籤的數量也跟著變）。 */
+const filtered = computed(() => entries.value.filter((e) => inBiome(e) && matches(e)))
 const shown = computed(() =>
-  tab.value === 'all' ? entries.value : entries.value.filter((e) => e.sp.group === tab.value),
+  tab.value === 'all' ? filtered.value : filtered.value.filter((e) => e.sp.group === tab.value),
 )
 function countOf(g: Group): [number, number] {
-  const list = entries.value.filter((e) => e.sp.group === g)
+  const list = filtered.value.filter((e) => e.sp.group === g)
   return [list.filter((e) => e.seen).length, list.length]
 }
+const filteredFound = computed(() => filtered.value.filter((e) => e.seen).length)
 
-// 肖像分批渲染，讓圖鑑先顯示出來
-const portraits = shallowRef<readonly string[]>([])
+// 肖像捲到哪畫到哪：卡片進入畫面才排進去畫
+const portraits = shallowRef<ReadonlyMap<number, string>>(new Map(cachedPortraits()))
 const selected = ref<Entry | null>(null)
 let stopPortraits: (() => void) | null = null
+let seenObserver: IntersectionObserver | null = null
+
+function observeCards(): void {
+  const root = grid.value
+  if (!root || !seenObserver) return
+  seenObserver.disconnect()
+  for (const el of root.querySelectorAll('[data-index]')) seenObserver.observe(el)
+}
+watch(shown, () => void nextTick(observeCards))
+watch(selected, (e) => e && requestPortraits([e.index]))
 
 function depthText(sp: Species): string {
   if (sp.habitat === 'cave') return '只在洞窟裡'
@@ -70,17 +112,26 @@ function onKey(e: KeyboardEvent): void {
 }
 onMounted(() => {
   window.addEventListener('keydown', onKey)
-  requestAnimationFrame(() => {
-    try {
-      stopPortraits = speciesPortraits((urls) => (portraits.value = urls))
-    } catch {
-      // 無法建立額外的 WebGL context 時就不顯示肖像
-    }
-  })
+  stopPortraits = onPortraits((urls) => (portraits.value = new Map(urls)))
+  seenObserver = new IntersectionObserver(
+    (list) => {
+      const want = list
+        .filter((x) => x.isIntersecting)
+        .map((x) => Number((x.target as HTMLElement).dataset.index))
+      try {
+        if (want.length) requestPortraits(want)
+      } catch {
+        // 無法建立額外的 WebGL context 時就不顯示肖像
+      }
+    },
+    { root: grid.value, rootMargin: '200px 0px' },
+  )
+  observeCards()
 })
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKey)
   stopPortraits?.()
+  seenObserver?.disconnect()
 })
 </script>
 
@@ -102,15 +153,34 @@ onBeforeUnmount(() => {
       </header>
       <nav class="tabs">
         <button :class="{ on: tab === 'all' }" @click="tab = 'all'">
-          全部 <small class="num">{{ found }}/{{ entries.length }}</small>
+          全部 <small class="num">{{ filteredFound }}/{{ filtered.length }}</small>
         </button>
-        <button v-for="g in groups" :key="g" :class="{ on: tab === g }" @click="tab = g">
+        <button
+          v-for="g in groups"
+          v-show="countOf(g)[1] > 0"
+          :key="g"
+          :class="{ on: tab === g }"
+          @click="tab = g"
+        >
           {{ GROUP_NAMES[g] }} <small class="num">{{ countOf(g)[0] }}/{{ countOf(g)[1] }}</small>
         </button>
       </nav>
 
+      <div class="filters">
+        <label class="search">
+          <UiIcon name="search" :size="16" />
+          <input v-model="query" type="search" placeholder="搜尋名字或編號" />
+        </label>
+        <select v-model="biome" aria-label="依生態域篩選">
+          <option value="all">所有生態域</option>
+          <option v-for="b in biomes" :key="b" :value="b">{{ BIOME_NAMES[b] }}</option>
+          <option value="any">到處都有</option>
+        </select>
+      </div>
+
+      <p v-if="!shown.length" class="empty">找不到符合的生物</p>
       <ul ref="grid" class="grid">
-        <li v-for="e in shown" :key="e.sp.key">
+        <li v-for="e in shown" :key="e.sp.key" :data-index="e.index">
           <button
             class="card"
             :class="{ locked: !e.seen }"
@@ -119,7 +189,7 @@ onBeforeUnmount(() => {
           >
             <span class="no num">{{ String(e.no).padStart(3, '0') }}</span>
             <span class="pic">
-              <img v-if="portraits[e.index]" :src="portraits[e.index]" alt="" />
+              <img v-if="portraits.get(e.index)" :src="portraits.get(e.index)" alt="" />
             </span>
             <span class="name">{{ e.seen ? e.sp.name : '尚未發現' }}</span>
             <span class="zone">{{ e.zone }}</span>
@@ -138,7 +208,7 @@ onBeforeUnmount(() => {
         </button>
         <span class="no num">No.{{ String(selected.no).padStart(3, '0') }}</span>
         <div class="big-pic">
-          <img v-if="portraits[selected.index]" :src="portraits[selected.index]" alt="" />
+          <img v-if="portraits.get(selected.index)" :src="portraits.get(selected.index)" alt="" />
         </div>
         <h3>{{ selected.sp.name }}</h3>
         <p class="tags">
@@ -245,6 +315,57 @@ h2 {
   display: block;
   height: 100%;
   background: linear-gradient(90deg, var(--gold), var(--accent));
+}
+.filters {
+  flex: none;
+  display: flex;
+  gap: 8px;
+  padding: 0 24px 10px;
+}
+.search {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--ink-2);
+}
+.search input,
+.filters select {
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  outline: none;
+}
+.search input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 0;
+}
+.search input::placeholder {
+  color: var(--ink-3, rgba(255, 255, 255, 0.45));
+}
+.filters select {
+  flex: none;
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  cursor: pointer;
+}
+.filters select option {
+  color: #0c2236;
+}
+.empty {
+  margin: 24px;
+  text-align: center;
+  color: var(--ink-2);
 }
 .tabs {
   flex: none;
@@ -487,6 +608,7 @@ dd {
     padding: 16px 12px 10px 16px;
   }
   .tabs,
+  .filters,
   .grid,
   .foot {
     padding-left: 14px;
