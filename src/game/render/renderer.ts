@@ -306,6 +306,12 @@ export class GameRenderer {
     this.camera.updateProjectionMatrix()
   }
 
+  /** 世界座標投影到畫面上（-1..1，往右、往上為正；超出 ±1 就在畫面外）。 */
+  worldToNdc(x: number, y: number): { x: number; y: number } {
+    this.v.set(x, y, 0).project(this.camera)
+    return { x: this.v.x, y: this.v.y }
+  }
+
   /** 螢幕座標投影到遊玩平面（z = 0）上的世界座標。 */
   screenToWorld(clientX: number, clientY: number): { x: number; y: number } | null {
     const rect = this.renderer.domElement.getBoundingClientRect()

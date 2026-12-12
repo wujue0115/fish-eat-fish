@@ -1362,13 +1362,13 @@ export class World {
     const minR = anywhere ? (3 + anchor.size) * smallScale(anchor.size) : spawnMin
     const ahead = Math.abs(anchor.vx) > 1 ? Math.sign(anchor.vx) : 0
     const side = ahead !== 0 && this.rng() < 0.75 ? ahead : this.rng() < 0.5 ? -1 : 1
-    const x = anchor.x + side * (minR + this.rng() * (pop - minR))
+    let x = anchor.x + side * (minR + this.rng() * (pop - minR))
     // 上下不要散太開：大部分的魚在玩家附近的水層，畫面裡才看得到
     const wantY = anchor.y + (this.rng() * 2 - 1) * pop * 0.3
     const [lo, hi] = waterSpan(x, wantY, span)
     if (hi - lo < 3) return 0
     const cave = hi < 0
-    const y = clamp(wantY, lo + 1.5, hi - 1.5)
+    let y = clamp(wantY, lo + 1.5, hi - 1.5)
     // 靠近海面時偶爾換成一群海鳥（晚上少很多；真實的海鳥數量比魚少得多）
     if (!cave && anchor.y > -80 && this.rng() < 0.025 * (0.15 + 0.85 * this.light))
       return this.spawnBirds(anchor, x, anywhere, anchors)
@@ -1387,6 +1387,14 @@ export class World {
     )
     if (species < 0) return 0
     const sp = SPECIES[species]!
+    // 吃得下玩家的掠食者放得比一般的魚遠（約兩倍），玩家才有時間看到警告、逃開
+    // （底棲的伏擊型不追人，留在原地）
+    if (eatsFish(sp) && sp.maxSize * preyRatio(sp) >= anchor.size && !cave && !sp.bottom) {
+      x = anchor.x + side * (Math.max(minR, spawnMin) * 2 + this.rng() * pop * 0.4)
+      const [lo2, hi2] = waterSpan(x, y, span)
+      if (hi2 < 0 || hi2 - lo2 < 3) return 0
+      y = clamp(y, lo2 + 1.5, hi2 - 1.5)
+    }
     const group = sp.school ? 4 + Math.floor(this.rng() * 9) : 1
     const dir = this.rng() < 0.5 ? -1 : 1
     const spread = Math.min(1 + sp.size * 2, cave ? (hi - lo) * 0.4 : Infinity)

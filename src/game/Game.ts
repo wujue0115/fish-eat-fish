@@ -10,10 +10,14 @@ import {
   PLAYER_START_SIZE,
   sonarRange,
   SPAWN_SHIELD,
+  topSpeed,
   World,
   type Fish,
   type PlayerInput,
 } from './sim/world'
+
+/** 掠食者幾秒內就游得到你時開始示警。 */
+const WARN_SECONDS = 4
 
 export interface HudState {
   size: number
@@ -31,7 +35,12 @@ export interface HudState {
   stamina: number
   /** 血量 0..1。 */
   hp: number
+  /** 有吃得下你的掠食者靠近（幾秒內就游得到）。 */
   threat: boolean
+  /** 牠已經盯上你、正在追。 */
+  chased: boolean
+  /** 掠食者在畫面外時，畫面邊緣的警示箭頭（0..1 的畫面位置與指向角度）；在畫面內就是 null。 */
+  threatArrow: { x: number; y: number; angle: number } | null
   shield: boolean
   /** 中毒中（變慢、不能衝刺）。 */
   poison: boolean
@@ -347,13 +356,7 @@ export class Game {
     // 每長大一公尺響一聲
     if (Math.floor(me.size) > Math.floor(this.lastSize)) this.sfx.grow()
     this.lastSize = me.size
-    let threat = false
-    for (const f of this.world.fish) {
-      if (f.targetId === me.id) {
-        threat = true
-        break
-      }
-    }
+    const threat = this.danger(me) !== null
     if (threat && !this.wasThreat) this.sfx.threat()
     this.wasThreat = threat
     const boosting = this.inputs.get(LOCAL_ID)?.boost === true && me.stamina > 0.05
@@ -408,11 +411,21 @@ export class Game {
 
   private pushHud(me: Fish): void {
     const ps = this.world.players.get(LOCAL_ID)
-    let threat = false
-    for (const f of this.world.fish) {
-      if (f.targetId === me.id) {
-        threat = true
-        break
+    const danger = this.danger(me)
+    let threatArrow: HudState['threatArrow'] = null
+    if (danger) {
+      const p = this.renderer.worldToNdc(danger.fish.x, danger.fish.y)
+      const m = this.renderer.worldToNdc(me.x, me.y)
+      // 還在畫面外才需要箭頭：從玩家往掠食者的方向，貼在畫面邊緣
+      if (Math.abs(p.x) > 0.95 || Math.abs(p.y) > 0.95) {
+        const dx = p.x - m.x
+        const dy = p.y - m.y
+        const t = Math.min(0.78 / Math.max(Math.abs(dx), 1e-6), 0.78 / Math.max(Math.abs(dy), 1e-6))
+        threatArrow = {
+          x: (m.x + dx * Math.min(1, t) + 1) / 2,
+          y: (1 - (m.y + dy * Math.min(1, t))) / 2,
+          angle: Math.atan2(-dy, dx),
+        }
       }
     }
     const depth = Math.max(0, -me.y)
@@ -428,12 +441,40 @@ export class Game {
       night: this.world.light < 0.5,
       stamina: me.stamina,
       hp: me.hp,
-      threat,
+      threat: danger !== null,
+      chased: danger?.chasing ?? false,
+      threatArrow,
       shield: me.shield > 0,
       poison: me.poison > 0,
       stun: me.stun > 0,
       fps: Math.round(this.fps),
     })
+  }
+
+  /**
+   * 最需要注意的掠食者：已經盯上你的優先；否則是吃得下你、肚子餓、
+   * 照牠追獵的速度幾秒內就游得到的。真的鯊魚衝過來很快，要在牠還在畫面外時就示警。
+   */
+  private danger(me: Fish): { fish: Fish; chasing: boolean } | null {
+    let best: Fish | null = null
+    let bestT = WARN_SECONDS
+    let chasing = false
+    for (const f of this.world.fish) {
+      if (f === me || !f.alive) continue
+      const hunting = f.targetId === me.id
+      if (!hunting && (chasing || f.restTime > 0 || threatOf(f, me) !== 'eats-you')) continue
+      const d = Math.max(0, Math.hypot(f.x - me.x, f.y - me.y) - f.size / 2)
+      const t = d / Math.max(topSpeed(SPECIES[f.species]!, f.size) * 0.75, 0.1)
+      if (hunting && !chasing) {
+        chasing = true
+        best = f
+        bestT = t
+      } else if (t < bestT) {
+        best = f
+        bestT = t
+      }
+    }
+    return best ? { fish: best, chasing } : null
   }
 
   /** 雷達（側視）：只標出附近魚的位置與大小，不分能不能吃。範圍比畫面大，看得到畫面外的魚。 */

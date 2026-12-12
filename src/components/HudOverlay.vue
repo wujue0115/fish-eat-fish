@@ -66,6 +66,20 @@ onBeforeUnmount(() => clearTimeout(noticeTimer))
   <div class="hud" :class="{ touch: isTouch }">
     <div class="vignette" :class="{ on: store.hud.threat, low: store.hud.hp < 0.3 }" />
     <div v-if="notice" :key="'flash' + notice.id" class="hurt-flash" />
+    <!-- 畫面外的掠食者：邊緣的紅色箭頭指向牠來的方向 -->
+    <div
+      v-if="store.hud.threatArrow"
+      class="threat-arrow"
+      :style="{
+        left: store.hud.threatArrow.x * 100 + '%',
+        top: store.hud.threatArrow.y * 100 + '%',
+        transform: `translate(-50%, -50%) rotate(${store.hud.threatArrow.angle}rad)`,
+      }"
+    >
+      <svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true">
+        <path d="M5 4 21 12 5 20 9 12z" />
+      </svg>
+    </div>
 
     <!-- 左上：精簡狀態，不用底板，只留體長、血量、體力和一行小字 -->
     <section class="status">
@@ -113,7 +127,7 @@ onBeforeUnmount(() => clearTimeout(noticeTimer))
     <!-- 上方中間：提示 -->
     <div class="center-stack">
       <div v-if="store.hud.threat" class="pill danger">
-        <UiIcon name="warn" :size="16" />掠食者正在追你
+        <UiIcon name="warn" :size="16" />{{ store.hud.chased ? '掠食者正在追你' : '有掠食者靠近' }}
       </div>
       <div v-if="notice" :key="notice.id" class="pill">{{ notice.text }}</div>
       <div v-if="toast" :key="'t' + toast.id" class="pill discover">
@@ -154,6 +168,23 @@ onBeforeUnmount(() => clearTimeout(noticeTimer))
   opacity: 0.8;
 }
 @keyframes throb {
+  50% {
+    opacity: 0.55;
+  }
+}
+.threat-arrow {
+  position: absolute;
+  pointer-events: none;
+  filter: drop-shadow(0 0 6px rgba(255, 40, 60, 0.9));
+  animation: arrow-pulse 0.8s ease-in-out infinite;
+}
+.threat-arrow path {
+  fill: #ff4a5e;
+  stroke: #fff;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+@keyframes arrow-pulse {
   50% {
     opacity: 0.55;
   }
