@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { SpatialHash } from '../spatialHash'
 import { SPECIES } from '../species'
 import { column, floorY, hasRoof, seabedY, SPAWN_POINT, waterSpan } from '../terrain'
+import { snoutReach } from '../bodyShape'
 import { DAY_LENGTH } from '../daylight'
 import { growSize, sonarRange, touchesBody, World } from '../world'
 
@@ -224,7 +225,7 @@ describe('World', () => {
     expect(eaten).toBe(true)
   })
 
-  it('河豚被大魚逼近會膨脹，膨脹後咬下去會被刺傷、縮小', () => {
+  it('河豚被大魚逼近會膨脹，膨脹後咬下去會被刺傷扣血', () => {
     const w = emptyWorld()
     const puffer = SPECIES.findIndex((s) => s.key === 'puffer')
     const p = w.addPlayer('p1', { x: 0, y: -20 })
@@ -244,7 +245,7 @@ describe('World', () => {
     expect(events).toContain('puff')
     expect(hurt).toBe(true)
     expect(w.getFish(pf.id)).toBeDefined()
-    expect(p.size).toBeLessThan(3)
+    expect(p.hp).toBeLessThan(1)
   })
 
   it('吃下有毒的魚會中毒變慢；大上三倍以上就沒事', () => {
@@ -428,7 +429,7 @@ describe('World', () => {
     expect(squid.alive).toBe(true)
   })
 
-  it('咬到螳螂蝦會被一拳打傷、體型縮小', () => {
+  it('咬到螳螂蝦會被一拳打傷扣血', () => {
     const w = emptyWorld()
     const p = w.addPlayer('p1', { x: 0, y: -20 })
     p.size = 1
@@ -438,7 +439,7 @@ describe('World', () => {
     const ev = w.step(1 / 60, new Map([['p1', { x: 1, y: 0, boost: false }]]))
     expect(ev.some((e) => e.type === 'hurt' && e.kind === 'punch')).toBe(true)
     expect(mantis.alive).toBe(true)
-    expect(p.size).toBeLessThan(1)
+    expect(p.hp).toBeLessThan(1)
   })
 
   it('夜行性的生物晚上才醒著，會洄游的晚上浮到表層', () => {
@@ -454,6 +455,73 @@ describe('World', () => {
     expect(w.light).toBeLessThan(0.1)
     expect(w.awake(reefShark)).toBe(true)
     expect(w.depthRange(lantern)[0]).toBe(0)
+  })
+
+  it('大魚要用嘴咬到才會吃掉玩家，撞到牠的身體只會扣血', () => {
+    const w = emptyWorld()
+    const p = w.addPlayer('p1', { x: 0, y: -30 })
+    p.shield = 0
+    p.vx = p.vy = 0
+    // 鯊魚頭朝右，玩家貼在牠的尾巴上
+    const shark = w.spawnFish(key('great-white'), p.x + 4, p.y, 5, 1)
+    shark.vx = 0.01
+    shark.restTime = 100
+    const ev = w.step(1 / 60, new Map([['p1', { x: 0, y: 0, boost: false }]]))
+    expect(ev.some((e) => e.type === 'playerDied')).toBe(false)
+    expect(p.alive).toBe(true)
+    expect(p.hp).toBeLessThan(1)
+    expect(ev.some((e) => e.type === 'hurt' && e.kind === 'bump')).toBe(true)
+  })
+
+  it('掠食者的嘴碰到玩家就直接吃掉', () => {
+    const w = emptyWorld()
+    const p = w.addPlayer('p1', { x: 0, y: -30 })
+    p.shield = 0
+    p.vx = p.vy = 0
+    // 鯊魚頭朝右，嘴巴正對著玩家
+    const reach = snoutReach(SPECIES[key('great-white')]!) * 5
+    const shark = w.spawnFish(key('great-white'), p.x - reach - 0.3, p.y, 5, 1)
+    shark.vx = 3
+    let died = false
+    for (let i = 0; i < 30 && !died; i++) {
+      const ev = w.step(1 / 60, new Map([['p1', { x: 0, y: 0, boost: false }]]))
+      died = ev.some((e) => e.type === 'playerDied')
+    }
+    expect(died).toBe(true)
+  })
+
+  it('碰到有毒又吞不下的生物會被螫，扣血加中毒', () => {
+    const w = emptyWorld()
+    const p = w.addPlayer('p1', { x: 0, y: -20 })
+    p.size = 0.5
+    p.shield = 0
+    p.vx = p.vy = 0
+    const jelly = w.spawnFish(key('box-jelly'), p.x + 0.3, p.y, 1, 1)
+    jelly.vx = jelly.vy = 0
+    w.step(1 / 60, new Map([['p1', { x: 0, y: 0, boost: false }]]))
+    expect(p.hp).toBeLessThan(1)
+    expect(p.poison).toBeGreaterThan(0)
+  })
+
+  it('血量扣光就死掉；沒在衝刺時會慢慢回血，衝刺時不會', () => {
+    const w = emptyWorld()
+    const p = w.addPlayer('p1', { x: 0, y: -20 })
+    p.shield = 0
+    p.hp = 0.5
+    for (let i = 0; i < 60; i++) w.step(1 / 60, new Map([['p1', { x: 1, y: 0, boost: true }]]))
+    expect(p.hp).toBeCloseTo(0.5)
+    for (let i = 0; i < 60; i++) w.step(1 / 60, new Map([['p1', { x: 1, y: 0, boost: false }]]))
+    expect(p.hp).toBeGreaterThan(0.5)
+
+    p.hp = 0.1
+    p.hurtTimer = 0
+    const shark = w.spawnFish(key('great-white'), p.x + 4, p.y, 5, 1)
+    shark.vx = 0.01
+    shark.restTime = 100
+    p.vx = p.vy = 0
+    const ev = w.step(1 / 60, new Map([['p1', { x: 0, y: 0, boost: false }]]))
+    expect(ev.some((e) => e.type === 'playerDied' && e.killerSpecies === shark.species)).toBe(true)
+    expect(p.alive).toBe(false)
   })
 
   it('離岸越遠海越深，最深處超過兩千公尺', () => {

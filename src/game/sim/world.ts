@@ -50,6 +50,10 @@ export interface Fish {
   poison: number
   /** 被刺傷後短暫無敵的秒數，避免連續受傷。 */
   hurtTimer: number
+  /** 血量 0..1：碰到大魚的身體、被刺、被螫都會扣血，扣光就死；沒在衝刺時慢慢回復。 */
+  hp: number
+  /** 這一步正在衝刺（畫面用來畫加速效果）。 */
+  boosting: boolean
   /** 爆發衝刺剩餘的秒數，與下次可以衝刺前的冷卻。 */
   dash: number
   dashCooldown: number
@@ -142,7 +146,7 @@ export type WorldEvent =
     }
 
 /** 受傷的種類：被刺、中毒、被電、被黏液噎住、被螯打到。 */
-export type HurtKind = 'spike' | 'venom' | 'shock' | 'slime' | 'punch'
+export type HurtKind = 'spike' | 'venom' | 'shock' | 'slime' | 'punch' | 'bump'
 
 const THINK_INTERVAL = 0.15
 /** 膨脹到這個程度以上就吃不下去，咬下去會被刺傷。 */
@@ -154,6 +158,17 @@ const DASH_MULTIPLIER = 2.2
 /** 共用的暫存，避免每條魚每步都配置陣列。 */
 const span: [number, number] = [0, 0]
 const BOOST_MULTIPLIER = 1.7
+/** 沒在衝刺時每秒回復的血量（約 20 秒回滿）。 */
+const HP_REGEN = 0.05
+/** 各種傷害扣的血量。 */
+const DAMAGE: Record<HurtKind, number> = {
+  bump: 0.2,
+  spike: 0.25,
+  punch: 0.25,
+  venom: 0.25,
+  shock: 0.1,
+  slime: 0,
+}
 /** 衝出水面需要的垂直速度是正常游速的幾倍：只有衝刺往上才跳得出去，慢慢游只會停在水面下。 */
 const BREACH_FACTOR = 1.1
 /** 落回水裡後順著慣性的時間。 */
@@ -243,6 +258,15 @@ export function wouldEat(eater: Fish, prey: Fish): boolean {
   if (eater.playerId === null && prey.playerId === null && prey.species === eater.species)
     return false
   return true
+}
+
+/** a 的嘴（吻端附近）有沒有碰到 b 的身體。大魚要用嘴咬到才算吃掉。 */
+export function mouthTouches(a: Fish, b: Fish): boolean {
+  const sp = SPECIES[a.species]!
+  const [hx, hy] = heading(a)
+  const tip = snoutReach(sp) * a.size
+  const r = a.size * (hasTrait(sp, 'gulp') ? 0.4 : 0.25)
+  return touchesBody(b, a.x + hx * (tip - r * 0.5), a.y + hy * (tip - r * 0.5), r)
 }
 
 /**
@@ -371,6 +395,8 @@ export class World {
       stun: 0,
       poison: 0,
       hurtTimer: 0,
+      hp: 1,
+      boosting: false,
       dash: 0,
       dashCooldown: 0,
       cooldown: 0,
@@ -442,6 +468,7 @@ export class World {
 
     this.rebuildGrid()
     this.resolveEating(events)
+    this.resolveContacts(events)
     this.removeDead()
 
     this.populationTimer -= dt
@@ -462,6 +489,7 @@ export class World {
     f.stun = Math.max(0, f.stun - dt)
     f.poison = Math.max(0, f.poison - dt)
     f.hurtTimer = Math.max(0, f.hurtTimer - dt)
+    if (!f.boosting) f.hp = Math.min(1, f.hp + dt * HP_REGEN)
     f.dash = Math.max(0, f.dash - dt)
     f.dashCooldown = Math.max(0, f.dashCooldown - dt)
     f.cooldown = Math.max(0, f.cooldown - dt)
@@ -481,6 +509,7 @@ export class World {
     const moving = len > 0.1
     const airborne = f.y > surfaceTop(f.size)
     const boosting = input.boost && moving && f.stamina > 0 && !airborne && f.poison <= 0
+    f.boosting = boosting
     f.stamina = clamp(f.stamina + (boosting ? -dt / 2.5 : dt / 5), 0, 1)
     if (airborne) {
       // 在空中無法控制，只受重力影響
@@ -572,6 +601,7 @@ export class World {
         x: o.x,
         y: o.y,
       })
+      this.damage(o, f, DAMAGE.shock, this.events)
     }
   }
 
@@ -981,7 +1011,8 @@ export class World {
       const near = this.grid.query(e.x, e.y, e.size * 1.5, this.queryBuf)
       for (const o of near) {
         if (!wouldEat(e, o)) continue
-        if (!bodiesTouch(e, o)) continue
+        // 玩家身體任何部位碰到就吃；AI 要用嘴咬到（碰到身體其他地方由 resolveContacts 扣血）
+        if (isPlayer ? !bodiesTouch(e, o) : !mouthTouches(e, o)) continue
         if (o.puff >= PUFF_GUARD) {
           // 碰到膨脹的河豚：被刺傷、彈開
           this.prick(e, o, events)
@@ -1008,9 +1039,9 @@ export class World {
     e.vx = (dx / d) * push
     e.vy = (dy / d) * push
     e.targetId = -1
-    if (e.playerId !== null) e.size = Math.max(0.6, e.size * 0.88)
-    else e.restTime = 4
+    if (e.playerId === null) e.restTime = 4
     if (kind === 'spike') o.puffTimer = Math.max(o.puffTimer, 2)
+    if (kind === 'venom') e.poison = Math.max(e.poison, 4)
     events.push({
       type: 'hurt',
       fishId: e.id,
@@ -1020,6 +1051,50 @@ export class World {
       x: e.x,
       y: e.y,
     })
+    this.damage(e, o, DAMAGE[kind], events)
+  }
+
+  /** e 被 o 弄傷扣血；扣光就死掉（玩家的話算是被 o 殺死）。 */
+  private damage(e: Fish, o: Fish, amount: number, events: WorldEvent[]): void {
+    e.hp -= amount
+    if (e.hp > 0 || !e.alive) return
+    e.hp = 0
+    e.alive = false
+    if (e.playerId === null) return
+    const ps = this.players.get(e.playerId)
+    if (ps) {
+      ps.alive = false
+      ps.fishId = -1
+    }
+    events.push({
+      type: 'playerDied',
+      playerId: e.playerId,
+      killerId: o.id,
+      killerSpecies: o.species,
+      killerPlayerId: o.playerId,
+    })
+  }
+
+  /**
+   * 玩家碰到別的生物但沒被吃、也沒吃掉對方時：撞到大魚的身體會扣血彈開，
+   * 碰到有毒的生物（自己吞不下牠）會被螫、中毒扣血。
+   */
+  private resolveContacts(events: WorldEvent[]): void {
+    for (const p of this.fish) {
+      if (!p.alive || p.playerId === null || p.shield > 0 || p.hurtTimer > 0) continue
+      const near = this.grid.query(p.x, p.y, p.size * 1.5 + 14, this.queryBuf)
+      for (const o of near) {
+        if (o === p || !o.alive || o.playerId !== null) continue
+        if (wouldEat(p, o)) continue
+        const osp = SPECIES[o.species]!
+        const venomous = hasTrait(osp, 'venom')
+        const big = o.size * 0.8 >= p.size
+        if (!venomous && !big) continue
+        if (!bodiesTouch(p, o) && !bodiesTouch(o, p)) continue
+        this.prick(p, o, events, venomous ? 'venom' : 'bump')
+        break
+      }
+    }
   }
 
   private eat(e: Fish, o: Fish, events: WorldEvent[]): void {
@@ -1027,6 +1102,7 @@ export class World {
     // 有毒的魚：沒有比牠大上三倍就吃下去會中毒
     if (hasTrait(SPECIES[o.species]!, 'venom') && e.size < o.size * 3) {
       e.poison = 5
+      this.damage(e, o, DAMAGE.venom, events)
       events.push({
         type: 'hurt',
         fishId: e.id,

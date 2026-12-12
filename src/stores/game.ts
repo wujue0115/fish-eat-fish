@@ -60,6 +60,7 @@ export const useGameStore = defineStore('game', () => {
     cave: false,
     biome: '',
     clock: '',
+    hp: 1,
     night: false,
     stamina: 1,
     threat: false,

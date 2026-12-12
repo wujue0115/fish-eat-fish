@@ -101,6 +101,10 @@ onBeforeUnmount(() => clearTimeout(noticeTimer))
     <div v-if="store.hud.threat" class="warn">⚠ 掠食者正在追你！</div>
     <div v-if="notice" :key="notice.id" class="notice">{{ notice.text }}</div>
 
+    <div class="hp" :class="{ low: store.hud.hp < 0.3 }">
+      <span>♥</span>
+      <div class="track"><div class="fill" :style="{ width: store.hud.hp * 100 + '%' }" /></div>
+    </div>
     <div class="stamina" :class="{ low: store.hud.stamina < 0.25 }">
       <div class="fill" :style="{ width: store.hud.stamina * 100 + '%' }" />
     </div>
@@ -352,9 +356,47 @@ onBeforeUnmount(() => clearTimeout(noticeTimer))
 .stamina.low .fill {
   background: #fb7185;
 }
+.hp {
+  position: absolute;
+  left: 50%;
+  bottom: calc(30px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(240px, 40vw);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+.hp span {
+  font-size: 13px;
+  line-height: 1;
+  color: #fb7185;
+  margin-left: -19px;
+}
+.hp .track {
+  flex: 1;
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+}
+.hp .fill {
+  height: 100%;
+  background: #4ade80;
+  transition: width 0.15s;
+}
+.hp.low .fill {
+  background: #f43f5e;
+  animation: hp-blink 0.6s infinite alternate;
+}
+@keyframes hp-blink {
+  to {
+    opacity: 0.45;
+  }
+}
 .hint {
   position: absolute;
-  bottom: calc(34px + env(safe-area-inset-bottom));
+  bottom: calc(48px + env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
   font-size: 12px;

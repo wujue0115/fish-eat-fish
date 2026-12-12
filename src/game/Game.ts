@@ -21,6 +21,8 @@ export interface HudState {
   clock: string
   night: boolean
   stamina: number
+  /** 血量 0..1。 */
+  hp: number
   threat: boolean
   shield: boolean
   /** 中毒中（變慢、不能衝刺）。 */
@@ -51,11 +53,12 @@ export interface GameHooks {
 
 /** 受傷時的提示文字。 */
 const HURT_TEXT = {
-  spike: (name: string) => `被${name}的刺扎傷了！體型縮小`,
-  venom: (name: string) => `吃到${name}中毒了！暫時變慢`,
+  spike: (name: string) => `被${name}的刺扎傷了！`,
+  venom: (name: string) => `被${name}的毒螫到了！中毒變慢`,
   shock: (name: string) => `被${name}電到了！暫時麻痺`,
   slime: (name: string) => `被${name}的黏液噎住了！`,
-  punch: (name: string) => `被${name}一拳打中！體型縮小`,
+  punch: (name: string) => `被${name}一拳打中！`,
+  bump: (name: string) => `撞到${name}受傷了！小心牠的嘴`,
 } as const
 
 const LOCAL_ID = 'local'
@@ -174,7 +177,7 @@ export class Game {
           if (ev.playerId === LOCAL_ID) {
             this.hooks.onNotice?.(HURT_TEXT[ev.kind](SPECIES[ev.sourceSpecies]?.name ?? '牠'))
             if (ev.kind === 'venom') this.sfx.poison()
-            else if (ev.kind === 'spike') this.sfx.hurt()
+            else if (ev.kind === 'spike' || ev.kind === 'bump') this.sfx.hurt()
             else if (ev.kind === 'slime') this.sfx.slime()
             else if (ev.kind === 'punch') this.sfx.punch()
           }
@@ -299,6 +302,7 @@ export class Game {
       clock: clockText(this.world.phase),
       night: this.world.light < 0.5,
       stamina: me.stamina,
+      hp: me.hp,
       threat,
       shield: me.shield > 0,
       poison: me.poison > 0,
