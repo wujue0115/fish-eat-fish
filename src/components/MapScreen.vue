@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiDialog from './UiDialog.vue'
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 import type { MapData } from '@/game/Game'
 import {
@@ -280,7 +281,7 @@ const seenCount = computed(() => legend.value.filter((l) => l.seen).length)
 const relicCount = computed(() => props.data.relics.filter((r) => r.taken).length)
 
 function onKey(e: KeyboardEvent): void {
-  if (e.code === 'Escape' || e.code === 'KeyM') {
+  if (e.code === 'KeyM') {
     e.preventDefault()
     emit('close')
   } else if (e.code === 'Equal' || e.code === 'NumpadAdd') zoom(1 / 1.3)
@@ -300,77 +301,63 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="map" @click.self="emit('close')">
-    <section class="panel glass">
-      <header>
-        <div>
-          <h2><UiIcon name="map" :size="18" />海洋地圖</h2>
-          <p class="sub num">
-            這一局探索了 {{ exploredKm }} km · 讀到 {{ relicCount }} 塊石碑 · 到過的生態域
-            {{ seenCount }}/{{ legend.length }}
-          </p>
-        </div>
-        <div class="tools">
-          <button class="icon-btn" aria-label="放大" @click="zoom(1 / 1.3)">＋</button>
-          <button class="icon-btn" aria-label="縮小" @click="zoom(1.3)">－</button>
-          <button class="icon-btn" aria-label="回到我的位置" @click="locate">
-            <UiIcon name="compass" :size="18" />
-          </button>
-          <button class="icon-btn" aria-label="關閉" @click="emit('close')">
-            <UiIcon name="close" />
-          </button>
-        </div>
-      </header>
-      <canvas
-        ref="canvas"
-        class="chart"
-        @pointerdown="onDown"
-        @pointermove="onMove"
-        @pointerup="onUp"
-        @pointercancel="onUp"
-        @wheel="onWheel"
-      />
-      <div class="keys">
-        <span><i class="me" />你</span>
-        <span><i class="home" />出生點</span>
-        <span><i class="relic" />遠古石碑</span>
-        <span><i class="wonder" />自然奇景</span>
-        <span class="tip">沒去過的地方是黑的；游過去就會畫出來</span>
+  <UiDialog class="panel" label="海洋地圖" @close="emit('close')">
+    <header>
+      <div>
+        <h2><UiIcon name="map" :size="18" />海洋地圖</h2>
+        <p class="sub num">
+          這一局探索了 {{ exploredKm }} km · 讀到 {{ relicCount }} 塊石碑 · 到過的生態域
+          {{ seenCount }}/{{ legend.length }}
+        </p>
       </div>
-      <ul class="legend" aria-label="生態域">
-        <li v-for="l in legend" :key="l.b" :class="{ unseen: !l.seen }">
-          <i :style="{ background: l.seen ? l.color : 'transparent' }" />{{
-            l.seen ? l.name : '？？？'
-          }}
-        </li>
-      </ul>
-      <p v-if="data.wonders.length" class="wonders">
-        這一局看過：{{ data.wonders.map((w) => PHENOMENON_INFO[w.kind].name).join('、') }}
-      </p>
-    </section>
-  </div>
+      <div class="tools">
+        <button class="icon-btn" aria-label="放大" @click="zoom(1 / 1.3)">＋</button>
+        <button class="icon-btn" aria-label="縮小" @click="zoom(1.3)">－</button>
+        <button class="icon-btn" aria-label="回到我的位置" @click="locate">
+          <UiIcon name="compass" :size="18" />
+        </button>
+        <button class="icon-btn" aria-label="關閉" @click="emit('close')">
+          <UiIcon name="close" />
+        </button>
+      </div>
+    </header>
+    <canvas
+      ref="canvas"
+      class="chart"
+      @pointerdown="onDown"
+      @pointermove="onMove"
+      @pointerup="onUp"
+      @pointercancel="onUp"
+      @wheel="onWheel"
+    />
+    <div class="keys">
+      <span><i class="me" />你</span>
+      <span><i class="home" />出生點</span>
+      <span><i class="relic" />遠古石碑</span>
+      <span><i class="wonder" />自然奇景</span>
+      <span class="tip">沒去過的地方是黑的；游過去就會畫出來</span>
+    </div>
+    <ul class="legend" aria-label="生態域">
+      <li v-for="l in legend" :key="l.b" :class="{ unseen: !l.seen }">
+        <i :style="{ background: l.seen ? l.color : 'transparent' }" />{{
+          l.seen ? l.name : '？？？'
+        }}
+      </li>
+    </ul>
+    <p v-if="data.wonders.length" class="wonders">
+      這一局看過：{{ data.wonders.map((w) => PHENOMENON_INFO[w.kind].name).join('、') }}
+    </p>
+  </UiDialog>
 </template>
 
 <style scoped>
-.map {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding: calc(12px + var(--safe-t)) calc(12px + var(--safe-r)) calc(12px + var(--safe-b))
-    calc(12px + var(--safe-l));
-  background: rgba(2, 12, 24, 0.2);
-  animation: fade-in 0.25s ease-out;
-  z-index: 6;
-}
 .panel {
+  --dialog-padding: clamp(8px, 2vmin, 16px);
   display: flex;
   flex-direction: column;
   width: min(1100px, 100%);
   height: min(680px, 100%);
-  padding: 14px 16px;
   box-sizing: border-box;
-  background: var(--glass-strong);
 }
 header {
   display: flex;
@@ -480,20 +467,10 @@ h2 {
   color: var(--aqua);
 }
 
-.map {
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-}
 .chart {
   box-sizing: border-box;
 }
 @media (max-width: 640px), (max-height: 500px) {
-  .map {
-    padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);
-  }
-  .panel {
-    padding: 8px;
-    border-radius: 0;
-  }
   header {
     align-items: center;
     gap: 4px;

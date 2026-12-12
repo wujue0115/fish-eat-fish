@@ -40,7 +40,12 @@ const savedText = computed(() => {
 })
 
 function onKey(e: KeyboardEvent): void {
-  if (props.error || sheet.value || (e.target instanceof Element && e.target.closest('button')))
+  if (
+    document.querySelector('dialog[open]') ||
+    props.error ||
+    sheet.value ||
+    (e.target instanceof Element && e.target.closest('button'))
+  )
     return
   if (e.code === 'Enter' || e.code === 'Space') {
     e.preventDefault()
@@ -152,8 +157,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   padding: calc(64px + var(--safe-t)) calc(18px + var(--safe-r)) calc(46px + var(--safe-b))
     calc(18px + var(--safe-l));
 }
-.shade,
-.menu :deep(.sheet-wrap) {
+.shade {
   position: fixed;
   inset: 0;
 }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiDialog from './UiDialog.vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { DeathInfo } from '@/game/Game'
 import { formOf } from '@/game/sim/forms'
@@ -41,89 +42,74 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="overlay">
-    <div class="card glass">
-      <p class="kicker">旅程結束</p>
-      <h2>
-        死因<span class="killer">{{ info.killer }}</span>
-      </h2>
+  <UiDialog class="card" label="旅程結束">
+    <p class="kicker">旅程結束</p>
+    <h2>
+      死因<span class="killer">{{ info.killer }}</span>
+    </h2>
 
-      <div class="stats">
-        <div>
-          <UiIcon name="trophy" :size="16" />
-          <b class="num">{{ info.score.toLocaleString() }}</b>
-          <span>分數</span>
-        </div>
-        <div>
-          <UiIcon name="ruler" :size="16" />
-          <b class="num">{{ info.size.toFixed(2) }}<small>m</small></b>
-          <span>體長</span>
-        </div>
-        <div>
-          <UiIcon name="fish" :size="16" />
-          <b class="num">{{ info.kills }}</b>
-          <span>吃掉</span>
-        </div>
+    <div class="stats">
+      <div>
+        <UiIcon name="trophy" :size="16" />
+        <b class="num">{{ info.score.toLocaleString() }}</b>
+        <span>分數</span>
       </div>
-
-      <p class="run">
-        <span>{{ formOf(info.form).name }}</span>
-        <span v-if="info.relics" class="relic"
-          ><UiIcon name="scroll" :size="12" />讀到 {{ info.relics }} 塊石碑</span
-        >
-      </p>
-      <p v-if="perkList.length" class="perks">
-        <span v-for="p in perkList" :key="p.name"
-          >{{ p.name }}<small v-if="p.level > 1">×{{ p.level }}</small></span
-        >
-      </p>
-
-      <p v-if="newBest" class="best new"><UiIcon name="sparkle" :size="16" fill />新紀錄！</p>
-      <p v-else class="best">
-        最高分 <b class="num">{{ best.toLocaleString() }}</b>
-      </p>
-
-      <button class="btn btn-primary again" @click="emit('respawn')">
-        <UiIcon name="refresh" :size="18" />再潛一次
-      </button>
-      <button
-        type="button"
-        class="btn chip"
-        :aria-expanded="showLoadout"
-        @click="showLoadout = !showLoadout"
-      >
-        <UiIcon name="compass" :size="15" />下一局：{{ loadoutText }}
-      </button>
-      <LoadoutPanel v-if="showLoadout" compact />
-      <button class="btn dex" @click="emit('dex')">
-        <UiIcon name="book" :size="18" />生物圖鑑
-      </button>
-      <button class="btn home" @click="emit('home')">
-        <UiIcon name="home" :size="18" />回到首頁
-      </button>
+      <div>
+        <UiIcon name="ruler" :size="16" />
+        <b class="num">{{ info.size.toFixed(2) }}<small>m</small></b>
+        <span>體長</span>
+      </div>
+      <div>
+        <UiIcon name="fish" :size="16" />
+        <b class="num">{{ info.kills }}</b>
+        <span>吃掉</span>
+      </div>
     </div>
-  </div>
+
+    <p class="run">
+      <span>{{ formOf(info.form).name }}</span>
+      <span v-if="info.relics" class="relic"
+        ><UiIcon name="scroll" :size="12" />讀到 {{ info.relics }} 塊石碑</span
+      >
+    </p>
+    <p v-if="perkList.length" class="perks">
+      <span v-for="p in perkList" :key="p.name"
+        >{{ p.name }}<small v-if="p.level > 1">×{{ p.level }}</small></span
+      >
+    </p>
+
+    <p v-if="newBest" class="best new"><UiIcon name="sparkle" :size="16" fill />新紀錄！</p>
+    <p v-else class="best">
+      最高分 <b class="num">{{ best.toLocaleString() }}</b>
+    </p>
+
+    <button class="btn btn-primary again" @click="emit('respawn')">
+      <UiIcon name="refresh" :size="18" />再潛一次
+    </button>
+    <button
+      type="button"
+      class="btn chip"
+      :aria-expanded="showLoadout"
+      @click="showLoadout = !showLoadout"
+    >
+      <UiIcon name="compass" :size="15" />下一局：{{ loadoutText }}
+    </button>
+    <LoadoutPanel v-if="showLoadout" compact />
+    <button class="btn dex" @click="emit('dex')"><UiIcon name="book" :size="18" />生物圖鑑</button>
+    <button class="btn home" @click="emit('home')">
+      <UiIcon name="home" :size="18" />回到首頁
+    </button>
+  </UiDialog>
 </template>
 
 <style scoped>
-.overlay {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding: 16px;
-  background: radial-gradient(ellipse at center, rgba(20, 4, 14, 0.25), rgba(20, 2, 10, 0.6));
-  animation: fade-in 0.5s ease-out;
-}
 .card {
+  --dialog-padding: clamp(14px, 3vmin, 24px);
   width: min(420px, 100%);
   max-height: 100%;
   overflow: auto;
-  padding: 28px 24px 22px;
   box-sizing: border-box;
   text-align: center;
-  background: var(--glass-strong);
-  animation: rise-in 0.45s ease-out;
 }
 .kicker {
   margin: 0;
@@ -244,11 +230,6 @@ h2 {
   margin-top: 10px;
 }
 
-.overlay {
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-  padding: calc(12px + var(--safe-t)) calc(12px + var(--safe-r)) calc(12px + var(--safe-b))
-    calc(12px + var(--safe-l));
-}
 .home {
   margin-top: 10px;
   width: 100%;

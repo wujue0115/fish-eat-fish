@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
+import { ref, watchEffect } from 'vue'
+import UiSheet from './UiSheet.vue'
 import type { Game } from '@/game/Game'
 import { useGameStore } from '@/stores/game'
 import UiIcon from './UiIcon.vue'
@@ -9,7 +10,6 @@ const props = defineProps<{ game: Game; besideSonar: boolean }>()
 const emit = defineEmits<{ home: []; map: [] }>()
 const store = useGameStore()
 const open = ref(false)
-const root = useTemplateRef<HTMLElement>('root')
 
 function toggle(which: 'music' | 'sfx'): void {
   if (which === 'music') store.toggleMusic()
@@ -23,16 +23,16 @@ function goHome(): void {
   emit('home')
 }
 
-// 點設定面板以外的地方就收起來
-function onDown(e: PointerEvent): void {
-  if (open.value && !root.value?.contains(e.target as Node)) open.value = false
-}
-onMounted(() => window.addEventListener('pointerdown', onDown, true))
-onBeforeUnmount(() => window.removeEventListener('pointerdown', onDown, true))
+watchEffect((cleanup) => {
+  if (!open.value || !props.besideSonar) return
+  const game = props.game
+  game.setPaused('settings', true)
+  cleanup(() => game.setPaused('settings', false))
+})
 </script>
 
 <template>
-  <div ref="root" class="settings" :class="{ beside: besideSonar }">
+  <div class="settings" :class="{ beside: besideSonar }">
     <button
       v-if="besideSonar"
       type="button"
@@ -53,7 +53,7 @@ onBeforeUnmount(() => window.removeEventListener('pointerdown', onDown, true))
     >
       <UiIcon name="gear" :size="18" />
     </button>
-    <div v-if="open" class="menu glass" role="menu">
+    <UiSheet v-if="open" title="設定" @close="open = false">
       <label class="row">
         <UiIcon name="music" :size="16" />
         <span>背景音樂</span>
@@ -79,7 +79,7 @@ onBeforeUnmount(() => window.removeEventListener('pointerdown', onDown, true))
         <span>回到首頁</span>
         <small>進度會保存</small>
       </button>
-    </div>
+    </UiSheet>
   </div>
 </template>
 
@@ -112,19 +112,6 @@ onBeforeUnmount(() => window.removeEventListener('pointerdown', onDown, true))
 .gear.on {
   color: var(--accent-ink);
   background: var(--accent);
-}
-.menu {
-  position: absolute;
-  top: 52px;
-  right: 0;
-  background: var(--glass-strong);
-  min-width: 180px;
-  padding: 6px;
-  border-radius: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  animation: rise-in 0.18s ease-out;
 }
 .row {
   display: flex;
@@ -188,15 +175,8 @@ onBeforeUnmount(() => window.removeEventListener('pointerdown', onDown, true))
   transform: translateX(16px);
 }
 
-
 .row {
   min-height: 44px;
   box-sizing: border-box;
-}
-@media (max-width: 820px), (max-height: 500px) {
-  .settings.beside .menu {
-    max-height: calc(100dvh - 186px - var(--safe-t) - var(--safe-b));
-    overflow: auto;
-  }
 }
 </style>

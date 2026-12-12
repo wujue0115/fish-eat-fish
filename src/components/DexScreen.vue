@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiDialog from './UiDialog.vue'
 import {
   computed,
   nextTick,
@@ -145,13 +146,7 @@ function activeText(sp: Species): string {
   return '日夜都活動'
 }
 
-function onKey(e: KeyboardEvent): void {
-  if (e.code !== 'Escape') return
-  if (selected.value) selected.value = null
-  else emit('close')
-}
 onMounted(() => {
-  window.addEventListener('keydown', onKey)
   stopPortraits = onPortraits((urls) => (portraits.value = new Map(urls)))
   seenObserver = new IntersectionObserver(
     (list) => {
@@ -169,215 +164,186 @@ onMounted(() => {
   observeCards()
 })
 onBeforeUnmount(() => {
-  window.removeEventListener('keydown', onKey)
   stopPortraits?.()
   seenObserver?.disconnect()
 })
 </script>
 
 <template>
-  <div class="dex" @click.self="emit('close')">
-    <section class="panel glass">
-      <CollectionNav tab="dex" @go="(t) => emit('go', t)" @close="emit('close')" />
-      <div class="browse">
-        <div class="summary">
-          <p class="progress">
-            已收集 <b class="num">{{ found }}</b
-            ><span class="num">/{{ entries.length }}</span>
-            <span class="bar"><i :style="{ width: `${(found / entries.length) * 100}%` }" /></span>
-          </p>
-          <button
-            type="button"
-            class="research"
-            :aria-expanded="showLevels"
-            @click="showLevels = !showLevels"
-          >
-            <b>研究員 Lv.{{ store.research }}</b>
-            <span v-if="nextLevel"
-              >再 <b class="num">{{ nextLevel.species - store.dex.seen.length }}</b> 種升級：{{
-                nextLevel.reward
-              }}</span
-            >
-            <span v-else>已經是最高等級</span>
-            <UiIcon name="chevron" :size="14" class="chev" :class="{ up: showLevels }" />
-          </button>
-        </div>
-        <ol v-if="showLevels" class="levels">
-          <li
-            v-for="r in RESEARCH_LEVELS"
-            :key="r.level"
-            :class="{ got: store.research >= r.level }"
-          >
-            <b class="num">Lv.{{ r.level }}</b>
-            <span class="num">{{ r.species }} 種</span>
-            <span>{{ r.desc }}</span>
-          </li>
-        </ol>
-        <nav class="tabs">
-          <button :class="{ on: tab === 'all' }" @click="tab = 'all'">
-            全部 <small class="num">{{ filteredFound }}/{{ filtered.length }}</small>
-          </button>
-          <button
-            v-for="g in groups"
-            v-show="countOf(g)[1] > 0"
-            :key="g"
-            :class="{ on: tab === g }"
-            @click="tab = g"
-          >
-            {{ GROUP_NAMES[g] }} <small class="num">{{ countOf(g)[0] }}/{{ countOf(g)[1] }}</small>
-          </button>
-        </nav>
-
-        <div class="filters">
-          <label class="search">
-            <UiIcon name="search" :size="16" />
-            <input v-model="query" type="search" placeholder="搜尋名字或編號" />
-          </label>
-        </div>
-
-        <!-- 各生態域的收集進度：點一下只看那一區；集滿的變金色，沒去過的暗暗的 -->
-        <div class="biome-progress" role="list" aria-label="各生態域的收集進度">
-          <button
-            v-for="s in biomeStats"
-            :key="s.b"
-            role="listitem"
-            :class="{ on: biome === s.b, done: s.done, unvisited: !s.visited }"
-            :title="
-              !s.visited
-                ? '還沒去過這個生態域'
-                : s.done && s.b !== 'any'
-                  ? '專精：在這裡游速、長大 +10%，道具也比較多'
-                  : '集滿這個生態域的生物，就能在這裡得到專精加成'
-            "
-            @click="pickBiome(s.b)"
-          >
-            <UiIcon v-if="s.done" name="trophy" :size="13" />
-            {{ DEX_BIOME_NAMES[s.b] }}
-            <small class="num">{{ s.got }}/{{ s.total }}</small>
-          </button>
-        </div>
-      </div>
-      <p v-if="!shown.length" class="empty">找不到符合的生物</p>
-      <ul ref="grid" class="grid">
-        <li v-for="e in shown" :key="e.sp.key" :data-index="e.index">
-          <button
-            class="card"
-            :class="{ locked: !e.seen }"
-            :disabled="!e.seen"
-            @click="selected = e"
-          >
-            <span class="no num">{{ String(e.no).padStart(3, '0') }}</span>
-            <span class="pic">
-              <img v-if="portraits.get(e.index)" :src="portraits.get(e.index)" alt="" />
-            </span>
-            <span class="name">{{ e.seen ? e.sp.name : '尚未發現' }}</span>
-            <span class="zone">{{ e.zone }}</span>
-          </button>
-        </li>
-      </ul>
-    </section>
-
-    <div v-if="selected" class="detail" @click.self="selected = null">
-      <article class="glass">
-        <button class="icon-btn close" aria-label="返回" @click="selected = null">
-          <UiIcon name="close" />
-        </button>
-        <span class="no num">No.{{ String(selected.no).padStart(3, '0') }}</span>
-        <div class="big-pic">
-          <img v-if="portraits.get(selected.index)" :src="portraits.get(selected.index)" alt="" />
-        </div>
-        <h3>{{ selected.sp.name }}</h3>
-        <p class="tags">
-          <span>{{ GROUP_NAMES[selected.sp.group] }}</span>
-          <span>{{ selected.zone }}</span>
-          <span>{{ selected.sp.school ? '成群活動' : '獨自行動' }}</span>
-          <span v-if="selected.sp.hunter" class="hunter">掠食者</span>
-          <span v-if="selected.sp.glow > 0" class="glow">會發光</span>
+  <UiDialog class="panel" label="收藏" @close="emit('close')">
+    <CollectionNav tab="dex" @go="(t) => emit('go', t)" @close="emit('close')" />
+    <div class="browse">
+      <div class="summary">
+        <p class="progress">
+          已收集 <b class="num">{{ found }}</b
+          ><span class="num">/{{ entries.length }}</span>
+          <span class="bar"><i :style="{ width: `${(found / entries.length) * 100}%` }" /></span>
         </p>
-        <dl>
-          <div>
-            <dt>稀有度</dt>
-            <dd>
-              <span class="stars">{{ stars(RARITY[selected.index]!) }}</span>
-              {{ RARITY[selected.index]!.text }}
-            </dd>
-          </div>
-          <div>
-            <dt>難抓程度</dt>
-            <dd>
-              <span class="stars">{{ stars(DIFFICULTY[selected.index]!) }}</span>
-              {{ DIFFICULTY[selected.index]!.text }}
-            </dd>
-          </div>
-          <div>
-            <dt>{{ selected.sp.group === 'jelly' ? '傘徑' : '體長' }}</dt>
-            <dd>{{ lengthText(selected.sp.length) }}</dd>
-          </div>
-          <div>
-            <dt>出沒深度</dt>
-            <dd>{{ depthText(selected.sp) }}</dd>
-          </div>
-          <div>
-            <dt>{{ selected.sp.habitat === 'air' ? '飛行速度' : '游速' }}</dt>
-            <dd>{{ swimText(selected.sp) }}</dd>
-          </div>
-          <div v-if="selected.sp.habitat !== 'air'">
-            <dt>轉彎</dt>
-            <dd>{{ turnText(selected.sp) }}</dd>
-          </div>
-          <div v-if="selected.sp.habitat !== 'air'">
-            <dt>逃跑</dt>
-            <dd>{{ ESCAPE_TEXT[ESCAPES[selected.index]!.style] }}</dd>
-          </div>
-          <div>
-            <dt>活動時段</dt>
-            <dd>{{ activeText(selected.sp) }}</dd>
-          </div>
-          <div>
-            <dt>你吃掉過</dt>
-            <dd>{{ selected.eaten }} 隻</dd>
-          </div>
-        </dl>
-        <section class="desc">
-          <h4>外觀</h4>
-          <p>{{ selected.sp.look }}</p>
-          <h4>習性</h4>
-          <p>{{ selected.sp.habit }}</p>
-          <h4>棲地</h4>
-          <p>{{ selected.sp.home }}</p>
-        </section>
-        <ul v-if="selected.sp.traits?.length" class="traits">
-          <li v-for="t in selected.sp.traits" :key="t">
-            <b>{{ TRAIT_INFO[t].name }}</b
-            >{{ TRAIT_INFO[t].desc }}
-          </li>
-        </ul>
-      </article>
+        <button
+          type="button"
+          class="research"
+          :aria-expanded="showLevels"
+          @click="showLevels = !showLevels"
+        >
+          <b>研究員 Lv.{{ store.research }}</b>
+          <span v-if="nextLevel"
+            >再 <b class="num">{{ nextLevel.species - store.dex.seen.length }}</b> 種升級：{{
+              nextLevel.reward
+            }}</span
+          >
+          <span v-else>已經是最高等級</span>
+          <UiIcon name="chevron" :size="14" class="chev" :class="{ up: showLevels }" />
+        </button>
+      </div>
+      <ol v-if="showLevels" class="levels">
+        <li v-for="r in RESEARCH_LEVELS" :key="r.level" :class="{ got: store.research >= r.level }">
+          <b class="num">Lv.{{ r.level }}</b>
+          <span class="num">{{ r.species }} 種</span>
+          <span>{{ r.desc }}</span>
+        </li>
+      </ol>
+      <nav class="tabs">
+        <button :class="{ on: tab === 'all' }" @click="tab = 'all'">
+          全部 <small class="num">{{ filteredFound }}/{{ filtered.length }}</small>
+        </button>
+        <button
+          v-for="g in groups"
+          v-show="countOf(g)[1] > 0"
+          :key="g"
+          :class="{ on: tab === g }"
+          @click="tab = g"
+        >
+          {{ GROUP_NAMES[g] }} <small class="num">{{ countOf(g)[0] }}/{{ countOf(g)[1] }}</small>
+        </button>
+      </nav>
+
+      <div class="filters">
+        <label class="search">
+          <UiIcon name="search" :size="16" />
+          <input v-model="query" type="search" placeholder="搜尋名字或編號" />
+        </label>
+      </div>
+
+      <!-- 各生態域的收集進度：點一下只看那一區；集滿的變金色，沒去過的暗暗的 -->
+      <div class="biome-progress" role="list" aria-label="各生態域的收集進度">
+        <button
+          v-for="s in biomeStats"
+          :key="s.b"
+          role="listitem"
+          :class="{ on: biome === s.b, done: s.done, unvisited: !s.visited }"
+          :title="
+            !s.visited
+              ? '還沒去過這個生態域'
+              : s.done && s.b !== 'any'
+                ? '專精：在這裡游速、長大 +10%，道具也比較多'
+                : '集滿這個生態域的生物，就能在這裡得到專精加成'
+          "
+          @click="pickBiome(s.b)"
+        >
+          <UiIcon v-if="s.done" name="trophy" :size="13" />
+          {{ DEX_BIOME_NAMES[s.b] }}
+          <small class="num">{{ s.got }}/{{ s.total }}</small>
+        </button>
+      </div>
     </div>
-  </div>
+    <p v-if="!shown.length" class="empty">找不到符合的生物</p>
+    <ul ref="grid" class="grid">
+      <li v-for="e in shown" :key="e.sp.key" :data-index="e.index">
+        <button class="card" :class="{ locked: !e.seen }" :disabled="!e.seen" @click="selected = e">
+          <span class="no num">{{ String(e.no).padStart(3, '0') }}</span>
+          <span class="pic">
+            <img v-if="portraits.get(e.index)" :src="portraits.get(e.index)" alt="" />
+          </span>
+          <span class="name">{{ e.seen ? e.sp.name : '尚未發現' }}</span>
+          <span class="zone">{{ e.zone }}</span>
+        </button>
+      </li>
+    </ul>
+  </UiDialog>
+  <UiDialog v-if="selected" class="detail" :label="selected.sp.name" @close="selected = null">
+    <button class="icon-btn close" aria-label="返回" @click="selected = null">
+      <UiIcon name="close" />
+    </button>
+    <span class="no num">No.{{ String(selected.no).padStart(3, '0') }}</span>
+    <div class="big-pic">
+      <img v-if="portraits.get(selected.index)" :src="portraits.get(selected.index)" alt="" />
+    </div>
+    <h3>{{ selected.sp.name }}</h3>
+    <p class="tags">
+      <span>{{ GROUP_NAMES[selected.sp.group] }}</span>
+      <span>{{ selected.zone }}</span>
+      <span>{{ selected.sp.school ? '成群活動' : '獨自行動' }}</span>
+      <span v-if="selected.sp.hunter" class="hunter">掠食者</span>
+      <span v-if="selected.sp.glow > 0" class="glow">會發光</span>
+    </p>
+    <dl>
+      <div>
+        <dt>稀有度</dt>
+        <dd>
+          <span class="stars">{{ stars(RARITY[selected.index]!) }}</span>
+          {{ RARITY[selected.index]!.text }}
+        </dd>
+      </div>
+      <div>
+        <dt>難抓程度</dt>
+        <dd>
+          <span class="stars">{{ stars(DIFFICULTY[selected.index]!) }}</span>
+          {{ DIFFICULTY[selected.index]!.text }}
+        </dd>
+      </div>
+      <div>
+        <dt>{{ selected.sp.group === 'jelly' ? '傘徑' : '體長' }}</dt>
+        <dd>{{ lengthText(selected.sp.length) }}</dd>
+      </div>
+      <div>
+        <dt>出沒深度</dt>
+        <dd>{{ depthText(selected.sp) }}</dd>
+      </div>
+      <div>
+        <dt>{{ selected.sp.habitat === 'air' ? '飛行速度' : '游速' }}</dt>
+        <dd>{{ swimText(selected.sp) }}</dd>
+      </div>
+      <div v-if="selected.sp.habitat !== 'air'">
+        <dt>轉彎</dt>
+        <dd>{{ turnText(selected.sp) }}</dd>
+      </div>
+      <div v-if="selected.sp.habitat !== 'air'">
+        <dt>逃跑</dt>
+        <dd>{{ ESCAPE_TEXT[ESCAPES[selected.index]!.style] }}</dd>
+      </div>
+      <div>
+        <dt>活動時段</dt>
+        <dd>{{ activeText(selected.sp) }}</dd>
+      </div>
+      <div>
+        <dt>你吃掉過</dt>
+        <dd>{{ selected.eaten }} 隻</dd>
+      </div>
+    </dl>
+    <section class="desc">
+      <h4>外觀</h4>
+      <p>{{ selected.sp.look }}</p>
+      <h4>習性</h4>
+      <p>{{ selected.sp.habit }}</p>
+      <h4>棲地</h4>
+      <p>{{ selected.sp.home }}</p>
+    </section>
+    <ul v-if="selected.sp.traits?.length" class="traits">
+      <li v-for="t in selected.sp.traits" :key="t">
+        <b>{{ TRAIT_INFO[t].name }}</b
+        >{{ TRAIT_INFO[t].desc }}
+      </li>
+    </ul>
+  </UiDialog>
 </template>
 
 <style scoped>
-.dex {
-  position: absolute;
-  inset: 0;
-  z-index: 10;
-  display: grid;
-  place-items: center;
-  padding: calc(14px + var(--safe-t)) calc(14px + var(--safe-r)) calc(14px + var(--safe-b))
-    calc(14px + var(--safe-l));
-  background: rgba(2, 12, 24, 0.2);
-  animation: fade-in 0.25s ease-out both;
-}
 .panel {
-  width: 100%;
-  max-width: 960px;
+  width: min(960px, 100%);
   max-height: 100%;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--glass-strong);
-  animation: rise-in 0.3s ease-out;
 }
 header {
   display: flex;
@@ -665,33 +631,21 @@ h2 {
 }
 
 .detail {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding: inherit;
-  background: rgba(2, 10, 20, 0.5);
-  animation: fade-in 0.2s ease-out;
-}
-article {
-  position: relative;
+  --dialog-padding: 20px;
   width: min(460px, 100%);
   max-height: 100%;
   box-sizing: border-box;
   overflow: auto;
-  padding: 22px 24px 24px;
-  background: var(--glass-strong);
-  animation: rise-in 0.25s ease-out;
 }
 .close {
   flex: none;
 }
-article .close {
+.detail .close {
   position: absolute;
   top: 12px;
   right: 12px;
 }
-article .no {
+.detail .no {
   font-size: 12px;
 }
 .big-pic {
@@ -811,21 +765,12 @@ dd {
   margin-right: 4px;
 }
 
-.dex {
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-}
 .panel {
   box-sizing: border-box;
 }
 @media (max-width: 720px), (max-height: 500px) {
-  .dex {
-    padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);
-    background: rgba(0, 24, 46, 0.18);
-  }
   .panel {
     height: 100%;
-    border: 0;
-    border-radius: 0;
   }
   .panel > .cnav {
     padding: 8px;

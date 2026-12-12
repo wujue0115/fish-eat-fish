@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted } from 'vue'
+import UiDialog from './UiDialog.vue'
+import { computed } from 'vue'
 import { useGameStore } from '@/stores/game'
 import { ACHIEVEMENTS, ITEM_INFO } from '@/game/achievements'
 import { ITEM_KINDS, type ItemKind } from '@/game/sim/items'
@@ -51,136 +52,110 @@ const legendCount = computed(() => legends.value.filter((l) => l.met).length)
 function fmt(n: number): string {
   return n >= 100 ? Math.floor(n).toLocaleString() : String(Math.round(n * 10) / 10)
 }
-
-function onKey(e: KeyboardEvent): void {
-  if (e.code === 'Escape') emit('close')
-}
-onMounted(() => window.addEventListener('keydown', onKey))
-onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 </script>
 
 <template>
-  <div class="journal" @click.self="emit('close')">
-    <section class="panel glass">
-      <CollectionNav :tab="tab" @go="(t) => emit('go', t)" @close="emit('close')" />
+  <UiDialog class="panel" label="收藏" @close="emit('close')">
+    <CollectionNav :tab="tab" @go="(t) => emit('go', t)" @close="emit('close')" />
 
-      <ul v-if="tab === 'items'" class="items">
-        <li
-          v-for="k in ITEM_KINDS"
-          :key="k"
-          :class="{ locked: !store.record.items[k] }"
-          :style="{ '--c': ITEM_COLOR[k] }"
-        >
-          <span class="orb" />
-          <div class="text">
-            <h3>
-              {{ store.record.items[k] ? ITEM_INFO[k].name : '？？？' }}
-              <small v-if="store.record.items[k]" class="num"
-                >撿過 {{ store.record.items[k] }} 次</small
-              >
-            </h3>
-            <p class="effect">{{ ITEM_INFO[k].effect }}</p>
-            <p class="where"><UiIcon name="compass" :size="12" />{{ ITEM_INFO[k].where }}</p>
-            <p v-if="store.record.items[k]" class="note">{{ ITEM_INFO[k].note }}</p>
-          </div>
-        </li>
-      </ul>
-
-      <div v-else-if="tab === 'lore'" class="lore">
-        <h4>遠古記憶 <small>碰到海底發金光的石碑就能讀到一段；讀完全部會發生一些事</small></h4>
-        <div class="chapters">
-          <article v-for="c in chapters" :key="c.site" class="chapter">
-            <h3>
-              {{ c.title }}
-              <small class="num"
-                >{{ c.read.filter(Boolean).length }}/{{ c.fragments.length }}</small
-              >
-            </h3>
-            <p class="where"><UiIcon name="compass" :size="12" />{{ c.where }}</p>
-            <ol>
-              <li v-for="(f, i) in c.fragments" :key="i" :class="{ unread: !c.read[i] }">
-                {{ c.read[i] ? f : '（還沒找到這一段）' }}
-              </li>
-            </ol>
-          </article>
+    <ul v-if="tab === 'items'" class="items">
+      <li
+        v-for="k in ITEM_KINDS"
+        :key="k"
+        :class="{ locked: !store.record.items[k] }"
+        :style="{ '--c': ITEM_COLOR[k] }"
+      >
+        <span class="orb" />
+        <div class="text">
+          <h3>
+            {{ store.record.items[k] ? ITEM_INFO[k].name : '？？？' }}
+            <small v-if="store.record.items[k]" class="num"
+              >撿過 {{ store.record.items[k] }} 次</small
+            >
+          </h3>
+          <p class="effect">{{ ITEM_INFO[k].effect }}</p>
+          <p class="where"><UiIcon name="compass" :size="12" />{{ ITEM_INFO[k].where }}</p>
+          <p v-if="store.record.items[k]" class="note">{{ ITEM_INFO[k].note }}</p>
         </div>
+      </li>
+    </ul>
 
-        <h4>
-          傳說生物 <small class="num">{{ legendCount }}/{{ legends.length }}</small>
-          <small>條件都對了才會偶爾現身，游近看清楚就算遇到</small>
-        </h4>
-        <ul class="legends">
-          <li v-for="l in legends" :key="l.key" :class="{ met: l.met }">
-            <span class="badge"><UiIcon :name="l.met ? 'sparkle' : 'lock'" :size="18" /></span>
-            <div class="text">
-              <h3>{{ l.met ? l.sp.name : '？？？' }}</h3>
-              <p class="where"><UiIcon name="compass" :size="12" />{{ l.hint }}</p>
-              <p v-if="l.met" class="note">{{ l.sp.habit }}</p>
-            </div>
-          </li>
-        </ul>
-
-        <h4>自然奇景 <small>隔幾分鐘偶爾發生一次，先有預兆</small></h4>
-        <ul class="legends">
-          <li
-            v-for="k in PHENOMENON_KINDS"
-            :key="k"
-            :class="{ met: (store.record.wonders[k] ?? 0) > 0 }"
-          >
-            <span class="badge"><UiIcon name="sparkle" :size="18" /></span>
-            <div class="text">
-              <h3>
-                {{ (store.record.wonders[k] ?? 0) > 0 ? PHENOMENON_INFO[k].name : '？？？' }}
-                <small v-if="store.record.wonders[k]" class="num"
-                  >看過 {{ store.record.wonders[k] }} 次</small
-                >
-              </h3>
-              <p class="where">
-                <UiIcon name="compass" :size="12" />{{ PHENOMENON_INFO[k].where }}
-              </p>
-            </div>
-          </li>
-        </ul>
+    <div v-else-if="tab === 'lore'" class="lore">
+      <h4>遠古記憶 <small>碰到海底發金光的石碑就能讀到一段；讀完全部會發生一些事</small></h4>
+      <div class="chapters">
+        <article v-for="c in chapters" :key="c.site" class="chapter">
+          <h3>
+            {{ c.title }}
+            <small class="num">{{ c.read.filter(Boolean).length }}/{{ c.fragments.length }}</small>
+          </h3>
+          <p class="where"><UiIcon name="compass" :size="12" />{{ c.where }}</p>
+          <ol>
+            <li v-for="(f, i) in c.fragments" :key="i" :class="{ unread: !c.read[i] }">
+              {{ c.read[i] ? f : '（還沒找到這一段）' }}
+            </li>
+          </ol>
+        </article>
       </div>
 
-      <ul v-else class="achievements">
-        <li v-for="a in achievements" :key="a.id" :class="{ done: a.done }">
-          <span class="badge"><UiIcon :name="a.icon" :size="20" /></span>
+      <h4>
+        傳說生物 <small class="num">{{ legendCount }}/{{ legends.length }}</small>
+        <small>條件都對了才會偶爾現身，游近看清楚就算遇到</small>
+      </h4>
+      <ul class="legends">
+        <li v-for="l in legends" :key="l.key" :class="{ met: l.met }">
+          <span class="badge"><UiIcon :name="l.met ? 'sparkle' : 'lock'" :size="18" /></span>
           <div class="text">
-            <h3>{{ a.name }}</h3>
-            <p>{{ a.desc }}</p>
-            <span v-if="!a.done" class="bar"><i :style="{ width: a.ratio * 100 + '%' }" /></span>
-            <small v-if="!a.done" class="num"
-              >{{ fmt(Math.min(a.now, a.goal)) }} / {{ fmt(a.goal) }}</small
-            >
+            <h3>{{ l.met ? l.sp.name : '？？？' }}</h3>
+            <p class="where"><UiIcon name="compass" :size="12" />{{ l.hint }}</p>
+            <p v-if="l.met" class="note">{{ l.sp.habit }}</p>
           </div>
         </li>
       </ul>
-    </section>
-  </div>
+
+      <h4>自然奇景 <small>隔幾分鐘偶爾發生一次，先有預兆</small></h4>
+      <ul class="legends">
+        <li
+          v-for="k in PHENOMENON_KINDS"
+          :key="k"
+          :class="{ met: (store.record.wonders[k] ?? 0) > 0 }"
+        >
+          <span class="badge"><UiIcon name="sparkle" :size="18" /></span>
+          <div class="text">
+            <h3>
+              {{ (store.record.wonders[k] ?? 0) > 0 ? PHENOMENON_INFO[k].name : '？？？' }}
+              <small v-if="store.record.wonders[k]" class="num"
+                >看過 {{ store.record.wonders[k] }} 次</small
+              >
+            </h3>
+            <p class="where"><UiIcon name="compass" :size="12" />{{ PHENOMENON_INFO[k].where }}</p>
+          </div>
+        </li>
+      </ul>
+    </div>
+
+    <ul v-else class="achievements">
+      <li v-for="a in achievements" :key="a.id" :class="{ done: a.done }">
+        <span class="badge"><UiIcon :name="a.icon" :size="20" /></span>
+        <div class="text">
+          <h3>{{ a.name }}</h3>
+          <p>{{ a.desc }}</p>
+          <span v-if="!a.done" class="bar"><i :style="{ width: a.ratio * 100 + '%' }" /></span>
+          <small v-if="!a.done" class="num"
+            >{{ fmt(Math.min(a.now, a.goal)) }} / {{ fmt(a.goal) }}</small
+          >
+        </div>
+      </li>
+    </ul>
+  </UiDialog>
 </template>
 
 <style scoped>
-.journal {
-  position: absolute;
-  inset: 0;
-  z-index: 10;
-  display: grid;
-  place-items: center;
-  padding: calc(14px + var(--safe-t)) calc(14px + var(--safe-r)) calc(14px + var(--safe-b))
-    calc(14px + var(--safe-l));
-  background: rgba(2, 12, 24, 0.2);
-  animation: fade-in 0.25s ease-out both;
-}
 .panel {
-  width: 100%;
-  max-width: 820px;
+  width: min(820px, 100%);
   max-height: 100%;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--glass-strong);
-  animation: rise-in 0.3s ease-out;
 }
 header {
   display: flex;
@@ -393,21 +368,12 @@ p {
   color: var(--ink-3);
 }
 
-.journal {
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-}
 .panel {
   box-sizing: border-box;
 }
 @media (max-width: 720px), (max-height: 500px) {
-  .journal {
-    padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);
-    background: rgba(0, 24, 46, 0.18);
-  }
   .panel {
     height: 100%;
-    border: 0;
-    border-radius: 0;
   }
   .panel > .cnav {
     padding: 8px;

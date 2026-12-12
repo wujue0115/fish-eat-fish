@@ -150,7 +150,7 @@ function closeMap(): void {
 
 /** M 打開地圖（地圖自己處理關閉）。 */
 function onKey(e: KeyboardEvent): void {
-  if (e.code === 'KeyM' && !mapData.value && !e.repeat) {
+  if (e.code === 'KeyM' && !mapData.value && !e.repeat && !document.querySelector('dialog[open]')) {
     e.preventDefault()
     openMap()
   }

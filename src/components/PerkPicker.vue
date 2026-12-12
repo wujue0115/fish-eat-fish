@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiDialog from './UiDialog.vue'
 import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { PERK_BY_ID, PERK_MAX, perkLevel, type PerkId } from '@/game/sim/perks'
 import UiIcon from './UiIcon.vue'
@@ -52,47 +53,36 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="overlay">
-    <section class="box">
-      <p class="kicker">演化</p>
-      <h2>{{ title }}</h2>
-      <div class="cards" :style="{ '--n': cards.length }">
-        <button
-          v-for="(c, i) in cards"
-          :key="c.id"
-          type="button"
-          class="card glass"
-          @click="emit('pick', c.id)"
-        >
-          <span class="key num">{{ i + 1 }}</span>
-          <span class="ico"><UiIcon :name="c.perk.icon" :size="22" /></span>
-          <b>{{ c.perk.name }}</b>
-          <span class="desc">{{ c.perk.desc }}</span>
-          <span class="lv">
-            <i v-for="n in PERK_MAX" :key="n" :class="{ on: n <= c.level }" />
-          </span>
-        </button>
-      </div>
-      <button v-if="rerolls > 0" type="button" class="btn reroll" @click="emit('reroll')">
-        <UiIcon name="refresh" :size="16" />重抽選項 <kbd>R</kbd>
-        <small class="num">這一局還剩 {{ rerolls }} 次</small>
+  <UiDialog class="box" :label="title">
+    <p class="kicker">演化</p>
+    <h2>{{ title }}</h2>
+    <div class="cards" :style="{ '--n': cards.length }">
+      <button
+        v-for="(c, i) in cards"
+        :key="c.id"
+        type="button"
+        class="card glass"
+        @click="emit('pick', c.id)"
+      >
+        <span class="key num">{{ i + 1 }}</span>
+        <span class="ico"><UiIcon :name="c.perk.icon" :size="22" /></span>
+        <b>{{ c.perk.name }}</b>
+        <span class="desc">{{ c.perk.desc }}</span>
+        <span class="lv">
+          <i v-for="n in PERK_MAX" :key="n" :class="{ on: n <= c.level }" />
+        </span>
       </button>
-    </section>
-  </div>
+    </div>
+    <button v-if="rerolls > 0" type="button" class="btn reroll" @click="emit('reroll')">
+      <UiIcon name="refresh" :size="16" />重抽選項 <kbd>R</kbd>
+      <small class="num">這一局還剩 {{ rerolls }} 次</small>
+    </button>
+  </UiDialog>
 </template>
 
 <style scoped>
-.overlay {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding: 16px;
-  background: radial-gradient(ellipse at center, rgba(2, 20, 36, 0.35), rgba(2, 14, 28, 0.7));
-  animation: fade-in 0.3s ease-out;
-  z-index: 5;
-}
 .box {
+  --dialog-padding: clamp(12px, 3vmin, 24px);
   width: min(940px, 100%);
   text-align: center;
 }
@@ -215,13 +205,7 @@ h2 {
   }
 }
 
-.overlay {
-  overflow: auto;
-  align-items: safe center;
-  padding: calc(12px + var(--safe-t)) calc(12px + var(--safe-r)) calc(12px + var(--safe-b))
-    calc(12px + var(--safe-l));
-}
 .box {
-  min-width: 0;
+  overflow: auto;
 }
 </style>
