@@ -123,6 +123,12 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
 <template>
   <div class="hud" :class="{ touch: isTouch }">
     <div class="vignette" :class="{ on: store.hud.threat, low: store.hud.hp < 0.3 }" />
+    <!-- 中毒：畫面邊緣泛紫，隨著毒性退去慢慢淡掉 -->
+    <div
+      class="poison-veil"
+      :style="{ opacity: Math.min(1, store.hud.poisonLeft * 1.15) }"
+      aria-hidden="true"
+    />
     <div v-if="notice" :key="'flash' + notice.id" class="hurt-flash" />
     <!-- 畫面外的掠食者：邊緣的紅色箭頭指向牠來的方向 -->
     <div
@@ -276,6 +282,19 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
   opacity: 0;
   transition: opacity 0.4s;
   background: radial-gradient(ellipse at center, transparent 55%, rgba(255, 40, 60, 0.38));
+}
+.poison-veil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.35s linear;
+  background: radial-gradient(
+    ellipse at center,
+    transparent 50%,
+    rgba(150, 60, 230, 0.22) 72%,
+    rgba(120, 30, 210, 0.55)
+  );
 }
 .vignette.on {
   opacity: 1;

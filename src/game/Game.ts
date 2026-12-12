@@ -89,8 +89,9 @@ export interface HudState {
   haste: number
   guard: boolean
   glow: number
-  /** 中毒中（變慢、不能衝刺）。 */
+  /** 中毒中（變慢、不能衝刺），與中毒還剩幾成（0..1，畫面邊緣的紫色跟著慢慢淡掉）。 */
   poison: boolean
+  poisonLeft: number
   /** 麻痺中（無法控制）。 */
   stun: boolean
   /** 每秒畫面數（開發模式顯示，用來判斷卡頓是不是效能不足）。 */
@@ -213,6 +214,9 @@ function unpackCells(ranges: readonly number[] | undefined, into: Set<number>): 
 function randomMapSeed(): number {
   return 1 + Math.floor(Math.random() * 1_000_000)
 }
+
+/** 中毒最長的秒數（吃到有毒的魚）：畫面邊緣的紫色從這裡開始淡掉。 */
+const POISON_FULL = 5
 
 /** 自動存檔的間隔（秒）。 */
 const SAVE_EVERY = 5
@@ -886,6 +890,7 @@ export class Game {
       guard: me.guard,
       glow: Math.ceil(me.glowTime),
       poison: me.poison > 0,
+      poisonLeft: clamp(me.poison / POISON_FULL, 0, 1),
       stun: me.stun > 0,
       fps: Math.round(this.fps),
     })
