@@ -1,20 +1,20 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { useGameStore } from '@/stores/game'
 import { ACHIEVEMENTS, ITEM_INFO } from '@/game/achievements'
 import { ITEM_KINDS, type ItemKind } from '@/game/sim/items'
-import { fragmentId, LORE, LORE_TOTAL } from '@/game/lore'
+import { fragmentId, LORE } from '@/game/lore'
 import { LEGEND_RULES, legendHint } from '@/game/sim/legends'
 import { PHENOMENON_INFO, PHENOMENON_KINDS } from '@/game/sim/phenomena'
 import { SPECIES } from '@/game/sim/species'
 import { BIOME_NAMES } from '@/game/sim/terrain'
 import UiIcon from './UiIcon.vue'
+import CollectionNav, { type CollectionTab } from './CollectionNav.vue'
 
 /** 道具圖鑑、成就與傳說（遠古記憶、傳說生物、自然奇景）：首頁打開，三個分頁。 */
-const props = defineProps<{ initial: 'items' | 'achievements' | 'lore' }>()
-const emit = defineEmits<{ close: [] }>()
+defineProps<{ tab: 'items' | 'achievements' | 'lore' }>()
+const emit = defineEmits<{ close: []; go: [tab: CollectionTab] }>()
 const store = useGameStore()
-const tab = ref(props.initial)
 
 const ITEM_COLOR: Readonly<Record<ItemKind, string>> = {
   nutrient: '#d8ff6a',
@@ -22,8 +22,6 @@ const ITEM_COLOR: Readonly<Record<ItemKind, string>> = {
   shell: '#ffd9a8',
   glowalgae: '#5effd0',
 }
-const itemsFound = computed(() => ITEM_KINDS.filter((k) => (store.record.items[k] ?? 0) > 0).length)
-
 const achievements = computed(() =>
   ACHIEVEMENTS.map((a) => {
     const [now, goal] = a.goal(store.progress)
@@ -31,8 +29,6 @@ const achievements = computed(() =>
     return { ...a, done, ratio: done ? 1 : Math.min(1, now / goal), now, goal }
   }),
 )
-const doneCount = computed(() => achievements.value.filter((a) => a.done).length)
-
 const chapters = computed(() =>
   LORE.map((c) => ({
     ...c,
@@ -66,25 +62,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 <template>
   <div class="journal" @click.self="emit('close')">
     <section class="panel glass">
-      <header>
-        <nav class="tabs">
-          <button :class="{ on: tab === 'items' }" @click="tab = 'items'">
-            <UiIcon name="sparkle" :size="15" />道具圖鑑
-            <small class="num">{{ itemsFound }}/{{ ITEM_KINDS.length }}</small>
-          </button>
-          <button :class="{ on: tab === 'lore' }" @click="tab = 'lore'">
-            <UiIcon name="scroll" :size="15" />傳說
-            <small class="num">{{ store.record.lore.length }}/{{ LORE_TOTAL }}</small>
-          </button>
-          <button :class="{ on: tab === 'achievements' }" @click="tab = 'achievements'">
-            <UiIcon name="trophy" :size="15" />成就
-            <small class="num">{{ doneCount }}/{{ achievements.length }}</small>
-          </button>
-        </nav>
-        <button class="icon-btn close" aria-label="關閉" @click="emit('close')">
-          <UiIcon name="close" />
-        </button>
-      </header>
+      <CollectionNav :tab="tab" @go="(t) => emit('go', t)" @close="emit('close')" />
 
       <ul v-if="tab === 'items'" class="items">
         <li

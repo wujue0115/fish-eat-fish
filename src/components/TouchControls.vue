@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, reactive } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref } from 'vue'
 import type { Controls } from '@/game/input/controls'
 import { clamp } from '@/game/sim/math'
 
@@ -18,6 +18,24 @@ function skillDown(e: PointerEvent): void {
 function skillUp(): void {
   props.controls.setTouchSkill(false)
 }
+
+/** 右下角的衝刺鈕：按住就衝刺（拖出方向圈也可以，兩種都行）。 */
+const dashHeld = ref(false)
+function dashDown(e: PointerEvent): void {
+  ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+  dashHeld.value = true
+  syncBoost()
+}
+function dashUp(): void {
+  dashHeld.value = false
+  syncBoost()
+}
+function syncBoost(): void {
+  props.controls.setTouchBoost(dashHeld.value || len.value > BOOST_AT)
+}
+
+/** 還沒碰過畫面：左下角畫一個淡淡的方向圈，提示從這裡拖曳。 */
+const touched = ref(false)
 
 /** 方向圈半徑：手指在這個範圍內只控制方向與力道。 */
 const RADIUS = 70
@@ -74,6 +92,7 @@ const knob = computed(() => {
 
 function onDown(e: PointerEvent): void {
   if (joy.id !== -1) return
+  touched.value = true
   joy.id = e.pointerId
   joy.ox = e.clientX
   joy.oy = e.clientY
@@ -99,7 +118,7 @@ function onMove(e: PointerEvent): void {
   const d = Math.hypot(dx, dy)
   const k = d > RADIUS ? 1 / d : 1 / RADIUS
   props.controls.setJoystick(dx * k, -dy * k)
-  props.controls.setTouchBoost(d > BOOST_AT)
+  syncBoost()
 }
 
 function onUp(e: PointerEvent): void {
@@ -107,7 +126,7 @@ function onUp(e: PointerEvent): void {
   joy.id = -1
   joy.dx = joy.dy = 0
   props.controls.setJoystick(0, 0)
-  props.controls.setTouchBoost(false)
+  syncBoost()
 }
 
 onBeforeUnmount(() => {
@@ -127,6 +146,11 @@ onBeforeUnmount(() => {
       @pointercancel="onUp"
       @contextmenu.prevent
     >
+      <div v-if="!touched" class="joy-hint" aria-hidden="true">
+        <div class="ring" />
+        <div class="knob" />
+        <span>按住拖曳游動</span>
+      </div>
       <div v-if="joy.id !== -1" class="joy" :style="{ left: joy.ox + 'px', top: joy.oy + 'px' }">
         <div class="ring" :class="{ boosting }" />
         <div
@@ -144,30 +168,105 @@ onBeforeUnmount(() => {
         />
       </div>
     </div>
-    <button
-      v-if="skill"
-      type="button"
-      class="skill"
-      :class="{ ready: !skillCd }"
-      :style="{ '--cd': (skillCd ?? 0) * 360 + 'deg' }"
-      :aria-label="skill"
-      @pointerdown.stop.prevent="skillDown"
-      @pointerup="skillUp"
-      @pointercancel="skillUp"
-      @contextmenu.prevent
-    >
-      {{ skill }}
-    </button>
+    <div class="buttons">
+      <button
+        v-if="skill"
+        type="button"
+        class="skill"
+        :class="{ ready: !skillCd }"
+        :style="{ '--cd': (skillCd ?? 0) * 360 + 'deg' }"
+        :aria-label="skill"
+        @pointerdown.stop.prevent="skillDown"
+        @pointerup="skillUp"
+        @pointercancel="skillUp"
+        @contextmenu.prevent
+      >
+        {{ skill }}
+      </button>
+      <button
+        type="button"
+        class="dash"
+        :class="{ on: dashHeld, tired }"
+        aria-label="衝刺"
+        @pointerdown.stop.prevent="dashDown"
+        @pointerup="dashUp"
+        @pointercancel="dashUp"
+        @contextmenu.prevent
+      >
+        衝刺
+      </button>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.skill {
+.buttons {
   position: absolute;
-  right: calc(20px + var(--safe-r));
-  bottom: calc(26px + var(--safe-b));
-  width: 68px;
-  height: 68px;
+  right: calc(24px + var(--safe-r));
+  bottom: calc(28px + var(--safe-b));
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+}
+.dash {
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  background: rgba(94, 230, 216, 0.28);
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 800;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.dash.on {
+  background: rgba(94, 230, 216, 0.55);
+  transform: scale(0.94);
+}
+.dash.tired {
+  opacity: 0.5;
+}
+.joy-hint {
+  position: absolute;
+  left: calc(28px + var(--safe-l));
+  bottom: calc(28px + var(--safe-b));
+  width: 140px;
+  height: 140px;
+  pointer-events: none;
+  opacity: 0.55;
+  animation: hint-pulse 2s ease-in-out infinite;
+}
+.joy-hint .ring {
+  left: 0;
+  top: 0;
+  transform: none;
+}
+.joy-hint .knob {
+  left: 44px;
+  top: 44px;
+}
+.joy-hint span {
+  position: absolute;
+  left: 50%;
+  top: -26px;
+  translate: -50% 0;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  text-shadow: 0 1px 4px rgba(0, 20, 40, 0.6);
+}
+@keyframes hint-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+.skill {
+  width: 64px;
+  height: 64px;
+  margin-bottom: 40px;
   border-radius: 50%;
   border: 2px solid rgba(255, 255, 255, 0.35);
   background:

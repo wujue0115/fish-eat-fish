@@ -11,6 +11,7 @@ import {
 import { Game, type MapData } from '@/game/Game'
 import type { PerkId } from '@/game/sim/perks'
 import PerkPicker from '@/components/PerkPicker.vue'
+import type { CollectionTab } from '@/components/CollectionNav.vue'
 import { researchOf } from '@/game/meta'
 import MapScreen from '@/components/MapScreen.vue'
 import { useGameStore } from '@/stores/game'
@@ -20,8 +21,6 @@ import MenuScreen from '@/components/MenuScreen.vue'
 import DeathScreen from '@/components/DeathScreen.vue'
 import DexScreen from '@/components/DexScreen.vue'
 import JournalScreen from '@/components/JournalScreen.vue'
-import { ACHIEVEMENTS } from '@/game/achievements'
-import { ITEM_KINDS } from '@/game/sim/items'
 import SoundToggles from '@/components/SoundToggles.vue'
 import { PLAYER_SPECIES, SPECIES } from '@/game/sim/species'
 
@@ -30,9 +29,9 @@ const canvas = useTemplateRef<HTMLCanvasElement>('canvas')
 const game = shallowRef<Game | null>(null)
 const isTouch = window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window
 const webglError = shallowRef('')
-const dexOpen = ref(false)
 /** 道具圖鑑或成就的畫面（null 是關著）。 */
-const journal = ref<'items' | 'achievements' | 'lore' | null>(null)
+/** 開著的「收藏」分頁（生物、道具、傳說、成就），null 是沒開。 */
+const collection = ref<CollectionTab | null>(null)
 /** 打開地圖時的資料（null 是關著）；地圖開著時遊戲暫停。 */
 const mapData = shallowRef<MapData | null>(null)
 const dexTotal = SPECIES.length - (PLAYER_SPECIES >= 0 ? 1 : 0)
@@ -163,26 +162,16 @@ function goHome(): void {
   store.toHome()
 }
 
-function openDex(): void {
+/** 打開「收藏」，從指定的分頁開始。 */
+function openCollection(tab: CollectionTab = 'dex'): void {
   const sfx = game.value?.sfx
-  void sfx?.resume().then(() => sfx.open())
-  dexOpen.value = true
+  if (!collection.value) void sfx?.resume().then(() => sfx.open())
+  collection.value = tab
 }
 
-function openJournal(tab: 'items' | 'achievements' | 'lore'): void {
-  const sfx = game.value?.sfx
-  void sfx?.resume().then(() => sfx.open())
-  journal.value = tab
-}
-
-function closeJournal(): void {
+function closeCollection(): void {
   game.value?.sfx.close()
-  journal.value = null
-}
-
-function closeDex(): void {
-  game.value?.sfx.close()
-  dexOpen.value = false
+  collection.value = null
 }
 </script>
 
@@ -210,34 +199,34 @@ function closeDex(): void {
       <MapScreen v-if="mapData" :data="mapData" @close="closeMap" />
     </template>
     <MenuScreen
-      v-if="store.phase === 'menu' && !dexOpen && !journal"
+      v-if="store.phase === 'menu' && !collection"
       :is-touch="isTouch"
       :best="store.best"
       :error="webglError"
       :dex-found="store.dex.seen.length"
       :dex-total="dexTotal"
       :saved="store.run"
-      :items-found="ITEM_KINDS.filter((k) => (store.record.items[k] ?? 0) > 0).length"
-      :items-total="ITEM_KINDS.length"
-      :achievements-done="Object.keys(store.record.done).length"
-      :achievements-total="ACHIEVEMENTS.length"
-      @journal="openJournal"
+      @collection="openCollection"
       @start="start"
       @continue="continueRun"
-      @dex="openDex"
     />
     <DeathScreen
-      v-if="store.phase === 'dead' && store.death && !dexOpen"
+      v-if="store.phase === 'dead' && store.death && !collection"
       :info="store.death"
       :best="store.best"
       :new-best="store.newBest"
       @respawn="respawn"
-      @dex="openDex"
+      @collection="openCollection('dex')"
     />
-    <DexScreen v-if="dexOpen" @close="closeDex" />
-    <JournalScreen v-if="journal" :initial="journal" @close="closeJournal" />
+    <DexScreen v-if="collection === 'dex'" @go="openCollection" @close="closeCollection" />
+    <JournalScreen
+      v-else-if="collection"
+      :tab="collection"
+      @go="openCollection"
+      @close="closeCollection"
+    />
     <SoundToggles
-      v-if="game && !dexOpen && !journal"
+      v-if="game && !collection"
       :game="game"
       :beside-sonar="store.phase === 'playing'"
       @home="goHome"

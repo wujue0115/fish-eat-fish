@@ -11,16 +11,17 @@ import {
 } from 'vue'
 import { type Group, PLAYER_SPECIES, SPECIES, type Species } from '@/game/sim/species'
 import UiIcon from './UiIcon.vue'
+import CollectionNav, { type CollectionTab } from './CollectionNav.vue'
 import { DEX_ZONES, dexZone, GROUP_NAMES, lengthText, TRAIT_INFO } from '@/game/dexInfo'
 import { cachedPortraits, onPortraits, requestPortraits } from '@/game/render/portraits'
-import { type Biome, BIOME_NAMES } from '@/game/sim/terrain'
+import type { Biome } from '@/game/sim/terrain'
 import { biomeProgress, DEX_BIOMES, DEX_BIOME_NAMES, type DexBiome } from '@/game/biomeInfo'
 import { ESCAPES, ESCAPE_TEXT } from '@/game/sim/escape'
 import { DIFFICULTY, RARITY, stars } from '@/game/dexRating'
 import { useGameStore } from '@/stores/game'
 import { RESEARCH_LEVELS } from '@/game/meta'
 
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: []; go: [tab: CollectionTab] }>()
 const store = useGameStore()
 
 interface Entry {
@@ -56,9 +57,6 @@ const tab = ref<Group | 'all'>('all')
 const biome = ref<Biome | 'all' | 'any'>('all')
 /** 搜尋：比對名字（還沒收集的只比對編號，免得被搜尋爆雷）。 */
 const query = ref('')
-const biomes = (Object.keys(BIOME_NAMES) as Biome[]).filter((b) =>
-  SPECIES.some((sp) => sp.biomes?.includes(b)),
-)
 const grid = useTemplateRef<HTMLElement>('grid')
 watch([tab, biome, query], () => grid.value?.scrollTo({ top: 0 }))
 
@@ -180,43 +178,36 @@ onBeforeUnmount(() => {
 <template>
   <div class="dex" @click.self="emit('close')">
     <section class="panel glass">
-      <header>
-        <div>
-          <h2>海洋生物圖鑑</h2>
-          <p class="progress">
-            已收集 <b class="num">{{ found }}</b
-            ><span class="num">/{{ entries.length }}</span>
-            <span class="bar"><i :style="{ width: `${(found / entries.length) * 100}%` }" /></span>
-          </p>
-          <button
-            type="button"
-            class="research"
-            :aria-expanded="showLevels"
-            @click="showLevels = !showLevels"
+      <CollectionNav tab="dex" @go="(t) => emit('go', t)" @close="emit('close')" />
+      <div class="summary">
+        <p class="progress">
+          已收集 <b class="num">{{ found }}</b
+          ><span class="num">/{{ entries.length }}</span>
+          <span class="bar"><i :style="{ width: `${(found / entries.length) * 100}%` }" /></span>
+        </p>
+        <button
+          type="button"
+          class="research"
+          :aria-expanded="showLevels"
+          @click="showLevels = !showLevels"
+        >
+          <b>研究員 Lv.{{ store.research }}</b>
+          <span v-if="nextLevel"
+            >再 <b class="num">{{ nextLevel.species - store.dex.seen.length }}</b> 種升級：{{
+              nextLevel.reward
+            }}</span
           >
-            <b>研究員 Lv.{{ store.research }}</b>
-            <span v-if="nextLevel"
-              >再收集 <b class="num">{{ nextLevel.species - store.dex.seen.length }}</b> 種升到
-              Lv.{{ nextLevel.level }}：{{ nextLevel.reward }}</span
-            >
-            <span v-else>已經是最高等級</span>
-          </button>
-          <ol v-if="showLevels" class="levels">
-            <li
-              v-for="r in RESEARCH_LEVELS"
-              :key="r.level"
-              :class="{ got: store.research >= r.level }"
-            >
-              <b class="num">Lv.{{ r.level }}</b>
-              <span class="num">{{ r.species }} 種</span>
-              <span>{{ r.desc }}</span>
-            </li>
-          </ol>
-        </div>
-        <button class="icon-btn close" aria-label="關閉" @click="emit('close')">
-          <UiIcon name="close" />
+          <span v-else>已經是最高等級</span>
+          <UiIcon name="chevron" :size="14" class="chev" :class="{ up: showLevels }" />
         </button>
-      </header>
+      </div>
+      <ol v-if="showLevels" class="levels">
+        <li v-for="r in RESEARCH_LEVELS" :key="r.level" :class="{ got: store.research >= r.level }">
+          <b class="num">Lv.{{ r.level }}</b>
+          <span class="num">{{ r.species }} 種</span>
+          <span>{{ r.desc }}</span>
+        </li>
+      </ol>
       <nav class="tabs">
         <button :class="{ on: tab === 'all' }" @click="tab = 'all'">
           全部 <small class="num">{{ filteredFound }}/{{ filtered.length }}</small>
@@ -237,11 +228,6 @@ onBeforeUnmount(() => {
           <UiIcon name="search" :size="16" />
           <input v-model="query" type="search" placeholder="搜尋名字或編號" />
         </label>
-        <select v-model="biome" aria-label="依生態域篩選">
-          <option value="all">所有生態域</option>
-          <option v-for="b in biomes" :key="b" :value="b">{{ BIOME_NAMES[b] }}</option>
-          <option value="any">到處都有</option>
-        </select>
       </div>
 
       <!-- 各生態域的收集進度：點一下只看那一區；集滿的變金色，沒去過的暗暗的 -->
@@ -284,9 +270,6 @@ onBeforeUnmount(() => {
           </button>
         </li>
       </ul>
-      <p class="foot">
-        吃到一種生物才會把牠收進圖鑑（吃不下的稀有大傢伙，游近看到就算）。海裡發紫光的有毒，發黃光的會吃魚，發紅光的大到吃得下你；雷達上紅點是吃得下你的，其他都是白點，點越大魚越大。
-      </p>
     </section>
 
     <div v-if="selected" class="detail" @click.self="selected = null">

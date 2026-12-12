@@ -7,6 +7,9 @@ import { ORIGIN_BY_ID } from '@/game/sim/origins'
 import { useGameStore } from '@/stores/game'
 import UiIcon from './UiIcon.vue'
 import LoadoutPanel from './LoadoutPanel.vue'
+import UiSheet from './UiSheet.vue'
+import HowToPlay from './HowToPlay.vue'
+import type { CollectionTab } from './CollectionNav.vue'
 
 const props = defineProps<{
   isTouch: boolean
@@ -14,27 +17,22 @@ const props = defineProps<{
   error: string
   dexFound: number
   dexTotal: number
-  /** 道具圖鑑、成就的進度。 */
-  itemsFound: number
-  itemsTotal: number
-  achievementsDone: number
-  achievementsTotal: number
   /** 上一局沒結束的存檔，有的話可以繼續。 */
   saved: RunSave | null
 }>()
 const emit = defineEmits<{
   start: []
   continue: []
-  dex: []
-  journal: [tab: 'items' | 'achievements' | 'lore']
+  collection: [tab: CollectionTab]
 }>()
 const store = useGameStore()
-const showLoadout = ref(false)
-const loadoutText = computed(
-  () =>
-    `${formOf(store.loadout.form).name} · ${ORIGIN_BY_ID.get(store.loadout.origin)?.name ?? '珊瑚礁'}`,
+/** 開著的小視窗：選形態與出生地、怎麼玩。第一次玩（沒有最高分）先看怎麼玩。 */
+const sheet = ref<'loadout' | 'howto' | null>(
+  props.best <= 0 && !props.saved && props.dexFound === 0 ? 'howto' : null,
 )
-const newForms = computed(() => store.unlockedForms.length - 1)
+const formCount = computed(() => store.unlockedForms.length)
+const loadoutForm = computed(() => formOf(store.loadout.form))
+const loadoutOrigin = computed(() => ORIGIN_BY_ID.get(store.loadout.origin)?.name ?? '珊瑚礁')
 
 const savedText = computed(() => {
   const s = props.saved
@@ -45,7 +43,7 @@ const savedText = computed(() => {
 })
 
 function onKey(e: KeyboardEvent): void {
-  if (props.error) return
+  if (props.error || sheet.value) return
   if (e.code === 'Enter' || e.code === 'Space') {
     e.preventDefault()
     if (props.saved) emit('continue')
@@ -66,97 +64,63 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
       <p class="tag">從最小的魚開始，一口一口吃到深淵之王。</p>
 
       <p v-if="error" class="error glass">你的瀏覽器無法啟動 WebGL：{{ error }}</p>
-      <template v-else>
+      <div v-else class="actions">
         <template v-if="saved">
           <button class="btn btn-primary start" @click="emit('continue')">
-            <UiIcon name="play" :size="18" fill />繼續潛水
+            <UiIcon name="play" :size="20" fill />繼續潛水
           </button>
           <p class="saved num">{{ savedText }}</p>
-          <button class="btn restart" @click="emit('start')">
-            <UiIcon name="refresh" :size="16" />重新開始
+          <button class="btn btn-quiet" @click="emit('start')">
+            <UiIcon name="refresh" :size="16" />重新開始一局
           </button>
         </template>
         <button v-else class="btn btn-primary start" @click="emit('start')">
-          <UiIcon name="play" :size="18" fill />開始潛水
+          <UiIcon name="play" :size="20" fill />開始潛水
         </button>
-        <p v-if="!isTouch" class="enter">按 <kbd>Enter</kbd> {{ saved ? '繼續' : '開始' }}</p>
 
-        <button
-          type="button"
-          class="btn loadout-chip"
-          :class="{ on: showLoadout }"
-          :aria-expanded="showLoadout"
-          @click="showLoadout = !showLoadout"
-        >
-          <UiIcon name="compass" :size="16" />
-          <span>{{ saved ? '新的一局' : '出發準備' }}：{{ loadoutText }}</span>
-          <small v-if="newForms > 0" class="num">{{ newForms }} 種形態</small>
-        </button>
-        <div v-if="showLoadout" class="loadout-card glass">
-          <LoadoutPanel />
-        </div>
-
-        <div class="row">
-          <button class="btn dex" @click="emit('dex')">
-            <UiIcon name="book" :size="18" />
-            <span>生物圖鑑</span>
-            <span class="progress">
-              <i :style="{ width: (dexFound / dexTotal) * 100 + '%' }" />
-            </span>
-            <span class="num count"
-              >{{ dexFound }}<small>/{{ dexTotal }}</small></span
-            >
-          </button>
-          <button class="btn dex" @click="emit('journal', 'items')">
-            <UiIcon name="sparkle" :size="18" />
-            <span>道具圖鑑</span>
-            <span class="num count"
-              >{{ itemsFound }}<small>/{{ itemsTotal }}</small></span
-            >
-          </button>
-          <button class="btn dex" @click="emit('journal', 'lore')">
-            <UiIcon name="scroll" :size="18" />
-            <span>傳說</span>
-            <span class="num count">{{ store.record.lore.length }}<small>/12</small></span>
-          </button>
-          <button class="btn dex" @click="emit('journal', 'achievements')">
-            <UiIcon name="trophy" :size="18" />
-            <span>成就</span>
-            <span class="progress">
-              <i :style="{ width: (achievementsDone / achievementsTotal) * 100 + '%' }" />
-            </span>
-            <span class="num count"
-              >{{ achievementsDone }}<small>/{{ achievementsTotal }}</small></span
-            >
-          </button>
-        </div>
-        <div v-if="best > 0" class="row best-row">
-          <span class="best">
-            <UiIcon name="trophy" :size="16" />
-            最高分 <b class="num">{{ best.toLocaleString() }}</b>
+        <!-- 這一局的形態與出生地：一行說明，點了才打開選擇 -->
+        <button type="button" class="loadout" @click="sheet = 'loadout'">
+          <span class="lo-item">
+            <small>形態</small><b>{{ loadoutForm.name }}</b>
           </span>
+          <span class="lo-item">
+            <small>出生地</small><b>{{ loadoutOrigin }}</b>
+          </span>
+          <span class="lo-change">更換<UiIcon name="chevron" :size="14" class="right" /></span>
+        </button>
+
+        <div class="links">
+          <button class="btn" @click="emit('collection', 'dex')">
+            <UiIcon name="book" :size="18" />收藏
+            <small class="num">{{ dexFound }}/{{ dexTotal }}</small>
+          </button>
+          <button class="btn" @click="sheet = 'howto'">
+            <UiIcon name="help" :size="18" />怎麼玩
+          </button>
         </div>
-      </template>
+
+        <p v-if="best > 0" class="best">
+          最高分 <b class="num">{{ best.toLocaleString() }}</b>
+        </p>
+        <p v-if="!isTouch" class="enter">按 <kbd>Enter</kbd> {{ saved ? '繼續' : '開始' }}</p>
+      </div>
     </main>
 
-    <footer v-if="!error" class="guide glass">
-      <div class="tip">
-        <span class="ico"><UiIcon name="fish" :size="18" /></span>
-        <p><b>比你小的</b>碰到就能吃，吃越多長越大</p>
-      </div>
-      <div class="tip">
-        <span class="ico warn"><UiIcon name="heart" :size="18" fill /></span>
-        <p>大魚的<b>嘴</b>咬到你就完了，碰到身體只會輕輕彈開</p>
-      </div>
-      <div class="tip">
-        <span class="ico dots"><i class="r" /><i class="y" /><i class="p" /></span>
-        <p>
-          發光的要小心：<b class="red">紅</b>吃得下你、<b class="yel">黃</b>會吃魚、<b class="pur"
-            >紫</b
-          >有毒
-        </p>
-      </div>
-    </footer>
+    <UiSheet v-if="sheet === 'loadout'" title="選擇形態與出生地" wide @close="sheet = null">
+      <p class="sheet-note">
+        已解鎖 {{ formCount }} 種形態。{{ saved ? '從「重新開始一局」生效。' : '' }}
+      </p>
+      <LoadoutPanel />
+      <template #footer>
+        <button class="btn btn-primary" @click="sheet = null">完成</button>
+      </template>
+    </UiSheet>
+    <UiSheet v-if="sheet === 'howto'" title="怎麼玩" @close="sheet = null">
+      <HowToPlay :is-touch="isTouch" />
+      <template #footer>
+        <button class="btn btn-primary" @click="sheet = null">知道了</button>
+      </template>
+    </UiSheet>
   </div>
 </template>
 
@@ -168,28 +132,27 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: calc(24px + var(--safe-t)) calc(20px + var(--safe-r)) calc(20px + var(--safe-b))
+  padding: calc(24px + var(--safe-t)) calc(20px + var(--safe-r)) calc(24px + var(--safe-b))
     calc(20px + var(--safe-l));
   box-sizing: border-box;
   overflow: hidden auto;
 }
-/* 上下壓暗、中間透出海景，標題才讀得清楚 */
+/* 中間壓暗，標題和按鈕才讀得清楚 */
 .shade {
   position: absolute;
   inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(ellipse 60% 50% at 50% 42%, rgba(3, 20, 38, 0.55), transparent 70%),
-    linear-gradient(rgba(2, 14, 28, 0.35), transparent 30%, transparent 70%, rgba(2, 14, 28, 0.5));
+    radial-gradient(ellipse 70% 60% at 50% 48%, rgba(3, 20, 38, 0.6), transparent 75%),
+    linear-gradient(rgba(2, 14, 28, 0.3), transparent 30%, transparent 70%, rgba(2, 14, 28, 0.45));
 }
 .center {
   position: relative;
-  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   text-align: center;
+  width: min(420px, 100%);
   animation: rise-in 0.6s ease-out;
 }
 .kicker {
@@ -221,88 +184,87 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   color: var(--ink-2);
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.4);
 }
-.start {
-  min-width: 220px;
+.actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  width: 100%;
 }
-.enter {
-  margin: 10px 0 0;
+.start {
+  min-height: 60px;
+  font-size: 20px;
+}
+.btn-quiet {
+  align-self: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border-color: transparent;
+  background: none;
+  font-size: 14px;
+  color: var(--ink-2);
+  gap: 6px;
+}
+.saved {
+  margin: -4px 0 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.loadout {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 56px;
+  padding: 0 16px;
+  border: 1px solid var(--line-2);
+  border-radius: 16px;
+  background: rgba(6, 26, 44, 0.55);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.loadout:hover {
+  border-color: var(--aqua);
+}
+.lo-item {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+.lo-item small {
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+.lo-item b {
+  font-size: 15px;
+}
+.lo-change {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--aqua);
+}
+.right {
+  rotate: -90deg;
+}
+.links {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.links .btn {
+  gap: 8px;
+}
+.links small {
   font-size: 12px;
   color: var(--ink-3);
 }
-.row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  margin-top: 22px;
-}
-.dex {
-  gap: 10px;
-}
-.progress {
-  width: 56px;
-  height: 5px;
-  border-radius: 3px;
-  background: rgba(255, 255, 255, 0.16);
-  overflow: hidden;
-}
-.progress i {
-  display: block;
-  height: 100%;
-  background: var(--gold);
-}
-.best-row {
-  margin-top: 14px;
-}
-.loadout-chip {
-  margin-top: 14px;
-  min-height: 40px;
-  padding: 0 16px;
-  font-size: 13.5px;
-  gap: 8px;
-}
-.loadout-chip small {
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: rgba(255, 215, 106, 0.18);
-  color: var(--gold);
-  font-size: 11px;
-}
-.loadout-chip.on {
-  border-color: var(--aqua);
-}
-.loadout-card {
-  width: min(600px, 100%);
-  margin-top: 10px;
-  padding: 4px 18px 16px;
-  box-sizing: border-box;
-  animation: rise-in 0.25s ease-out;
-}
-.count {
-  font-size: 14px;
-  font-weight: 700;
-}
-.count small {
-  font-weight: 500;
-  color: var(--ink-3);
-}
-.saved {
-  margin: 8px 0 0;
-  font-size: 13px;
-  color: var(--ink-2);
-  text-shadow: 0 1px 3px rgba(0, 20, 40, 0.5);
-}
-.restart {
-  margin-top: 10px;
-  padding: 8px 16px;
-  font-size: 14px;
-  gap: 6px;
-}
 .best {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+  margin: 4px 0 0;
   font-size: 14px;
   color: var(--ink-2);
 }
@@ -310,105 +272,33 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   color: var(--gold);
   font-size: 16px;
 }
+.enter {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.enter kbd {
+  padding: 0 5px;
+  border: 1px solid var(--line-2);
+  border-radius: 4px;
+  font: inherit;
+}
 .error {
   max-width: 420px;
   padding: 14px 18px;
   color: #ffd0d0;
 }
-
-.guide {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-  width: min(860px, 100%);
-  padding: 10px;
-  box-shadow: none;
-  animation: rise-in 0.8s ease-out;
-}
-.tip {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 8px;
-}
-.tip p {
-  margin: 0;
+.sheet-note {
+  margin: 0 0 4px;
   font-size: 13px;
-  line-height: 1.45;
-  color: var(--ink-2);
-  text-align: left;
+  color: var(--ink-3);
 }
-.tip b {
-  color: var(--ink);
-}
-.ico {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: rgba(94, 230, 216, 0.14);
-  color: var(--aqua);
-}
-.ico.warn {
-  background: rgba(255, 107, 125, 0.14);
-  color: #ff7a8a;
-}
-.ico.dots {
-  display: flex;
-  gap: 3px;
-  justify-content: center;
-  background: rgba(255, 255, 255, 0.08);
-}
-.dots i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-}
-.dots .r {
-  background: #ff3b3b;
-  box-shadow: 0 0 8px #ff3b3b;
-}
-.dots .y {
-  background: #ffc21a;
-  box-shadow: 0 0 8px #ffc21a;
-}
-.dots .p {
-  background: #b04dff;
-  box-shadow: 0 0 8px #b04dff;
-}
-b.red {
-  color: #ff6b6b;
-}
-b.yel {
-  color: #ffc21a;
-}
-b.pur {
-  color: var(--poison);
-}
-
-@media (max-width: 640px) {
-  .guide {
-    grid-template-columns: 1fr;
-    gap: 0;
-    padding: 6px;
-  }
+@media (max-height: 560px) {
   .tag {
-    font-size: 14px;
-    margin-bottom: 26px;
+    margin: 6px 0 14px;
   }
-}
-@media (max-height: 520px) {
-  .guide {
-    display: none;
-  }
-  .tag {
-    margin: 8px 0 16px;
-  }
-  .row {
-    margin-top: 12px;
+  .title {
+    font-size: 48px;
   }
 }
 </style>
