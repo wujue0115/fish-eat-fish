@@ -1,7 +1,7 @@
 import { profileHalfHeight, snoutReach } from './bodyShape'
 import { dayPhase, daylight } from './daylight'
 import { dangerAt, eatsFish, preyRatio, sizeLimitAt } from './threat'
-import { clamp, lerp, mulberry32 } from './math'
+import { clamp, lerp, mulberry32, smoothstep } from './math'
 import { hasTrait, PLAYER_SPECIES, sizeAt, SPECIES, type Species } from './species'
 import { SpatialHash } from './spatialHash'
 import {
@@ -15,6 +15,31 @@ import {
   SPAWN_POINT,
   waterSpan,
 } from './terrain'
+
+/**
+ * 稀有生物事件：隔幾分鐘，偶爾有一群平常難得一見的大型生物從玩家附近游過。
+ * 只挑不會吃玩家的（濾食的大魚、鯨、溫和的怪魚），出現的地方仍要合牠的深度與生態域。
+ */
+const RARE_EVENTS: readonly { key: string; group: readonly [number, number] }[] = [
+  { key: 'whaleshark', group: [1, 1] },
+  { key: 'manta', group: [3, 6] },
+  { key: 'humpback', group: [1, 2] },
+  { key: 'blue-whale', group: [1, 1] },
+  { key: 'fin-whale', group: [1, 2] },
+  { key: 'sperm-whale', group: [2, 4] },
+  { key: 'basking-shark', group: [1, 2] },
+  { key: 'megamouth', group: [1, 1] },
+  { key: 'oarfish', group: [1, 1] },
+  { key: 'sunfish', group: [1, 1] },
+  { key: 'leatherback', group: [1, 1] },
+  { key: 'giant-squid', group: [1, 1] },
+  { key: 'coelacanth', group: [1, 2] },
+  { key: 'narwhal', group: [3, 6] },
+  { key: 'bowhead', group: [1, 2] },
+  { key: 'spinner', group: [8, 14] },
+]
+/** 第一次稀有事件最快在開局多久後（秒）。 */
+const RARE_FIRST = 90
 
 /** 所有魚都在 x-y 垂直平面上（側視角），多人同步時每條魚只需要傳 x、y。 */
 export interface Fish {
@@ -36,6 +61,8 @@ export interface Fish {
   restTime: number
   /** 正在逃（逃的時候要拉開到比較遠才停）。 */
   fleeing: boolean
+  /** 稀有生物事件生成的：一路游過玩家附近，不會半路掉頭。 */
+  rare: boolean
   /** 正在追的獵物 id，-1 表示沒有。 */
   targetId: number
   playerId: string | null
@@ -138,6 +165,14 @@ export type WorldEvent =
       x: number
       y: number
       radius: number
+    }
+  | {
+      /** 稀有生物（鯨鯊、大翅鯨、皇帶魚……）出現在玩家附近、正要游過。 */
+      type: 'rare'
+      species: number
+      x: number
+      y: number
+      playerId: string
     }
   | {
       /** 頭足類噴墨逃走。 */
@@ -426,6 +461,8 @@ export class World {
   /** 已經做過開局補魚的玩家；開局（在選單或剛重生）時才會在玩家身邊直接補滿。 */
   private readonly filled = new Set<string>()
   private populationTimer = 0
+  /** 下一次稀有生物事件的倒數（秒）。 */
+  private rareTimer = RARE_FIRST
   /** 這一步產生的事件（AI 思考時也會用到）。 */
   private events: WorldEvent[] = []
 
@@ -486,6 +523,7 @@ export class World {
       chaseTime: 0,
       restTime: 0,
       fleeing: false,
+      rare: false,
       targetId: -1,
       playerId: null,
       stamina: 1,
@@ -580,6 +618,11 @@ export class World {
     if (this.populationTimer <= 0) {
       this.populationTimer = 0.25
       this.maintainPopulation()
+      this.rareTimer -= 0.25
+      if (this.rareTimer <= 0) {
+        // 每兩三分鐘到五分鐘一次；這次附近沒有合適的就晚一點再試
+        this.rareTimer = this.rareEvent() ? 150 + this.rng() * 150 : 30
+      }
     }
     return events
   }
@@ -866,7 +909,7 @@ export class World {
     } else {
       f.targetId = -1
       f.chaseTime = Math.max(0, f.chaseTime - THINK_INTERVAL)
-      if (this.rng() < 0.015) f.wanderDir = -f.wanderDir
+      if (this.rng() < 0.015 && !f.rare) f.wanderDir = -f.wanderDir
       f.wanderPitch = clamp(f.wanderPitch * 0.85 + (this.rng() - 0.5) * 0.2, -0.45, 0.45)
       dirX = f.wanderDir * Math.cos(f.wanderPitch)
       dirY = Math.sin(f.wanderPitch)
@@ -879,7 +922,7 @@ export class World {
       speed = (sp.speed * sp.cruise) / Math.max(sp.burst, 1e-3)
       // 真實的魚大部分時間只是在附近慢慢晃（每秒半個到一個多身長），
       // 偶爾才用巡游速度換個地方；每隻魚的步調錯開
-      const roaming = Math.sin(this.time * 0.06 + f.id * 1.7) > 0.55
+      const roaming = f.rare || Math.sin(this.time * 0.06 + f.id * 1.7) > 0.55
       if (!roaming) {
         const mill = f.size * (0.5 + ((f.id * 0.618) % 1) * 0.8)
         speed = Math.min(speed, mill)
@@ -1378,6 +1421,51 @@ export class World {
     }
   }
 
+  /**
+   * 在某位玩家的雷達邊緣放一群稀有生物，朝玩家這邊游過來（不受「大生物只在遠方」的限制）。
+   * 只挑這裡的深度、生態域、空間都合適，而且不會吃掉玩家的。成功就回傳 true。
+   */
+  private rareEvent(): boolean {
+    const ps = [...this.players.entries()].find(([, p]) => p.alive)
+    const a = ps ? this.byId.get(ps[1].fishId) : undefined
+    if (!ps || !a || a.y > -1) return false
+    const order = RARE_EVENTS.map((e) => ({ e, r: this.rng() })).sort((p, q) => p.r - q.r)
+    for (const { e } of order) {
+      const species = SPECIES.findIndex((sp) => sp.key === e.key)
+      const sp = SPECIES[species]
+      if (!sp || (eatsFish(sp) && sp.maxSize * preyRatio(sp) >= a.size)) continue
+      const side = this.rng() < 0.5 ? -1 : 1
+      const x = a.x + side * sonarRange(a.size) * 0.8
+      const [lo, hi] = waterSpan(x, a.y, span)
+      if (hi < 0 || hi - lo < sp.size * 2) continue
+      const y = clamp(
+        a.y,
+        Math.max(lo + sp.size, -sp.maxDepth),
+        Math.min(hi - sp.size, -sp.minDepth),
+      )
+      if (y < -sp.maxDepth || y > -sp.minDepth || y < lo || y > hi) continue
+      const biome = sp.bottom ? biomeAt(x) : waterBiomeAt(x, -y)
+      if (sp.biomes && !sp.biomes.includes(biome)) continue
+      const n = e.group[0] + Math.floor(this.rng() * (e.group[1] - e.group[0] + 1))
+      for (let i = 0; i < n; i++) {
+        const fx = x + side * (this.rng() * 3 + i * sp.size * 0.8)
+        const fy = clamp(
+          y + (this.rng() - 0.5) * sp.size * 3,
+          lo + sp.size * 0.6,
+          hi - sp.size * 0.6,
+        )
+        const f = this.spawnFish(species, fx, fy, sizeAt(sp, this.rng()), -side)
+        f.rare = true
+        f.restTime = 0
+        f.wanderDir = -side
+        f.vx = -side * topSpeed(sp, f.size) * 0.3
+      }
+      this.events.push({ type: 'rare', species, x, y, playerId: ps[0] })
+      return true
+    }
+    return false
+  }
+
   /** 玩家游動時，魚群範圍的中心往前偏多少。 */
   private lookAhead(a: Fish, pop: number): number {
     return clamp(a.vx * 8, -pop * 0.6, pop * 0.6)
@@ -1531,9 +1619,13 @@ export class World {
         // 洞窟裡以洞穴魚為主
         if (caveHeight > 0) w *= sp.habitat === 'cave' ? 4 : 0.35
         // 夜行性的晚上出來得多；日行性的晚上躲起來
-        if (sp.active === 'night') w *= 0.3 + 1.7 * night
-        else if (sp.active === 'day') w *= 1 - 0.7 * night
-        if (sp.migrate && night > 0.5) w *= 1.5
+        // 日夜（陽光照得到的兩百公尺內才分）：夜行性的白天幾乎看不到、晚上大量出來；
+        // 日行性的相反。玩家想找某種生物，就得挑對時間
+        const lit = smoothstep(260, 160, depth)
+        if (sp.active === 'night') w *= lerp(1, 0.05 + 2.5 * night, lit)
+        else if (sp.active === 'day') w *= lerp(1, 1 - 0.95 * night, lit)
+        // 垂直遷移：晚上浮到淺海的深海生物（燈籠魚、魷魚）
+        if (sp.migrate && night > 0.5) w *= 3
         // 生態域：只出現在自己的生態域；沒有指定的是四處游的大洋性生物，
         // 在珊瑚礁這種特化的生態域裡很少見
         const here = sp.bottom ? floorBiome : biome
