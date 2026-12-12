@@ -328,7 +328,9 @@ export function airGravity(size: number): number {
  * 獵物比自己小越多，吸收率越低（一成長的小魚只剩一成），大魚吞再多小魚也長得很慢。
  */
 export function growSize(size: number, preySize: number): number {
-  const eff = 0.4 * Math.min(1, preySize / (size * 0.4))
+  // 體型越大越難長：30 公分以下照常，之後吸收率隨體長遞減（1 m 剩一半、3 m 剩四分之一）
+  const big = Math.min(1, (0.6 / size) ** 0.6)
+  const eff = 0.4 * big * Math.min(1, preySize / (size * 0.4))
   return Math.cbrt(size ** 3 + preySize ** 3 * eff)
 }
 
@@ -1640,7 +1642,10 @@ export class World {
         // 太大的生物只在遠方和深海出現：超過這裡的上限就越來越少，到 1.5 倍就沒有
         const over = sp.size / sizeLimit
         const fits = over > 1 ? Math.max(0, 1 - (over - 1) / 0.5) : 1
-        w = fits * sp.spawnWeight * (rel < 0.08 ? 0.4 : rel < 0.9 ? 1.6 : rel < 3 ? 1 : 0.6)
+        // 越大的物種越稀有（大型動物本來數量就少）：1 公尺左右照常，5 公尺剩三成多
+        const rarity = Math.min(1, (2 / sp.size) ** 0.7)
+        w =
+          fits * rarity * sp.spawnWeight * (rel < 0.08 ? 0.4 : rel < 0.9 ? 1.6 : rel < 3 ? 1 : 0.6)
         // 難度：出生點附近（danger 低）吃得下你的掠食者較少、小魚多；
         // 離出生點越遠、越深，危險的生物越多
         const threat = eatsFish(sp) && sp.size * preyRatio(sp) >= playerSize
