@@ -3,7 +3,7 @@ import { clamp, smoothstep } from '../sim/math'
 import { hasTrait, PLAYER_SPECIES, SPECIES, type Species } from '../sim/species'
 import { floorY, inCave } from '../sim/terrain'
 import { threatOf } from '../sim/threat'
-import { isAirborne, type Fish, type HurtKind, type World } from '../sim/world'
+import { isAirborne, smallScale, type Fish, type HurtKind, type World } from '../sim/world'
 import { Environment, type Focus } from './environment'
 import { Effects } from './effects'
 import { Splashes } from './splash'
@@ -153,7 +153,7 @@ const UP = new THREE.Vector3(0, 1, 0)
 export class GameRenderer {
   readonly renderer: THREE.WebGLRenderer
   readonly scene = new THREE.Scene()
-  readonly camera = new THREE.PerspectiveCamera(BASE_FOV, 1, 0.5, 700)
+  readonly camera = new THREE.PerspectiveCamera(BASE_FOV, 1, 0.15, 700)
   private readonly uniforms: StyleUniforms = { uTime: { value: 0 }, uDeep: { value: 0 } }
   private readonly env: Environment
   /** 每個物種的模型：第一次出現時才建立，三百多種不必一開始全部建好。 */
@@ -403,19 +403,23 @@ export class GameRenderer {
         pose = { yaw: f.vx < 0 && !style.front ? Math.PI : 0, pitch: 0 }
         this.poses.set(f.id, pose)
       }
-      const turnRate = 2 + 7 / Math.sqrt(f.size)
+      // 掉頭要一點時間（小魚快一點，大魚慢慢轉）
+      const turnRate = 1.5 + 2.5 / Math.sqrt(f.size)
       const targetYaw = style.front ? 0 : f.vx > 0.2 ? 0 : f.vx < -0.2 ? Math.PI : pose.yaw
       const dy = targetYaw - pose.yaw
       pose.yaw += Math.sign(dy) * Math.min(Math.abs(dy), dt * turnRate)
       // 在空中時身體完全順著拋物線轉，水裡則限制在比較平的角度
       const air = f.playerId !== null && isAirborne(f)
       const maxPitch = air ? 1.45 : style.maxPitch
-      const targetPitch = clamp(
-        Math.atan2(f.vy, Math.max(Math.abs(f.vx), 0.5)),
-        -maxPitch,
-        maxPitch,
-      )
-      pose.pitch += (targetPitch - pose.pitch) * Math.min(1, dt * (air ? 10 : 6))
+      // 游得慢的時候身體不會跟著速度方向大角度抬頭低頭
+      const spd = Math.hypot(f.vx, f.vy)
+      const settle = air ? 1 : Math.min(1, spd / (0.3 + f.size * 1.5))
+      const targetPitch =
+        clamp(Math.atan2(f.vy, Math.max(Math.abs(f.vx), 0.05)), -maxPitch, maxPitch) * settle
+      // 上下轉向有角速度上限：從朝上轉到朝下要將近一秒，不會一瞬間翻過去
+      const pitchRate = air ? 8 : 1.2 + 0.8 / Math.sqrt(f.size)
+      const dp = targetPitch - pose.pitch
+      pose.pitch += Math.sign(dp) * Math.min(Math.abs(dp), dt * pitchRate, Math.abs(dp) * dt * 6)
       // 麻痺時全身抖動
       const pitch = pose.pitch + (f.stun > 0 ? Math.sin(time * 45 + f.id) * 0.3 : 0)
       const cp = Math.cos(pitch)
@@ -439,7 +443,7 @@ export class GameRenderer {
       const warn = f.playerId === null ? warningOf(f, me) : null
       if (warn && lockN < HALO_CAP) {
         const pulse = 0.85 + 0.15 * Math.sin(time * (warn === WARN_EATS_YOU ? 7 : 3) + f.id)
-        const r = f.size * 2.8 * pulse + 0.6
+        const r = f.size * 2.8 * pulse + 0.6 * smallScale(me?.size ?? 0.6)
         this.m.makeScale(r, r, 1).setPosition(x, y, -f.size * 0.45)
         this.lockHalos.setMatrixAt(lockN, this.m)
         this.lockHalos.setColorAt(lockN, warn)
@@ -495,8 +499,11 @@ export class GameRenderer {
     const portrait = aspect < 1
     // 乘上 ZOOM：鏡頭拉近一點，魚在畫面上大一些
     // 小魚時鏡頭貼近一點，大型生物在畫面上才顯得巨大
-    const needH = (3.2 + f.size * 2.6) * ZOOM
-    const needW = ((portrait ? 3.6 : 5) + f.size * (portrait ? 2.6 : 3.6)) * ZOOM
+    // 比 30 公分小的時候整個鏡頭跟著縮小：小魚在畫面上不會小到看不見，長大後才慢慢拉遠
+    const s = Math.max(f.size, 0.6)
+    const k = smallScale(f.size)
+    const needH = (3.2 + s * 2.6) * ZOOM * k
+    const needW = ((portrait ? 3.6 : 5) + s * (portrait ? 2.6 : 3.6)) * ZOOM * k
     const targetDist = Math.max(needH / tanH, needW / (tanH * aspect))
     this.dist = this.camReady
       ? this.dist + (targetDist - this.dist) * Math.min(1, dt * 2)

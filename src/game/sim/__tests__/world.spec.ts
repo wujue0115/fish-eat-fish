@@ -33,12 +33,12 @@ describe('World', () => {
     const w = emptyWorld()
     const p = w.addPlayer('p1')
     p.shield = 0
-    const prey = w.spawnFish(sardine, p.x + 0.4, p.y, 0.3)
+    const prey = w.spawnFish(sardine, p.x + 0.15, p.y, 0.1)
     prey.vx = prey.vy = 0
     const events = w.step(1 / 60, new Map([['p1', { x: 1, y: 0, boost: false }]]))
     expect(events.some((e) => e.type === 'eat' && e.preyId === prey.id)).toBe(true)
     expect(w.getFish(prey.id)).toBeUndefined()
-    expect(p.size).toBeCloseTo(growSize(PLAYER_START_SIZE, 0.3))
+    expect(p.size).toBeCloseTo(growSize(PLAYER_START_SIZE, 0.1))
     expect(w.players.get('p1')!.score).toBeGreaterThan(0)
   })
 
@@ -55,6 +55,7 @@ describe('World', () => {
     const p = w.addPlayer('p1', { x: 0, y: -300 })
     p.y = Math.max(-300, floorY(p.x) + 20)
     p.shield = 0
+    p.size = 0.6
     w.spawnFish(shark, p.x - 25, p.y, 10, 1)
     let died = false
     for (let i = 0; i < 600 && !died; i++) {
@@ -99,9 +100,10 @@ describe('World', () => {
     const w = emptyWorld()
     const p = w.addPlayer('p1')
     p.shield = 1e9
+    p.size = 0.6
     for (let i = 0; i < 60 * 600; i++)
       w.step(1 / 60, new Map([['p1', { x: -1, y: 0, boost: false }]]))
-    expect(p.x).toBeLessThan(-4000)
+    expect(p.x).toBeLessThan(-2500)
   })
 
   it('魚在洞窟裡不會穿進岩層，大魚擠不進窄洞', () => {
@@ -133,7 +135,7 @@ describe('World', () => {
     p.y = -6
     let maxY = -Infinity
     let splashes = 0
-    for (let i = 0; i < 120; i++) {
+    for (let i = 0; i < 240; i++) {
       const ev = w.step(1 / 60, new Map([['p1', { x: 0, y: 1, boost: true }]]))
       splashes += ev.filter((e) => e.type === 'splash').length
       maxY = Math.max(maxY, p.y)
@@ -313,6 +315,8 @@ describe('World', () => {
     const w = emptyWorld()
     const p = w.addPlayer('p1', { x: 0, y: -60 })
     p.shield = 1e9
+    // 玩家大一點，魚群範圍才涵蓋得到遠處的測試對象
+    p.size = 3
     const ff = w.spawnFish(key('flyingfish'), p.x + 20, -1.5, 0.45, 1)
     let maxY = -Infinity
     for (let i = 0; i < 1800; i++) {
@@ -344,6 +348,8 @@ describe('World', () => {
     const w = emptyWorld()
     const p = w.addPlayer('p1', { x: 0, y: -80 })
     p.shield = 1e9
+    // 玩家大一點，魚群範圍才涵蓋得到遠處的測試對象
+    p.size = 3
     const bird = w.spawnFish(key('gannet'), p.x, 10, 1.1, 1)
     const fish = w.spawnFish(sardine, p.x + 4, -1.5, 0.3, 1)
     let ate = false
@@ -406,6 +412,8 @@ describe('World', () => {
     const w = emptyWorld()
     const p = w.addPlayer('p1', { x: SPAWN_POINT.x, y: -5 })
     p.shield = 1e9
+    // 玩家大一點，魚群範圍才涵蓋得到遠處的測試對象
+    p.size = 3
     const x = SPAWN_POINT.x + 30
     const floor = floorY(x)
     const crab = w.spawnFish(key('swimming-crab'), x, floor + 6, 0.5, 1)

@@ -160,14 +160,14 @@ const DASH_MULTIPLIER = 2.2
 /** 共用的暫存，避免每條魚每步都配置陣列。 */
 const span: [number, number] = [0, 0]
 const BOOST_MULTIPLIER = 1.7
-/** 沒在衝刺時每秒回復的血量（約 35 秒回滿）。 */
-const HP_REGEN = 0.03
+/** 沒在衝刺時每秒回復的血量（約 25 秒回滿）。 */
+const HP_REGEN = 0.04
 /** 各種傷害扣的血量。 */
 const DAMAGE: Record<HurtKind, number> = {
-  bump: 0.3,
-  spike: 0.35,
-  punch: 0.35,
-  venom: 0.3,
+  bump: 0.2,
+  spike: 0.3,
+  punch: 0.3,
+  venom: 0.25,
   shock: 0.1,
   slime: 0,
 }
@@ -177,7 +177,6 @@ const BREACH_FACTOR = 1.1
 const REENTRY_TIME = 0.5
 const ZERO_INPUT: PlayerInput = { x: 0, y: 0, boost: false }
 
-/** 玩家一開始的體型：約 30 公分的小魚（見 gameSize）。 */
 /** 特化的生態域：四處游的大洋性生物很少進來。 */
 const SPECIALIZED: ReadonlySet<Biome> = new Set([
   'reef',
@@ -188,7 +187,16 @@ const SPECIALIZED: ReadonlySet<Biome> = new Set([
   'seep',
 ])
 
-export const PLAYER_START_SIZE = 0.6
+/** 玩家一開始的體型：約 10 公分的小魚（見 gameSize）。 */
+export const PLAYER_START_SIZE = 0.2
+
+/**
+ * 小體型的縮放比例：30 公分（0.6）以上是 1；更小的時候鏡頭、生成範圍、雷達都跟著縮小，
+ * 小魚在畫面上看起來還是有一定大小，長大後才慢慢拉遠。
+ */
+export function smallScale(size: number): number {
+  return size >= 0.6 ? 1 : Math.pow(Math.max(size, 0.02) / 0.6, 0.75)
+}
 export const SPAWN_SHIELD = 3
 
 /**
@@ -196,7 +204,19 @@ export const SPAWN_SHIELD = 3
  * 不論長多大，在畫面上的速度感都一樣。
  */
 export function playerSpeed(size: number): number {
-  return 6 + 2.2 * size
+  // 比 30 公分小的時候速度慢一點，但不是照比例縮小，才追得上、逃得掉
+  return (size >= 0.6 ? 6 + 2.2 * size : 7.32 * Math.sqrt(size / 0.6)) * SWIM_PACE
+}
+
+/** 整體游速倍率：比真實再快一點點就好，像在海裡悠游，而不是一閃而過。 */
+const SWIM_PACE = 0.7
+
+/**
+ * 一般生物實際的游速倍率：物種的 speed 是 30 公分以上的個體的速度，
+ * 更小的魚照體長的平方根慢下來（小魚每秒游的體長數多，但絕對速度慢）。
+ */
+export function swimScale(size: number): number {
+  return SWIM_PACE * Math.min(1, Math.sqrt(size / 0.6))
 }
 
 /** 魚身中心可以到的水面高度（再高就是露出水面）。 */
@@ -214,7 +234,8 @@ export function isAirborne(f: Fish): boolean {
  * 大魚小魚跳出水面的弧線在畫面上看起來差不多。
  */
 export function airGravity(size: number): number {
-  return 12 + 10 * size
+  // 游速整體放慢後重力也跟著調小，跳出水面的高度不變，只是在空中停留久一點
+  return (12 + 10 * size) * SWIM_PACE ** 2
 }
 
 /** 吃掉獵物後的新體長：依體積累加，吸收率 40%。 */
@@ -308,12 +329,15 @@ const BIRD_DIVE_MAX = 6
 
 /** 小地圖（雷達）看得到的半徑：大約畫面寬度的三、四倍，只預告附近的動靜。 */
 export function sonarRange(size: number): number {
-  return 40 + size * 5
+  return (40 + size * 5) * smallScale(size)
 }
 
-/** 魚只在這個半徑外生成（遠在畫面外），才不會憑空出現在眼前。和雷達範圍分開，雷達縮小也不影響。 */
+/**
+ * 魚只在這個半徑外生成：剛好在畫面外一點（畫面寬度的一半約是 5 + 3.6 × 體型），
+ * 生成的魚很快就會游進畫面，不會憑空出現在眼前，畫面也不會空蕩蕩的。
+ */
 export function spawnRange(size: number): number {
-  return 100 + size * 10
+  return (14 + size * 5) * smallScale(size)
 }
 
 export interface WorldConfig {
@@ -332,9 +356,9 @@ export class World {
   readonly players = new Map<string, PlayerState>()
   readonly config: WorldConfig = {
     targetPopulation: 170,
-    spawnMargin: 15,
-    spawnBand: 80,
-    despawnExtra: 60,
+    spawnMargin: 2,
+    spawnBand: 45,
+    despawnExtra: 20,
   }
   time = 0
 
@@ -465,9 +489,10 @@ export class World {
   /** 某體型玩家周圍的生成範圍：[內半徑, 外半徑, 回收半徑]。 */
   populationRadii(size: number): [number, number, number] {
     const c = this.config
-    const min = spawnRange(size) + c.spawnMargin
-    const max = min + c.spawnBand
-    return [min, max, max + c.despawnExtra]
+    const k = smallScale(size)
+    const min = spawnRange(size) + c.spawnMargin * k
+    const max = min + c.spawnBand * k
+    return [min, max, max + c.despawnExtra * k]
   }
 
   step(dt: number, inputs: ReadonlyMap<string, PlayerInput> = new Map()): WorldEvent[] {
@@ -547,7 +572,7 @@ export class World {
     const speed =
       playerSpeed(f.size) * (boosting ? BOOST_MULTIPLIER : 1) * (f.poison > 0 ? POISON_SLOW : 1)
     // 剛落水：順著慣性往下鑽，水的阻力慢慢把魚停下來，之後才恢復控制
-    const k = Math.min(1, dt * (f.reentry > 0 ? 1.2 : 4))
+    const k = Math.min(1, dt * (f.reentry > 0 ? 1.2 : 3))
     f.vx += (ix * speed - f.vx) * k
     f.vy += (iy * speed - f.vy) * k
   }
@@ -581,8 +606,8 @@ export class World {
       f.leap -= dt
       const sp = SPECIES[f.species]!
       const k = Math.min(1, dt * 6)
-      f.vx += ((f.vx < 0 ? -1 : 1) * sp.speed - f.vx) * k
-      f.vy += (sp.speed * 1.6 - f.vy) * k
+      f.vx += ((f.vx < 0 ? -1 : 1) * sp.speed * SWIM_PACE - f.vx) * k
+      f.vy += (sp.speed * 1.6 * SWIM_PACE - f.vy) * k
       return
     }
     f.thinkTimer -= dt
@@ -590,13 +615,14 @@ export class World {
       f.thinkTimer += THINK_INTERVAL
       this.think(f, sp)
     }
-    let mul = 1
+    let mul = swimScale(f.size)
     if (f.poison > 0) mul *= POISON_SLOW
     if (f.puff > 0) mul *= 1 - f.puff * 0.8
     if (f.dash > 0) mul *= DASH_MULTIPLIER
+    // 水有阻力也有慣性：轉向、加速都要一點時間，不會一瞬間掉頭
     const k = Math.min(
       1,
-      dt * (1.5 + 3 / Math.sqrt(f.size)) * (f.dash > 0 ? 3 : 1) * (f.reentry > 0 ? 0.3 : 1),
+      dt * (1 + 1.2 / Math.sqrt(f.size)) * (f.dash > 0 ? 3 : 1) * (f.reentry > 0 ? 0.3 : 1),
     )
     f.vx += (f.dx * mul - f.vx) * k
     f.vy += (f.dy * mul - f.vy) * k
@@ -722,7 +748,10 @@ export class World {
     let dirY: number
     let speed: number
 
-    if (threat && threatD < sense * 0.7) {
+    // 掠食者靠近到幾個身長內才逃（真的魚不會遠遠一看到就跑光）
+    const fleeD = threat ? Math.min(sense * 0.7, 2 + threat.size * 3 + f.size * 3) : 0
+    const fleeing = threat !== null && threatD < fleeD
+    if (fleeing && threat) {
       dirX = f.x - threat.x
       dirY = f.y - threat.y
       speed = sp.speed
@@ -735,7 +764,7 @@ export class World {
       dirX = prey.x + prey.vx * lead - (f.x + hx * tip)
       dirY = prey.y + prey.vy * lead - (f.y + hy * tip)
       // 盯上玩家的掠食者會拚命追
-      speed = sp.speed * (prey.playerId !== null ? 1.2 : 0.95)
+      speed = sp.speed * (prey.playerId !== null ? 1.05 : 0.95)
       f.targetId = prey.id
       f.chaseTime += THINK_INTERVAL
       // 距離夠近就爆發衝刺；伏擊型的魚一出擊就是全力突襲
@@ -745,8 +774,8 @@ export class World {
         f.dashCooldown = ambush ? 3 : 4
       }
       // 追太久會累，休息一陣子，讓玩家有機會逃掉
-      if (f.chaseTime > 7) {
-        f.restTime = 4
+      if (f.chaseTime > 5) {
+        f.restTime = 6
         f.chaseTime = 0
         f.targetId = -1
       }
@@ -798,7 +827,7 @@ export class World {
       if (f.y > -minD - 2) dirY -= 0.8
       else if (f.y < -maxD) dirY += 0.8
     }
-    if (sp.bottom && f.targetId < 0 && !(threat && threatD < sense * 0.7)) {
+    if (sp.bottom && f.targetId < 0 && !fleeing) {
       // 底棲：貼著海床爬或趴著
       dirY = clamp((lo + f.size * 0.45 - f.y) * 0.6, -1.5, 1.5)
       if (lo + f.size * 3 < f.y) {
@@ -821,7 +850,6 @@ export class World {
 
     // 會跳的魚：靠近水面時偶爾（被追時更常）往上衝出水面
     if (hasTrait(sp, 'leap') && f.cooldown <= 0 && f.y > surfaceTop(f.size) - 8 - f.size * 2) {
-      const fleeing = threat !== null && threatD < sense * 0.7
       if (fleeing || this.rng() < 0.03) {
         f.leap = 1.2
         f.cooldown = 4 + this.rng() * 4
@@ -1010,7 +1038,8 @@ export class World {
       // 往上夠快就能衝出水面（玩家要衝刺、其他魚要全速往上衝），落回水面時也發出水花
       const top = span[1]
       const wasAir = f.py > top
-      const need = f.playerId !== null ? playerSpeed(f.size) * BREACH_FACTOR : sp.speed * 1.2
+      const need =
+        f.playerId !== null ? playerSpeed(f.size) * BREACH_FACTOR : sp.speed * 1.2 * SWIM_PACE
       if (f.y > top && (wasAir || f.vy >= need)) {
         if (!wasAir) events.push({ type: 'splash', x: f.x, size: f.size, speed: f.vy })
         span[1] = Infinity
@@ -1058,13 +1087,22 @@ export class World {
   private prick(e: Fish, o: Fish, events: WorldEvent[], kind: HurtKind = 'spike'): void {
     if (e.hurtTimer > 0 || e.shield > 0) return
     e.hurtTimer = 1.2
-    e.stun = e.playerId !== null ? 0.35 : 0.8
     const dx = e.x - o.x
     const dy = e.y - o.y
     const d = Math.hypot(dx, dy) || 1
-    const push = 10 + o.size * 4
-    e.vx = (dx / d) * push
-    e.vy = (dy / d) * push
+    // 自己的游速當基準：撞到身體只是輕輕彈開一點，被刺、被螫才會被彈遠一點、愣一下
+    const own =
+      e.playerId !== null ? playerSpeed(e.size) : SPECIES[e.species]!.speed * swimScale(e.size)
+    if (kind === 'bump') {
+      const push = own * 0.5
+      e.vx = e.vx * 0.3 + (dx / d) * push
+      e.vy = e.vy * 0.3 + (dy / d) * push
+    } else {
+      e.stun = e.playerId !== null ? 0.3 : 0.8
+      const push = own * 1.3
+      e.vx = (dx / d) * push
+      e.vy = (dy / d) * push
+    }
     e.targetId = -1
     if (e.playerId === null) e.restTime = 4
     if (kind === 'spike') o.puffTimer = Math.max(o.puffTimer, 2)
@@ -1199,8 +1237,9 @@ export class World {
       if (f.playerId !== null) continue
       let keep = false
       for (const a of anchors) {
-        const des = this.populationRadii(a.size)[2]
-        if ((f.x - a.x) ** 2 + (f.y - a.y) ** 2 <= des * des) {
+        const [, pop, des] = this.populationRadii(a.size)
+        const cx = a.x + this.lookAhead(a, pop)
+        if ((f.x - cx) ** 2 + (f.y - a.y) ** 2 <= des * des) {
           keep = true
           break
         }
@@ -1212,10 +1251,12 @@ export class World {
     const { targetPopulation } = this.config
     for (const a of anchors) {
       const pop = this.populationRadii(a.size)[1]
+      // 數魚群時的中心往玩家游的方向偏：身後被甩掉的魚不算，前方才會一直補魚
+      const cx = a.x + this.lookAhead(a, pop)
       let count = 0
       for (const f of this.fish) {
         if (f.playerId !== null) continue
-        if ((f.x - a.x) ** 2 + (f.y - a.y) ** 2 < pop * pop) count++
+        if ((f.x - cx) ** 2 + (f.y - a.y) ** 2 < pop * pop) count++
       }
       const deficit = targetPopulation - count
       if (deficit <= 0) continue
@@ -1227,6 +1268,11 @@ export class World {
         budget -= this.spawnAround(a, first, anchors)
       }
     }
+  }
+
+  /** 玩家游動時，魚群範圍的中心往前偏多少。 */
+  private lookAhead(a: Fish, pop: number): number {
+    return clamp(a.vx * 8, -pop * 0.6, pop * 0.6)
   }
 
   /** (x, y) 是不是離任何一位玩家太近（在生成半徑裡）。 */
@@ -1244,11 +1290,12 @@ export class World {
    */
   private spawnAround(anchor: Fish, anywhere: boolean, anchors: readonly Fish[]): number {
     const [spawnMin, pop] = this.populationRadii(anchor.size)
-    const minR = anywhere ? 8 + anchor.size * 2 : spawnMin
+    const minR = anywhere ? (3 + anchor.size) * smallScale(anchor.size) : spawnMin
     const ahead = Math.abs(anchor.vx) > 1 ? Math.sign(anchor.vx) : 0
     const side = ahead !== 0 && this.rng() < 0.75 ? ahead : this.rng() < 0.5 ? -1 : 1
     const x = anchor.x + side * (minR + this.rng() * (pop - minR))
-    const wantY = anchor.y + (this.rng() * 2 - 1) * pop * 0.5
+    // 上下不要散太開：大部分的魚在玩家附近的水層，畫面裡才看得到
+    const wantY = anchor.y + (this.rng() * 2 - 1) * pop * 0.3
     const [lo, hi] = waterSpan(x, wantY, span)
     if (hi - lo < 3) return 0
     const cave = hi < 0
@@ -1355,9 +1402,11 @@ export class World {
         // 難度：出生點附近（danger 低）吃得下你的掠食者較少、小魚多；
         // 離出生點越遠、越深，危險的生物越多
         const threat = eatsFish(sp) && sp.minSize * 0.8 >= playerSize
-        if (threat) w *= lerp(0.18, 1.8, danger)
+        if (threat) w *= lerp(0.1, 1.5, danger)
         else if (rel > 3) w *= lerp(0.5, 1.2, danger)
         else if (rel < 0.9) w *= lerp(1.4, 0.9, danger)
+        // 玩家還很小（30 公分以下）時，比牠小的生物種類本來就少，多放一些才有東西吃
+        if (rel < 0.9 && rel > 0.1) w *= 1 / smallScale(playerSize) ** 2
         // 洞窟裡以洞穴魚為主
         if (caveHeight > 0) w *= sp.habitat === 'cave' ? 4 : 0.35
         // 夜行性的晚上出來得多；日行性的晚上躲起來
