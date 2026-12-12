@@ -269,8 +269,10 @@ export interface Species {
   biomes?: readonly Biome[]
   /** 只在偏好的生態域出現。 */
   biomeOnly?: boolean
-  /** 海鳥俯衝入水能到的深度。 */
+  /** 海鳥俯衝入水能到的深度（公尺；遊戲裡最多衝到水下 6 公尺就浮上來）。 */
   dive?: number
+  /** 海鳥吃得下的獵物最大遊戲體型（由實際體長換算）。 */
+  maxPreySize?: number
   /** 底棲：貼著海床爬行或休息（螃蟹、比目魚、章魚）。 */
   bottom: boolean
   traits?: readonly Trait[]
@@ -332,6 +334,7 @@ function define(d: Def): Species {
     biomes: d.biomes,
     biomeOnly: d.biomeOnly,
     dive: d.dive,
+    maxPreySize: d.maxPrey !== undefined ? gameSize(d.maxPrey) : undefined,
     bottom: d.bottom ?? false,
     traits: d.traits,
     color: d.color,

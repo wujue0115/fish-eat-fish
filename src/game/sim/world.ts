@@ -286,6 +286,9 @@ export function wouldEat(eater: Fish, prey: Fish): boolean {
   const gulp = hasTrait(SPECIES[eater.species]!, 'gulp')
   const ratio = gulp ? 1.05 : eater.playerId !== null ? 0.9 : 0.8
   if (prey.size > eater.size * ratio) return false
+  // 海鳥的嘴和食道有限，只吃得下比自己小很多的魚
+  const maxPrey = SPECIES[eater.species]!.maxPreySize
+  if (maxPrey !== undefined && prey.size > maxPrey) return false
   // 濾食性的魚只吃很小的東西
   if (hasTrait(SPECIES[eater.species]!, 'filter') && prey.size > eater.size * 0.08) return false
   // AI 不吃同類
@@ -691,8 +694,10 @@ export class World {
       const dangerous =
         o.size > f.size * 1.15 &&
         (o.playerId !== null || osp.hunter) &&
-        // 海鳥只威脅得到靠近水面的魚
-        (osp.habitat !== 'air' || f.y > -Math.min(osp.dive ?? 1, BIRD_DIVE_MAX) - 2)
+        // 海鳥只威脅得到靠近水面、牠吞得下的魚
+        (osp.habitat !== 'air' ||
+          (f.y > -Math.min(osp.dive ?? 1, BIRD_DIVE_MAX) - 2 &&
+            f.size <= (osp.maxPreySize ?? Infinity)))
       if (dangerous && (puffer || shocker) && f.stun <= 0) {
         // 天敵靠太近：河豚膨脹，電鰻放電
         const close = d < f.size * 2 + o.size
@@ -866,8 +871,10 @@ export class World {
     const sp = SPECIES[f.species]!
     f.restTime = Math.max(0, f.restTime - dt)
     this.tickTimers(f, dt)
-    const k = Math.min(1, dt * 3)
     const underwater = f.y < surfaceTop(f.size)
+    // 只在水面啄食的鳥（鷗、信天翁）一碰到水就停住；會俯衝的鳥靠衝力鑽得比較深
+    const shallow = (sp.dive ?? 1) < 2
+    const k = Math.min(1, dt * (underwater && shallow ? 12 : 3))
     if (f.stun > 0) {
       // 被電暈：在空中往下掉，在水裡靠羽毛的浮力漂上去（鳥不會沉到海底）
       if (underwater) f.vy += (3 - f.vy) * k
@@ -885,8 +892,10 @@ export class World {
         const tx = prey!.x - f.x
         const ty = prey!.y - f.y
         const d = Math.hypot(tx, ty) || 1
-        f.vx += ((tx / d) * sp.speed * 1.3 - f.vx) * k
-        f.vy += ((ty / d) * sp.speed * 1.3 - f.vy) * k
+        // 入水後靠俯衝的餘勢和翅膀划水追，比在空中慢很多（真實約每秒兩三公尺）
+        const swim = Math.min(5, sp.speed * 0.35)
+        f.vx += ((tx / d) * swim - f.vx) * k
+        f.vy += ((ty / d) * swim - f.vy) * k
         return
       }
       // 之後靠浮力浮上去，衝出水面再飛
@@ -900,12 +909,15 @@ export class World {
     let ty: number
     if (preyOk) {
       // 俯衝：瞄準獵物稍微前方；入水後還能追一小段（潛得越深的鳥追越久）
-      f.leap = 0.25 + dive * 0.06
+      // 入水後能追的時間：潛得深的鳥追得久一點（塘鵝約一兩秒）
+      f.leap = 0.4 + dive * 0.2
       tx = prey!.x + prey!.vx * 0.3 - f.x
       ty = prey!.y - f.y
       const d = Math.hypot(tx, ty) || 1
       f.vx += ((tx / d) * sp.speed * 1.8 - f.vx) * k
       f.vy += ((ty / d) * sp.speed * 1.8 - f.vy) * k
+      // 水面啄食的鳥斜斜地掠下來，不會垂直插進水裡
+      if (shallow && f.y < 4) f.vy = Math.max(f.vy, -sp.speed * 0.4)
       return
     }
     if (prey) {

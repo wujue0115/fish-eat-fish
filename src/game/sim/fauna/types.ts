@@ -22,6 +22,8 @@ export interface Def {
   biomes?: readonly Biome[]
   biomeOnly?: boolean
   dive?: number
+  /** 海鳥吃得下的獵物最大體長（公尺）：鳥的嘴和食道有限，只吃比自己小很多的魚。 */
+  maxPrey?: number
   bottom?: boolean
   traits?: readonly Trait[]
   zone?: number

@@ -21,6 +21,7 @@ export function eatsFish(sp: Species): boolean {
 /** 掠食者 f 吃得下體型 size 的魚（和 wouldEat 的比例一致，不看保護時間）。 */
 export function bigEnoughToEat(f: Fish, size: number): boolean {
   const sp = SPECIES[f.species]!
+  if (sp.maxPreySize !== undefined && size > sp.maxPreySize) return false
   return eatsFish(sp) && size <= f.size * (hasTrait(sp, 'gulp') ? 1.05 : 0.8)
 }
 
