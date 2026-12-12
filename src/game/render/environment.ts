@@ -19,22 +19,14 @@ import {
 } from '../sim/terrain'
 import { Backdrop } from './backdrop'
 import {
-  anemoneGeometry,
   barrelSpongeGeometry,
-  brainCoralGeometry,
-  branchCoralGeometry,
   crystalGeometry,
   glowMushroomGeometry,
-  kelpGeometry,
-  pillarCoralGeometry,
   rockGeometry,
-  seaFanGeometry,
-  seagrassGeometry,
   seaPenGeometry,
   shellGeometry,
   stalactiteGeometry,
   starfishGeometry,
-  tableCoralGeometry,
   tubeSpongeGeometry,
   tubeWormGeometry,
   urchinGeometry,
@@ -51,6 +43,15 @@ import {
   whaleSkeletonGeometry,
 } from './props'
 import { BIOME_LOOKS, LookBlend } from './biomeLook'
+import {
+  fingerCoralGeometry,
+  puffCoralGeometry,
+  ribbonGrassGeometry,
+  ribbonKelpGeometry,
+  softAnemoneGeometry,
+  softCoralGeometry,
+  withTip,
+} from './plants'
 import { Seabed } from './seabed'
 import { WaterSurface } from './surface'
 import {
@@ -60,6 +61,7 @@ import {
   propMaterial,
   rayTexture,
   silhouetteMaterial,
+  softPlantMaterial,
   type StyleUniforms,
 } from './style'
 
@@ -286,45 +288,46 @@ export class Environment {
           sway,
         }),
       )
-    const glowRim = new THREE.Color(0x2a6a8a)
+    // 植物與珊瑚：柔和漸層光、不畫外框
+    const plant = (geo: THREE.BufferGeometry, cap: number, sway = 0) =>
+      new PropKind(scene, geo, softPlantMaterial(u, sway), cap, null)
     this.kinds = {
-      kelpS: kind(kelpGeometry(7, 11), 160, 0.05, [0.03, 0.04]),
-      kelpM: kind(kelpGeometry(13, 23), 160, 0.05, [0.03, 0.04]),
-      kelpL: kind(kelpGeometry(20, 37), 120, 0.05, [0.03, 0.04]),
-      seagrass: kind(seagrassGeometry(5), 700, 0.12, [0.015, 0.02]),
-      branch: kind(branchCoralGeometry(5, false), 200),
-      branchGlow: kind(branchCoralGeometry(9, true), 160, 0, [0.035, 0.05], glowRim),
-      table: kind(tableCoralGeometry(3), 120),
-      brain: kind(brainCoralGeometry(7), 140),
-      pillar: kind(pillarCoralGeometry(4), 120),
-      fan: kind(seaFanGeometry(6), 160, 0.02, [0.02, 0.03]),
-      barrel: kind(barrelSpongeGeometry(2), 120),
-      tubeSponge: kind(tubeSpongeGeometry(8), 140),
-      rockMossy: kind(rockGeometry(2, true), 200, 0, [0.03, 0.04]),
-      rockPlain: kind(rockGeometry(4, false), 260, 0, [0.03, 0.04]),
-      tubeWorm: kind(tubeWormGeometry(6), 120),
-      anemone: kind(anemoneGeometry(8), 160, 0.25),
-      starfish: kind(starfishGeometry(), 200, 0, [0.02, 0.03]),
-      shell: kind(shellGeometry(), 160, 0, [0.02, 0.03]),
-      urchin: kind(urchinGeometry(3), 200, 0, [0.015, 0.02]),
-      seaPen: kind(seaPenGeometry(5), 160, 0.03, [0.015, 0.02], glowRim),
-      crystal: kind(crystalGeometry(7), 400, 0, [0.025, 0.035], glowRim),
-      mushroom: kind(glowMushroomGeometry(3), 300, 0, [0.02, 0.03], glowRim),
-      stalactite: kind(stalactiteGeometry(4, true), 220, 0, [0.03, 0.04]),
-      stalagmite: kind(stalactiteGeometry(9, false), 160, 0, [0.03, 0.04]),
-      wreck: kind(wreckGeometry(), 16, 0, [0.06, 0.08]),
-      mangroveA: kind(mangroveGeometry(3), 50, 0, [0.04, 0.05]),
-      mangroveB: kind(mangroveGeometry(17), 50, 0, [0.04, 0.05]),
-      sargassum: kind(sargassumGeometry(5), 220, 0.06, [0.012, 0.016]),
-      mussels: kind(musselBedGeometry(4), 140, 0, [0.012, 0.016]),
-      bacterialMat: kind(bacterialMatGeometry(6), 90, 0, [0.015, 0.02]),
+      kelpS: plant(ribbonKelpGeometry(7, 11), 160, 0.05),
+      kelpM: plant(ribbonKelpGeometry(13, 23), 160, 0.05),
+      kelpL: plant(ribbonKelpGeometry(20, 37), 120, 0.05),
+      seagrass: plant(ribbonGrassGeometry(5), 700, 0.12),
+      branch: plant(softCoralGeometry(5, { depth: 5, flat: 0.6 }), 200),
+      branchGlow: plant(softCoralGeometry(9, { depth: 5, flat: 0.6, glowTips: true }), 160),
+      table: plant(softCoralGeometry(3, { depth: 6, flat: 0.3 }), 120),
+      brain: plant(puffCoralGeometry(7), 140),
+      pillar: plant(fingerCoralGeometry(4), 120),
+      fan: plant(softCoralGeometry(6, { depth: 6, flat: 0.15 }), 160, 0.02),
+      barrel: plant(withTip(barrelSpongeGeometry(2), 0.25), 120),
+      tubeSponge: plant(withTip(tubeSpongeGeometry(8), 0.25), 140),
+      rockMossy: plant(withTip(rockGeometry(2, true), 0.12), 200),
+      rockPlain: plant(withTip(rockGeometry(4, false), 0.12), 260),
+      tubeWorm: plant(withTip(tubeWormGeometry(6), 0.25), 120),
+      anemone: plant(softAnemoneGeometry(8), 160, 0.25),
+      starfish: plant(withTip(starfishGeometry(), 0.2), 200),
+      shell: plant(withTip(shellGeometry(), 0.2), 160),
+      urchin: plant(withTip(urchinGeometry(3), 0.15), 200),
+      seaPen: plant(withTip(seaPenGeometry(5), 0.25), 160, 0.03),
+      crystal: plant(withTip(crystalGeometry(7), 0.35), 400),
+      mushroom: plant(withTip(glowMushroomGeometry(3), 0.3), 300),
+      stalactite: plant(withTip(stalactiteGeometry(4, true), 0.1), 220),
+      stalagmite: plant(withTip(stalactiteGeometry(9, false), 0.15), 160),
+      wreck: plant(withTip(wreckGeometry(), 0.1), 16),
+      mangroveA: plant(withTip(mangroveGeometry(3), 0.25), 50),
+      mangroveB: plant(withTip(mangroveGeometry(17), 0.25), 50),
+      sargassum: plant(withTip(sargassumGeometry(5), 0.25), 220, 0.06),
+      mussels: plant(withTip(musselBedGeometry(4), 0.15), 140),
+      bacterialMat: plant(withTip(bacterialMatGeometry(6), 0.15), 90),
       gardenEel: kind(gardenEelGeometry(3), 500, 0.12, [0.012, 0.016]),
-      iceberg: kind(icebergGeometry(5), 40, 0, [0.05, 0.06]),
-      chimney: kind(chimneyGeometry(7), 100, 0, [0.04, 0.05]),
-      whale: kind(whaleSkeletonGeometry(), 4, 0, [0.04, 0.05]),
-      glassSponge: kind(glassSpongeGeometry(4), 200, 0.01, [0.02, 0.03], glowRim),
-      // 洞口的大石塊：放大很多倍，外框也會跟著變粗，所以不畫外框
-      caveRock: new PropKind(scene, rockGeometry(6, false), propMaterial(u), 220, null),
+      iceberg: plant(withTip(icebergGeometry(5), 0.2), 40),
+      chimney: plant(withTip(chimneyGeometry(7), 0.15), 100),
+      whale: plant(withTip(whaleSkeletonGeometry(), 0.15), 4),
+      glassSponge: plant(withTip(glassSpongeGeometry(4), 0.25), 200, 0.01),
+      caveRock: plant(withTip(rockGeometry(6, false), 0.1), 220),
     }
 
     // 前景剪影：靠近鏡頭的深色石頭和海草，框住畫面下緣

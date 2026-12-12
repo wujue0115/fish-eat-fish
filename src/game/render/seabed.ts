@@ -12,7 +12,7 @@ import {
   mangroveAt,
   type Column,
 } from '../sim/terrain'
-import { toonGradient, type StyleUniforms } from './style'
+import { softGradient, type StyleUniforms } from './style'
 
 /**
  * 海床與洞頂岩層。世界沒有邊界，所以海床切成一段段（chunk），只保留鏡頭附近的幾段，
@@ -69,11 +69,11 @@ function caveRock(x: number, y: number, z: number, out: THREE.Color): THREE.Colo
 }
 
 /**
- * 海床材質：卡通明暗＋淺海柔和、慢慢晃動的光斑。光斑只出現在朝上、沒有岩頂遮住的地面，
+ * 海床材質：柔和明暗＋淺海柔和、慢慢晃動的光斑。光斑只出現在朝上、沒有岩頂遮住的地面，
  * 越深越淡。
  */
 function floorMaterial(u: StyleUniforms): THREE.MeshToonMaterial {
-  const mat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() })
+  const mat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: softGradient() })
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = u.uTime
     shader.vertexShader = shader.vertexShader
@@ -316,7 +316,7 @@ export class Seabed {
   private readonly floorMat: THREE.MeshToonMaterial
   private readonly roofMat = new THREE.MeshToonMaterial({
     vertexColors: true,
-    gradientMap: toonGradient(),
+    gradientMap: softGradient(),
   })
 
   constructor(

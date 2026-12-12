@@ -276,3 +276,74 @@ export function silhouetteMaterial(u: StyleUniforms, sway = 0): THREE.MeshBasicM
 
 /** 鏡頭比對準的點高出鏡頭距離的這個比例（微微往下看）。 */
 export const CAMERA_TILT = 0.07
+
+let softRamp: THREE.DataTexture | null = null
+
+/** 植物用的平滑明暗：線性插值的漸層，沒有卡通那種硬的分界。 */
+export function softGradient(): THREE.DataTexture {
+  if (softRamp) return softRamp
+  const steps = [120, 150, 180, 205, 228, 245, 255, 255]
+  const data = new Uint8Array(steps.flatMap((v) => [v, v, v, 255]))
+  softRamp = new THREE.DataTexture(data, steps.length, 1, THREE.RGBAFormat)
+  softRamp.minFilter = THREE.LinearFilter
+  softRamp.magFilter = THREE.LinearFilter
+  softRamp.needsUpdate = true
+  return softRamp
+}
+
+/**
+ * 柔和的植物材質：平滑漸層光、邊緣一圈淡淡的透光、末梢（aTip）往白色淡化，
+ * 不畫外框。aGlow 的部位一樣會自發光。
+ */
+export function softPlantMaterial(u: StyleUniforms, sway = 0): THREE.MeshToonMaterial {
+  const mat = new THREE.MeshToonMaterial({
+    vertexColors: true,
+    gradientMap: softGradient(),
+    side: THREE.DoubleSide,
+  })
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = u.uTime
+    shader.uniforms.uDeep = u.uDeep
+    shader.uniforms.uSway = { value: sway }
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uTime;
+        uniform float uSway;
+        attribute float aGlow;
+        attribute float aTip;
+        varying float vGlow;
+        varying float vTip;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        ${sway > 0 ? SWAY_GLSL : ''}
+        vGlow = aGlow;
+        vTip = aTip;`,
+      )
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uDeep;
+        varying float vGlow;
+        varying float vTip;`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), vTip);`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        float softRim = pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 2.5);
+        totalEmissiveRadiance += diffuseColor.rgb * (0.12 + softRim * 0.35);
+        totalEmissiveRadiance += vColor.rgb * vGlow * (0.3 + uDeep * 1.4);`,
+      )
+  }
+  mat.customProgramCacheKey = () => `soft-plant-${sway > 0 ? 'sway' : 'static'}`
+  return mat
+}
