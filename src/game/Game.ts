@@ -40,6 +40,7 @@ import { applyUpgrades, HEADSTART_SIZE, type SupplyId, type UpgradeLevels } from
 import { GLOW_TIME } from './sim/items'
 import { findOrigin, type OriginId } from './sim/origins'
 import { relicsIn, type RelicSite } from './sim/relics'
+import { EXPLORE_CELL, fromColumns, revealAround } from './explore'
 import { VITAL_MAX, VITAL_STEP, vitalsIn, type VitalKind } from './sim/vitals'
 import { VITAL_INFO } from './vitalInfo'
 import { PHENOMENON_INFO, type PhenomenonKind } from './sim/phenomena'
@@ -141,7 +142,7 @@ export interface MapRelic {
 
 /** 探索地圖需要的資料。 */
 export interface MapData {
-  /** 探索過的格子（每格 EXPLORE_CELL 公尺）。 */
+  /** 探索過的格子（水平、深度都是 EXPLORE_CELL 公尺一格，見 explore.ts 的 cellKey）。 */
   explored: ReadonlySet<number>
   cell: number
   player: { x: number; y: number }
@@ -206,8 +207,10 @@ export interface RunSave {
   perkStage?: number
   rerolls?: number
   home?: { x: number; y: number }
-  /** 探索過的格子，存成 [起, 迄, 起, 迄……] 的區段。 */
+  /** 舊存檔：只記了水平方向探索過的格子，存成 [起, 迄, 起, 迄……] 的區段。 */
   explored?: number[]
+  /** 探索過的格子（含深度，見 explore.ts 的 cellKey），一樣存成區段。 */
+  exploredCells?: number[]
   /** 這一局碰過的遺跡、看過的遺跡、出現過的傳說生物。 */
   relicsTaken?: number[]
   relicsSeen?: MapRelic[]
@@ -217,9 +220,6 @@ export interface RunSave {
   legends?: string[]
   wonders?: { x: number; y: number; kind: PhenomenonKind }[]
 }
-
-/** 探索地圖的格子寬度（公尺）。 */
-export const EXPLORE_CELL = 20
 
 /** 把探索過的格子壓成區段。 */
 function packCells(cells: ReadonlySet<number>): number[] {
@@ -366,6 +366,8 @@ export class Game {
   private mastered: ReadonlySet<Biome> = new Set()
   /** 探索過的格子、看過的遺跡、看過的自然奇景。 */
   private readonly explored = new Set<number>()
+  /** 上次記錄探索範圍時的位置。 */
+  private readonly revealedAt = { x: Infinity, y: Infinity }
   private readonly relicsSeen = new Map<number, MapRelic>()
   private wonders: { x: number; y: number; kind: PhenomenonKind }[] = []
   private loreComplete = false
@@ -467,7 +469,13 @@ export class Game {
     this.rerolls = save.rerolls ?? 0
     this.offer = null
     this.explored.clear()
-    unpackCells(save.explored, this.explored)
+    this.revealedAt.x = this.revealedAt.y = Infinity
+    if (save.exploredCells) unpackCells(save.exploredCells, this.explored)
+    else if (save.explored) {
+      const cols = new Set<number>()
+      unpackCells(save.explored, cols)
+      fromColumns(cols, this.explored)
+    }
     this.relicsSeen.clear()
     for (const r of save.relicsSeen ?? []) this.relicsSeen.set(r.id, { ...r })
     this.wonders = [...(save.wonders ?? [])]
@@ -512,7 +520,7 @@ export class Game {
       perkStage: this.perkStage,
       rerolls: this.rerolls,
       home: { x: SPAWN_POINT.x, y: SPAWN_POINT.y },
-      explored: packCells(this.explored),
+      exploredCells: packCells(this.explored),
       relicsTaken: [...this.world.relicsTaken],
       relicsSeen: [...this.relicsSeen.values()],
       chestsTaken: [...this.world.chestsTaken],
@@ -533,6 +541,7 @@ export class Game {
     this.perkStage = 0
     this.offer = null
     this.explored.clear()
+    this.revealedAt.x = this.revealedAt.y = Infinity
     this.relicsSeen.clear()
     this.wonders = []
     this.relicTipFor = -1
@@ -873,13 +882,12 @@ export class Game {
 
   /** 記下探索過的地方，以及游進雷達範圍的遺跡。 */
   private explore(me: Fish): void {
-    const r = Math.max(40, screenHalfWidth(me.size) * 2.5)
-    for (
-      let c = Math.floor((me.x - r) / EXPLORE_CELL);
-      c <= Math.floor((me.x + r) / EXPLORE_CELL);
-      c++
-    )
-      this.explored.add(c)
+    // 游動幾公尺才重新算一次看得到的格子
+    if (Math.hypot(me.x - this.revealedAt.x, me.y - this.revealedAt.y) >= 3) {
+      this.revealedAt.x = me.x
+      this.revealedAt.y = me.y
+      revealAround(me.x, me.y, Math.max(40, screenHalfWidth(me.size) * 2.5), this.explored)
+    }
     const sense = sonarRange(me.size)
     for (const relic of relicsIn(me.x - sense, me.x + sense)) {
       if (Math.abs(relic.y - me.y) > sense) continue

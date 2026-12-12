@@ -13,6 +13,7 @@ import {
 } from '@/game/sim/terrain'
 import { PHENOMENON_INFO } from '@/game/sim/phenomena'
 import { useGameStore } from '@/stores/game'
+import { cellKey, keyCol, keyRow } from '@/game/explore'
 import UiIcon from './UiIcon.vue'
 
 /**
@@ -25,6 +26,9 @@ const store = useGameStore()
 const canvas = useTemplateRef<HTMLCanvasElement>('canvas')
 
 /** 地圖上各生態域的顏色（畫在海床上的一條色帶）。 */
+/** 沒探索過的地方。 */
+const FOG = '#071019'
+
 const BIOME_COLOR: Readonly<Record<Biome, string>> = {
   reef: '#ff8a6a',
   mangrove: '#7bbf5a',
@@ -56,16 +60,23 @@ const BIOME_COLOR: Readonly<Record<Biome, string>> = {
   wreckhold: '#a0623a',
 }
 
+/** 探索過的欄（水平方向）與最深探索到第幾格。 */
+const columns = new Set<number>()
+let deepestRow = 0
+for (const k of props.data.explored) {
+  columns.add(keyCol(k))
+  deepestRow = Math.max(deepestRow, keyRow(k))
+}
 const cells = computed<[number, number]>(() => {
   let lo = Infinity
   let hi = -Infinity
-  for (const c of props.data.explored) {
+  for (const c of columns) {
     if (c < lo) lo = c
     if (c > hi) hi = c
   }
   return lo <= hi ? [lo, hi] : [0, 0]
 })
-const exploredKm = computed(() => ((props.data.explored.size * props.data.cell) / 1000).toFixed(1))
+const exploredKm = computed(() => ((columns.size * props.data.cell) / 1000).toFixed(1))
 
 // 鏡頭：中心 x 與看得到的寬度（公尺）
 const view = (() => {
@@ -80,16 +91,7 @@ const cx = ref(view.cx)
 const span = ref(view.span)
 
 /** 探索過的地方最深到哪裡（決定縱軸的範圍）。 */
-const maxDepth = (() => {
-  let d = Math.max(60, -props.data.player.y + 20)
-  const [lo, hi] = cells.value
-  for (let c = lo; c <= hi; c += Math.max(1, Math.floor((hi - lo) / 400))) {
-    if (!props.data.explored.has(c)) continue
-    const x = (c + 0.5) * props.data.cell
-    d = Math.max(d, -seabedY(x), hasRoof(column(x)) ? -column(x).floor : 0)
-  }
-  return d * 1.1
-})()
+const maxDepth = Math.max(60, -props.data.player.y + 20, (deepestRow + 1) * props.data.cell) * 1.1
 
 /** 深度換成畫面 y：開根號的刻度，淺海分得細，深溝也放得下。 */
 function depthToY(depth: number, top: number, h: number): number {
@@ -121,11 +123,13 @@ function draw(): void {
   water.addColorStop(0.35, '#134a78')
   water.addColorStop(1, '#06162c')
   const step = 2
+  /** 縱軸上看得到的最後一格。 */
+  const rows = Math.ceil(maxDepth / props.data.cell)
   for (let px = 0; px < W; px += step) {
     const x = cx.value + (px / W - 0.5) * span.value
     const cell = Math.floor(x / props.data.cell)
-    if (!props.data.explored.has(cell)) {
-      ctx.fillStyle = '#071019'
+    if (!columns.has(cell)) {
+      ctx.fillStyle = FOG
       ctx.fillRect(px, top, step, h + 6)
       continue
     }
@@ -146,6 +150,22 @@ function draw(): void {
       ctx.fillRect(px, y0, step, Math.max(1, y1 - y0))
       ctx.fillStyle = BIOME_COLOR[caveBiomeAt(x)]
       ctx.fillRect(px, y1 - 1, step, 2)
+    }
+    // 這一欄沒看過的深度蓋上一片黑：連續沒看過的格子合成一塊畫
+    ctx.fillStyle = FOG
+    let run = -1
+    for (let r = 0; r <= rows + 1; r++) {
+      const seen = r <= rows && props.data.explored.has(cellKey(cell, r))
+      if (!seen && r <= rows) {
+        if (run < 0) run = r
+        continue
+      }
+      if (run >= 0) {
+        const y0 = depthToY(run * props.data.cell, top, h)
+        const y1 = r > rows ? H : depthToY(r * props.data.cell, top, h)
+        ctx.fillRect(px, y0, step, y1 - y0)
+        run = -1
+      }
     }
   }
   // 海面
