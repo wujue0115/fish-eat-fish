@@ -72,10 +72,66 @@ export const WIGGLE_GLSL = `
   float tailW = clamp(-position.z * 1.6 + 0.2, 0.0, 1.0);
   transformed.x += sin(aPhase - position.z * 5.0) * (0.015 + 0.12 * tailW * tailW);`
 
-/** 海鳥拍翅膀：翅膀（|x| 超過身體寬的部分）依離身體的距離上下擺動。 */
-export const FLAP_GLSL = `
+/**
+ * 各種生物的頂點動畫。aPhase 是游動的相位，aLimb 標出部位：0 身體、1 腳或觸手、2 波動的鰭或觸角。
+ */
+export const DEFORMS = {
+  /** 魚：尾巴左右擺。 */
+  wiggle: WIGGLE_GLSL,
+  /** 鯨豚、比目魚：尾巴上下擺，鰭狀肢跟著上下划。 */
+  undulate: `
+  float tailW = clamp(-position.z * 1.6 + 0.2, 0.0, 1.0);
+  transformed.y += sin(aPhase * 0.8 - position.z * 4.0) * (0.01 + 0.1 * tailW * tailW);
+  transformed.y += step(0.5, aLimb) * sin(aPhase * 0.6) * abs(position.x) * 0.35;`,
+  /** 魟：胸鰭從前往後一波一波地拍，尾巴左右甩。 */
+  ray: `
+  float wingO = abs(position.x);
+  transformed.y += sin(aPhase * 0.7 - position.z * 3.0 - wingO * 2.5) * wingO * wingO * 0.7;
+  transformed.x += step(0.5, aLimb) * sin(aPhase - position.z * 6.0) * 0.05 * clamp(-position.z, 0.0, 2.0);`,
+  /** 海鳥拍翅膀：翅膀（|x| 超過身體寬的部分）依離身體的距離上下擺動。 */
+  flap: `
   float wingOut = max(abs(position.x) - 0.1, 0.0);
-  transformed.y += sin(aPhase * 0.8) * wingOut * 0.9;`
+  transformed.y += sin(aPhase * 0.8) * wingOut * 0.9;`,
+  /** 企鵝、海龜：鰭狀肢上下划水，身體微微起伏。 */
+  paddle: `
+  float paddleO = max(abs(position.x) - 0.08, 0.0);
+  transformed.y += step(0.5, aLimb) * sin(aPhase * 0.7) * paddleO * 0.9;
+  transformed.y += sin(aPhase * 0.35 - position.z * 3.0) * 0.008;`,
+  /** 海獺、北極熊：四隻腳前後划。 */
+  walk: `
+  transformed.z += step(0.5, aLimb) * sin(aPhase * 1.1 + sign(position.x) * 1.57 + step(0.0, position.z) * 3.14) * 0.07 * max(-position.y, 0.0) * 5.0;`,
+  /** 頭足類：腕足在身後波動拖曳，鰭沿著邊緣起伏。 */
+  trail: `
+  float armW = step(0.5, aLimb) * (1.0 - step(1.5, aLimb)) * (0.2 + max(-position.z - 0.05, 0.0) + max(-position.y - 0.15, 0.0));
+  transformed.x += sin(aPhase * 0.8 - position.z * 6.0 + position.y * 4.0) * 0.045 * armW;
+  transformed.y += cos(aPhase * 0.7 - position.z * 5.0) * 0.05 * armW;
+  transformed.y += step(1.5, aLimb) * sin(aPhase * 1.6 + position.z * 14.0) * 0.025;`,
+  /** 水母：傘一縮一放，觸手跟著飄。 */
+  jelly: `
+  float pul = sin(aPhase * 0.45);
+  float isBell = 1.0 - step(0.5, aLimb);
+  float rimW = smoothstep(0.35, -0.1, position.y);
+  transformed.xz *= 1.0 + isBell * pul * 0.12 * rimW;
+  transformed.y += isBell * pul * 0.03 * (1.0 - rimW);
+  float hang = max(-position.y, 0.0);
+  transformed.x += step(0.5, aLimb) * sin(aPhase * 0.45 - position.y * 3.0) * 0.08 * hang;
+  transformed.z += step(0.5, aLimb) * cos(aPhase * 0.4 - position.y * 2.5) * 0.06 * hang;`,
+  /** 螃蟹、蝦：腳輪流抬起來走，觸角輕輕擺。 */
+  crawl: `
+  float legA = aPhase * 1.3 + position.z * 7.0 + position.x * 5.0;
+  float isLeg = step(0.5, aLimb) * (1.0 - step(1.5, aLimb));
+  transformed.y += isLeg * max(0.0, sin(legA)) * 0.035;
+  transformed.x += isLeg * cos(legA) * 0.02;
+  transformed.y += step(1.5, aLimb) * sin(aPhase * 0.6 + position.z * 3.0) * 0.03 * max(position.z, 0.0);
+  float tailC = clamp(-position.z * 1.6 - 0.2, 0.0, 1.0);
+  transformed.y += (1.0 - step(0.5, aLimb)) * sin(aPhase * 0.5) * 0.02 * tailC;`,
+  /** 海馬：身體直立微微晃，背鰭快速搧動。 */
+  bob: `
+  transformed.z += sin(aPhase * 0.4 + position.y * 3.0) * 0.012;
+  transformed.x += step(0.5, aLimb) * sin(aPhase * 5.0 + position.y * 30.0) * 0.012;`,
+} as const
+
+export type Deform = keyof typeof DEFORMS
 
 /** 水草類道具的擺動：越高擺幅越大，相位依位置錯開。 */
 export const SWAY_GLSL = `

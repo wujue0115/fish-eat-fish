@@ -1,5 +1,4 @@
 import * as THREE from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import {
   bodyBack,
   bodyFront,
@@ -11,85 +10,8 @@ import {
 } from '../sim/bodyShape'
 import { clamp, mulberry32, smoothstep } from '../sim/math'
 import type { BodyShape, Species } from '../sim/species'
-
-/**
- * 統一成無 index、只有 position/normal/color/aGlow/aOutline 屬性，才能合併。
- * outline = 1 的部位（身體、眼睛）會畫反轉外殼外框。
- */
-function finalize(
-  g: THREE.BufferGeometry,
-  color: THREE.Color | null,
-  glow: number,
-  outline = 0,
-): THREE.BufferGeometry {
-  const ng = g.index ? g.toNonIndexed() : g
-  ng.deleteAttribute('uv')
-  if (!ng.getAttribute('normal')) ng.computeVertexNormals()
-  const count = ng.getAttribute('position').count
-  if (color) {
-    const colors = new Float32Array(count * 3)
-    for (let i = 0; i < count; i++) colors.set([color.r, color.g, color.b], i * 3)
-    ng.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
-  }
-  ng.setAttribute('aGlow', new THREE.Float32BufferAttribute(new Float32Array(count).fill(glow), 1))
-  ng.setAttribute(
-    'aOutline',
-    new THREE.Float32BufferAttribute(new Float32Array(count).fill(outline), 1),
-  )
-  return ng
-}
-
-function tris(verts: number[], colors?: number[]): THREE.BufferGeometry {
-  const g = new THREE.BufferGeometry()
-  g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3))
-  if (colors) g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
-  g.computeVertexNormals()
-  return g
-}
-
-function sphere(r: number, x: number, y: number, z: number): THREE.BufferGeometry {
-  return new THREE.SphereGeometry(r, 8, 6).translate(x, y, z)
-}
-
-/** 從 from 指向 to 的細圓錐（尖牙、硬棘、鞭狀尾）；r1 是尖端的半徑。 */
-function rod(from: THREE.Vector3, to: THREE.Vector3, r0: number, r1 = 0): THREE.BufferGeometry {
-  const len = from.distanceTo(to)
-  const g = new THREE.CylinderGeometry(r1, r0, len, 5)
-  g.translate(0, len / 2, 0)
-  g.applyQuaternion(
-    new THREE.Quaternion().setFromUnitVectors(
-      new THREE.Vector3(0, 1, 0),
-      to.clone().sub(from).normalize(),
-    ),
-  )
-  g.translate(from.x, from.y, from.z)
-  return g
-}
-
-/** 花紋：回傳 true 表示這個點（單位球座標，z 為頭尾方向）要塗上花紋色。 */
-function patternAt(sp: Species, x: number, y: number, z: number): boolean {
-  const b = sp.body
-  switch (b.pattern) {
-    case 'bands': {
-      const n = b.bands ?? 3
-      for (let i = 0; i < n; i++) {
-        const zc = n === 1 ? 0.3 : 0.3 - (i * 0.62) / (n - 1)
-        if (Math.abs(z - zc) < (n > 5 ? 0.025 : 0.045)) return true
-      }
-      return false
-    }
-    case 'stripes':
-      return Math.sin(y * 48) > 0.55
-    case 'spots':
-      return Math.sin(x * 37 + z * 11) * Math.sin(y * 41 + z * 29) * Math.sin(z * 53 + x * 7) > 0.28
-    case 'tiger':
-      return y > 0.05 && Math.sin(z * 55 + Math.sin(y * 18) * 2.5) > 0.35
-    case 'saddle':
-      return y > 0.1 && z < 0.25 && z > -0.35
-    default:
-      return false
-  }
-}
+import { buildCreatureGeometry } from './creatureGeometry'
+import { finalize, merge, patternAt, rod, sphere, tris } from './geoParts'
 
 const MOUTH = new THREE.Color(0x2a1418)
 const WHITE = new THREE.Color(0xfffaf0)
@@ -637,8 +559,17 @@ export function buildFishGeometry(sp: Species, opts: FishBuildOptions = {}): THR
   if (b.barbel) {
     const z = front * 0.84
     const from = new THREE.Vector3(0, -lower(z) * 0.9, z)
-    const to = new THREE.Vector3(0, from.y - 0.16, z + 0.08)
-    parts.push(...stalk(from, to, new THREE.Color(sp.color), fin))
+    if (sp.glow > 0.3) {
+      const to = new THREE.Vector3(0, from.y - 0.16, z + 0.08)
+      parts.push(...stalk(from, to, new THREE.Color(sp.color), fin))
+    } else {
+      // 不發光的魚（鱈魚、鯊魚）只是一對短短的觸鬚
+      for (const s of [1, -1]) {
+        const root = new THREE.Vector3(s * 0.015, from.y, z)
+        const tipV = new THREE.Vector3(s * 0.03, from.y - 0.06, z + 0.02)
+        parts.push(finalize(rod(root, tipV, 0.008, 0.003), new THREE.Color(sp.belly), 0))
+      }
+    }
   }
   // ── 身側發光點 ──
   const n = b.photophores ?? 0
@@ -650,10 +581,7 @@ export function buildFishGeometry(sp: Species, opts: FishBuildOptions = {}): THR
     for (const s of [1, -1]) parts.push(finalize(sphere(0.014, s * x, y, z), fin, 1.4))
   }
 
-  const merged = mergeGeometries(parts)
-  for (const p of parts) p.dispose()
-  if (!merged) throw new Error(`無法合併魚的模型：${sp.key}`)
-  return merged
+  return merge(parts, sp.key)
 }
 
 /** 細柄加上發光的小球（誘餌、觸鬚）。 */
@@ -755,16 +683,32 @@ export function buildBirdGeometry(sp: Species): THREE.BufferGeometry {
     ),
   )
 
-  const merged = mergeGeometries(parts)
-  for (const p of parts) p.dispose()
-  if (!merged) throw new Error(`無法合併海鳥的模型：${sp.key}`)
-  return merged
+  return merge(parts, sp.key)
 }
 
-/** 依物種選模型：海鳥或魚。 */
+/** 依物種的身體大類選模型。 */
 export function buildSpeciesGeometry(
   sp: Species,
   opts: FishBuildOptions = {},
 ): THREE.BufferGeometry {
-  return sp.body.bird ? buildBirdGeometry(sp) : buildFishGeometry(sp, opts)
+  switch (sp.body.kind ?? 'fish') {
+    case 'fish':
+      return buildFishGeometry(sp, opts)
+    case 'bird':
+      return buildBirdGeometry(sp)
+    case 'flat':
+      return buildFlatfishGeometry(sp)
+    case 'seahorse':
+      if (sp.body.variant === 'pipefish')
+        return buildFishGeometry({ ...sp, body: { ...sp.body, eel: true, tailShape: 'round' } })
+      return buildCreatureGeometry(sp)
+    default:
+      return buildCreatureGeometry(sp)
+  }
+}
+
+/** 比目魚：側躺在海底的魚，有眼睛的那一面朝上。 */
+function buildFlatfishGeometry(sp: Species): THREE.BufferGeometry {
+  const g = buildFishGeometry({ ...sp, belly: sp.color, body: { ...sp.body, kind: 'fish' } })
+  return g.rotateZ(Math.PI / 2)
 }

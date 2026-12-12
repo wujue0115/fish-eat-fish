@@ -8,7 +8,8 @@ import { Effects } from './effects'
 import { Splashes } from './splash'
 import { buildSpeciesGeometry, type FishBuildOptions } from './fishGeometry'
 import { FishOutlinePass, fishMaskMaterial } from './outlinePass'
-import { FLAP_GLSL, haloTexture, toonGradient, WIGGLE_GLSL, type StyleUniforms } from './style'
+import { deformOf, poseOf } from './kinds'
+import { DEFORMS, haloTexture, toonGradient, type StyleUniforms } from './style'
 
 /** 鏡頭略微俯視，讓側視角也看得出立體感與魚尾擺動；太俯視的話沙地會佔掉大半個畫面。 */
 const CAMERA_TILT = 0.07
@@ -17,6 +18,9 @@ interface Pose {
   yaw: number
   pitch: number
 }
+
+/** 一般魚種一次最多畫幾隻；玩家另外算。 */
+const CAPACITY = 240
 
 interface SpeciesMesh {
   mesh: THREE.InstancedMesh
@@ -35,6 +39,24 @@ const OUTLINE_DARK = new THREE.Color(0x0a1626)
 const OUTLINE_PLAYER = new THREE.Color(0xfff1c2)
 const HALO_CAP = 400
 
+/** 危險標示的顏色。 */
+const WARN_POISON = new THREE.Color(0xb04dff)
+const WARN_HUNTER = new THREE.Color(0xffc21a)
+const WARN_EATS_YOU = new THREE.Color(0xff2a2a)
+
+/**
+ * 這隻生物要用哪個顏色提醒玩家：吃得下你的掠食者紅色（保護中也照樣標示）、
+ * 有毒（毒刺、河豚）紫色、其他會攻擊的黃色；一般的生物不標示。
+ */
+function warningOf(f: Fish, me: Fish | undefined): THREE.Color | null {
+  const sp = SPECIES[f.species]!
+  const hunter = sp.hunter && !hasTrait(sp, 'filter')
+  if (hunter && me && me.alive && me.size <= f.size * (hasTrait(sp, 'gulp') ? 1.05 : 0.8))
+    return WARN_EATS_YOU
+  if (hasTrait(sp, 'venom') || hasTrait(sp, 'puff')) return WARN_POISON
+  return hunter ? WARN_HUNTER : null
+}
+
 function createSpeciesMesh(
   sp: Species,
   capacity: number,
@@ -43,7 +65,7 @@ function createSpeciesMesh(
   opts: FishBuildOptions = {},
 ): SpeciesMesh {
   const geo = buildSpeciesGeometry(sp, opts)
-  const deform = sp.body.bird ? FLAP_GLSL : WIGGLE_GLSL
+  const deform = deformOf(sp)
   const phase = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1)
   geo.setAttribute('aPhase', phase)
   const mat = new THREE.MeshToonMaterial({
@@ -62,12 +84,13 @@ function createSpeciesMesh(
         `#include <common>
         attribute float aPhase;
         attribute float aGlow;
+        attribute float aLimb;
         varying float vGlow;`,
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-        ${deform}
+        ${DEFORMS[deform]}
         vGlow = aGlow;`,
       )
     // 發光部位在深海更亮
@@ -85,7 +108,7 @@ function createSpeciesMesh(
         totalEmissiveRadiance += uGlowColor * vGlow * (0.35 + uDeep * 1.1);`,
       )
   }
-  mat.customProgramCacheKey = () => (sp.body.bird ? 'bird' : 'fish')
+  mat.customProgramCacheKey = () => `creature-${deform}`
   const mesh = new THREE.InstancedMesh(geo, mat, capacity)
   mesh.frustumCulled = false
   mesh.count = 0
@@ -125,15 +148,17 @@ export class GameRenderer {
   readonly camera = new THREE.PerspectiveCamera(50, 1, 0.5, 700)
   private readonly uniforms: StyleUniforms = { uTime: { value: 0 }, uDeep: { value: 0 } }
   private readonly env: Environment
-  private readonly meshes: SpeciesMesh[]
+  /** 每個物種的模型：第一次出現時才建立，三百多種不必一開始全部建好。 */
+  private readonly meshes: (SpeciesMesh | undefined)[] = []
   /** 會膨脹的魚種另外一組膨脹後的模型。 */
   private readonly puffed = new Map<number, SpeciesMesh>()
   private readonly effects: Effects
   private readonly allMeshes: SpeciesMesh[] = []
-  /** 已經收進圖鑑的魚種；其他魚種會發出彩色的光，提醒玩家去吃。 */
-  unlocked: ReadonlySet<number> = new Set()
   private readonly halos: THREE.InstancedMesh
-  /** 未收集魚種的彩色光暈：一般混色，淺海的亮背景上也看得出顏色。 */
+  /**
+   * 危險標示的光暈：有毒的紫色、會攻擊的黃色（吃得下你時轉紅）。一般的生物沒有光暈。
+   * 一般混色，淺海的亮背景上也看得出顏色。
+   */
   private readonly lockHalos: THREE.InstancedMesh
   private readonly splashes: Splashes
   private alpha = 1
@@ -154,6 +179,7 @@ export class GameRenderer {
   private cave = 0
   private cleanupTimer = 0
   private readonly m = new THREE.Matrix4()
+  private readonly r = new THREE.Matrix4()
   private readonly v = new THREE.Vector3()
   private readonly s = new THREE.Vector3()
   private readonly raycaster = new THREE.Raycaster()
@@ -171,18 +197,7 @@ export class GameRenderer {
     this.scene.fog = new THREE.Fog(0x1f6f9e, 30, 200)
     this.outline = new FishOutlinePass(lowPower)
     this.env = new Environment(this.scene, this.uniforms)
-    this.meshes = SPECIES.map((sp, i) =>
-      createSpeciesMesh(sp, i === PLAYER_SPECIES ? 32 : 600, this.uniforms, i === PLAYER_SPECIES),
-    )
-    SPECIES.forEach((sp, i) => {
-      if (hasTrait(sp, 'puff'))
-        this.puffed.set(i, createSpeciesMesh(sp, 200, this.uniforms, false, { inflated: true }))
-    })
-    this.allMeshes.push(...this.meshes, ...this.puffed.values())
-    for (const sm of this.allMeshes) {
-      this.scene.add(sm.mesh)
-      this.outline.maskScene.add(sm.mask)
-    }
+    this.meshFor(PLAYER_SPECIES)
 
     // 假發光：魚身後一張加法混合的光暈貼片。側視角下貼片直接面向鏡頭，不用 billboard 計算。
     this.halos = new THREE.InstancedMesh(
@@ -217,6 +232,28 @@ export class GameRenderer {
     this.effects = new Effects(this.scene)
   }
 
+  /** 這個物種的模型，第一次用到時才建立。 */
+  private meshFor(species: number, inflated = false): SpeciesMesh | undefined {
+    const sp = SPECIES[species]
+    if (!sp) return undefined
+    let sm = inflated ? this.puffed.get(species) : this.meshes[species]
+    if (sm) return sm
+    if (inflated && !hasTrait(sp, 'puff')) return undefined
+    const isPlayer = species === PLAYER_SPECIES
+    sm = createSpeciesMesh(sp, isPlayer ? 32 : CAPACITY, this.uniforms, isPlayer, { inflated })
+    if (inflated) this.puffed.set(species, sm)
+    else this.meshes[species] = sm
+    this.allMeshes.push(sm)
+    this.scene.add(sm.mesh)
+    this.outline.maskScene.add(sm.mask)
+    return sm
+  }
+
+  /** 噴墨。 */
+  ink(x: number, y: number, size: number): void {
+    this.effects.ink(x, y, size)
+  }
+
   /** 電鰻放電的電光。 */
   shock(x: number, y: number, radius: number): void {
     this.effects.shock(x, y, radius)
@@ -231,7 +268,9 @@ export class GameRenderer {
           ? 0x9ff3ff
           : kind === 'slime'
             ? 0xd8f0a0
-            : 0xff5a5a
+            : kind === 'punch'
+              ? 0xffb03a
+              : 0xff5a5a
     this.effects.ring(x, y, size * 1.6 + 0.6, color, 0.4)
   }
 
@@ -292,20 +331,34 @@ export class GameRenderer {
     const caveTarget = inCave(this.lastFocus.x, this.lastFocus.y) ? 1 : 0
     this.cave += (caveTarget - this.cave) * Math.min(1, dt * 1.5)
     // 洞窟裡和深海一樣暗，外框與發光部位也跟著亮起來
-    this.uniforms.uDeep.value = Math.max(smoothstep(140, 480, -this.lastFocus.y), this.cave * 0.8)
-    this.updateFish(world, dt, hideFocus ? focusFish : undefined)
+    // 夜裡淺海也暗下來，發光的生物在夜裡一樣顯眼
+    this.uniforms.uDeep.value = Math.max(
+      smoothstep(140, 480, -this.lastFocus.y),
+      this.cave * 0.8,
+      (1 - world.light) * 0.6,
+    )
+    this.updateFish(world, dt, hideFocus ? focusFish : undefined, focusFish)
     const [halfW, halfH] = this.updateCamera(dt)
     this.view.x = this.camLook.x
     this.view.y = this.camLook.y
     this.view.halfW = halfW
     this.view.halfH = halfH
-    this.env.update(this.camera, this.lastFocus, this.dist, halfW, halfH, this.cave)
+    this.env.update(
+      this.camera,
+      this.lastFocus,
+      this.dist,
+      halfW,
+      halfH,
+      this.cave,
+      world.phase,
+      world.light,
+    )
     this.splashes.update(dt)
     this.effects.update(dt)
     this.outline.render(this.renderer, this.scene, this.camera)
   }
 
-  private updateFish(world: World, dt: number, hidden?: Fish): void {
+  private updateFish(world: World, dt: number, hidden?: Fish, me?: Fish): void {
     for (const sm of this.allMeshes) sm.count = 0
     const time = this.uniforms.uTime.value
     const deep = this.uniforms.uDeep.value
@@ -313,24 +366,26 @@ export class GameRenderer {
     let lockN = 0
     for (const f of world.fish) {
       // 河豚鼓到一半以上就換成刺球的模型
-      const ball = f.puff >= 0.5 ? this.puffed.get(f.species) : undefined
-      const sm = ball ?? this.meshes[f.species]
-      if (!sm || sm.count >= sm.capacity || f === hidden) continue
+      if (f === hidden) continue
+      const ball = f.puff >= 0.5 ? this.meshFor(f.species, true) : undefined
+      const sm = ball ?? this.meshFor(f.species)
+      if (!sm || sm.count >= sm.capacity) continue
       const i = sm.count++
+      const style = poseOf(SPECIES[f.species]!)
 
-      // 轉身時繞 y 軸轉半圈（先背對鏡頭再轉過來），看起來像真的掉頭
+      // 轉身時繞 y 軸轉半圈（先背對鏡頭再轉過來），看起來像真的掉頭；螃蟹永遠面向鏡頭橫著走
       let pose = this.poses.get(f.id)
       if (!pose) {
-        pose = { yaw: f.vx < 0 ? Math.PI : 0, pitch: 0 }
+        pose = { yaw: f.vx < 0 && !style.front ? Math.PI : 0, pitch: 0 }
         this.poses.set(f.id, pose)
       }
       const turnRate = 2 + 7 / Math.sqrt(f.size)
-      const targetYaw = f.vx > 0.2 ? 0 : f.vx < -0.2 ? Math.PI : pose.yaw
+      const targetYaw = style.front ? 0 : f.vx > 0.2 ? 0 : f.vx < -0.2 ? Math.PI : pose.yaw
       const dy = targetYaw - pose.yaw
       pose.yaw += Math.sign(dy) * Math.min(Math.abs(dy), dt * turnRate)
       // 在空中時身體完全順著拋物線轉，水裡則限制在比較平的角度
       const air = f.playerId !== null && isAirborne(f)
-      const maxPitch = air ? 1.45 : 1.1
+      const maxPitch = air ? 1.45 : style.maxPitch
       const targetPitch = clamp(
         Math.atan2(f.vy, Math.max(Math.abs(f.vx), 0.5)),
         -maxPitch,
@@ -344,6 +399,8 @@ export class GameRenderer {
 
       // lookAt 讓本地 +z 指向魚頭方向
       this.m.lookAt(this.v, ORIGIN, UP)
+      // 魟、比目魚的背往鏡頭側過來，才看得到扁平的身體
+      if (style.roll) this.m.multiply(this.r.makeRotationZ(style.roll * Math.cos(pose.yaw)))
       if (ball) this.m.scale(this.s.setScalar(f.size * (0.85 + 0.15 * f.puff)))
       else if (f.puff > 0) {
         const k = 1 + f.puff * 0.9
@@ -354,14 +411,14 @@ export class GameRenderer {
       this.m.setPosition(x, y, 0)
       sm.mesh.setMatrixAt(i, this.m)
 
-      // 還沒收進圖鑑的魚種：彩虹色、一閃一閃慢慢變換顏色的光暈
-      if (f.playerId === null && !this.unlocked.has(f.species) && lockN < HALO_CAP) {
-        const pulse = 0.85 + 0.15 * Math.sin(time * 4 + f.id)
-        const r = f.size * 2.6 * pulse + 0.6
+      // 危險的生物帶一圈光：有毒紫色、會攻擊黃色，吃得下你的轉紅並閃得更快
+      const warn = f.playerId === null ? warningOf(f, me) : null
+      if (warn && lockN < HALO_CAP) {
+        const pulse = 0.85 + 0.15 * Math.sin(time * (warn === WARN_EATS_YOU ? 7 : 3) + f.id)
+        const r = f.size * 2.8 * pulse + 0.6
         this.m.makeScale(r, r, 1).setPosition(x, y, -f.size * 0.45)
         this.lockHalos.setMatrixAt(lockN, this.m)
-        this.col.setHSL((time * 0.15 + f.species * 0.137) % 1, 1, 0.55)
-        this.lockHalos.setColorAt(lockN, this.col)
+        this.lockHalos.setColorAt(lockN, warn)
         lockN++
       }
       const strength = sm.haloStrength * deep

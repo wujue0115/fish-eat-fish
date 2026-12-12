@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { WIGGLE_GLSL, type StyleUniforms } from './style'
+import { type Deform, DEFORMS, type StyleUniforms } from './style'
 
 /**
  * 魚的剪影材質：畫進遮罩圖，顏色就是這種魚的外框顏色（淺海 dark → 深海 glow）。
@@ -9,7 +9,7 @@ export function fishMaskMaterial(
   u: StyleUniforms,
   dark: THREE.Color,
   glow: THREE.Color,
-  deform = WIGGLE_GLSL,
+  deform: Deform = 'wiggle',
 ): THREE.MeshBasicMaterial {
   const mat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, fog: false, toneMapped: false })
   mat.onBeforeCompile = (shader) => {
@@ -18,8 +18,11 @@ export function fishMaskMaterial(
     shader.uniforms.uDark = { value: dark }
     shader.uniforms.uGlow = { value: glow }
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aPhase;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${deform}`)
+      .replace(
+        '#include <common>',
+        '#include <common>\nattribute float aPhase;\nattribute float aLimb;',
+      )
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${DEFORMS[deform]}`)
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
@@ -30,7 +33,7 @@ export function fishMaskMaterial(
         'vec4 diffuseColor = vec4( mix(uDark, uGlow, uDeep), 1.0 );',
       )
   }
-  mat.customProgramCacheKey = () => (deform === WIGGLE_GLSL ? 'fish-mask' : 'bird-mask')
+  mat.customProgramCacheKey = () => `mask-${deform}`
   return mat
 }
 
