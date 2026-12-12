@@ -42,7 +42,7 @@ watch(
     if (!d) return
     toast.value = { name: SPECIES[d.species]?.name ?? '', id: d.id }
     clearTimeout(toastTimer)
-    toastTimer = window.setTimeout(() => (toast.value = null), 2800)
+    toastTimer = window.setTimeout(() => (toast.value = null), 2200)
   },
 )
 onBeforeUnmount(() => clearTimeout(toastTimer))
@@ -56,7 +56,7 @@ watch(
     if (!n) return
     notice.value = n
     clearTimeout(noticeTimer)
-    noticeTimer = window.setTimeout(() => (notice.value = null), 2400)
+    noticeTimer = window.setTimeout(() => (notice.value = null), 1800)
   },
 )
 onBeforeUnmount(() => clearTimeout(noticeTimer))
@@ -420,10 +420,14 @@ onBeforeUnmount(() => clearTimeout(noticeTimer))
     width: 124px;
     height: 124px;
   }
+  /* 手機：提示放在上方狀態列和雷達下面，不擋住畫面中間的魚 */
   .center-stack {
-    top: auto;
-    bottom: calc(43vh + 8px);
-    max-width: calc(100vw - 24px);
+    top: calc(146px + var(--safe-t));
+    max-width: calc(100vw - 90px);
+  }
+  .pill {
+    padding: 6px 12px;
+    font-size: 12.5px;
   }
   .gauge {
     left: auto;
