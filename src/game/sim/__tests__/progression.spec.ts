@@ -213,3 +213,35 @@ describe('自然奇景', () => {
     expect(start).toBeGreaterThan(omen)
   })
 })
+
+describe('碰撞', () => {
+  const bump = (otherSize: number): { me: number; other: number } => {
+    const w = emptyWorld()
+    w.addPlayer('p', { x: 0, y: -8 })
+    const p = w.playerFish('p')!
+    p.size = 0.5
+    p.vx = 0
+    p.vy = 0
+    const o = w.spawnFish(key('tuna'), 0.4, -8, otherSize)
+    o.vx = 0
+    o.vy = 0
+    ;(w as unknown as { nudge: (a: typeof p, b: typeof o) => void }).nudge(p, o)
+    return { me: Math.hypot(p.vx, p.vy), other: Math.hypot(o.vx, o.vy) }
+  }
+
+  it('體型差不多就各退一點', () => {
+    const { me, other } = bump(0.5)
+    expect(me).toBeGreaterThan(0)
+    expect(me).toBeCloseTo(other, 5)
+  })
+
+  it('撞到大傢伙，被彈開的是自己', () => {
+    const { me, other } = bump(4)
+    expect(me).toBeGreaterThan(other * 50)
+  })
+
+  it('撞到比自己小的，被撞開的是對方', () => {
+    const { me, other } = bump(0.3)
+    expect(other).toBeGreaterThan(me * 3)
+  })
+})

@@ -1792,35 +1792,48 @@ export class World {
    */
   private resolveContacts(events: WorldEvent[]): void {
     for (const p of this.fish) {
-      if (!p.alive || p.playerId === null || p.shield > 0 || p.hurtTimer > 0) continue
+      if (!p.alive || p.playerId === null) continue
       const near = this.grid.query(p.x, p.y, p.size * 1.5 + 14, this.queryBuf)
       for (const o of near) {
         if (o === p || !o.alive || o.playerId !== null) continue
         if (wouldEat(p, o)) continue
-        const osp = SPECIES[o.species]!
-        const venomous = hasTrait(osp, 'venom')
         if (!bodiesTouch(p, o) && !bodiesTouch(o, p)) continue
-        if (venomous) {
+        if (hasTrait(SPECIES[o.species]!, 'venom') && p.shield <= 0 && p.hurtTimer <= 0) {
           this.prick(p, o, events, 'venom')
           break
         }
-        // 碰到吃不下的魚的身體：不受傷，只是輕輕彈開一點
+        // 碰到吃不下的魚的身體：不受傷，依體型互相撞開
         this.nudge(p, o)
       }
     }
   }
 
-  /** p 碰到 o 的身體：沿著兩者連線輕輕推開，不扣血、不麻痺。 */
+  /**
+   * 玩家 p 碰到 o 的身體：不扣血、不麻痺，沿著兩者連線互相推開。
+   * 推開的力道照體重（體長的三次方）分：撞到小魚，小魚被撞開、自己幾乎不受影響；
+   * 差不多大就各退一點；撞到鯨魚這種大傢伙，被彈開的是自己。
+   */
   private nudge(p: Fish, o: Fish): void {
     const dx = p.x - o.x
     const dy = p.y - o.y
     const d = Math.hypot(dx, dy) || 1
-    const push = playerSpeed(p.size) * 0.35
-    // 只在還朝著對方靠近時才推，已經在分開就不用再推
-    const along = (p.vx * dx + p.vy * dy) / d
-    if (along >= push) return
-    p.vx += (dx / d) * (push - along)
-    p.vy += (dy / d) * (push - along)
+    const nx = dx / d
+    const ny = dy / d
+    // 至少要用這個速度分開（跟著玩家的游速，撞得快彈得也比較開）
+    const sep = Math.max(playerSpeed(p.size) * 0.35, Math.hypot(p.vx, p.vy) * 0.5)
+    // 兩者沿連線分開的相對速度：已經夠快在分開就不用再推
+    const rel = (p.vx - o.vx) * nx + (p.vy - o.vy) * ny
+    if (rel >= sep) return
+    const mp = p.size ** 3
+    const mo = o.size ** 3
+    const share = mo / (mp + mo)
+    const kick = sep - rel
+    p.vx += nx * kick * share
+    p.vy += ny * kick * share
+    // 被撞的魚：往反方向被推開（被撞得太猛也只到牠衝刺的速度），之後靠自己的慣性慢慢恢復
+    const cap = topSpeed(SPECIES[o.species]!, o.size) * 1.5
+    o.vx = clamp(o.vx - nx * kick * (1 - share), -cap, cap)
+    o.vy = clamp(o.vy - ny * kick * (1 - share), -cap, cap)
   }
 
   private eat(e: Fish, o: Fish, events: WorldEvent[]): void {
