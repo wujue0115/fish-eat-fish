@@ -9,6 +9,8 @@ import { Effects } from './effects'
 import { ItemView } from './items'
 import { RelicView } from './relics'
 import { relicsIn } from '../sim/relics'
+import { VitalView } from './vitals'
+import { vitalsIn } from '../sim/vitals'
 import type { ItemKind } from '../sim/items'
 import { Splashes } from './splash'
 import { buildSpeciesGeometry, type FishBuildOptions } from './fishGeometry'
@@ -183,6 +185,7 @@ export class GameRenderer {
   /** 玩家用的模型（外框顏色不同，和同種的魚分得出來），依形態的物種與是否鼓起來分開。 */
   private readonly playerMeshes = new Map<string, SpeciesMesh>()
   private readonly relics: RelicView
+  private readonly vitals: VitalView
   private readonly effects: Effects
   private readonly items: ItemView
   private readonly allMeshes: SpeciesMesh[] = []
@@ -264,6 +267,7 @@ export class GameRenderer {
     this.effects = new Effects(this.scene)
     this.items = new ItemView(this.scene)
     this.relics = new RelicView(this.scene)
+    this.vitals = new VitalView(this.scene)
   }
 
   /** 這個物種的模型，第一次用到時才建立。 */
@@ -452,6 +456,12 @@ export class GameRenderer {
     this.splashes.update(dt)
     this.effects.update(dt)
     this.items.update(world.items, this.uniforms.uTime.value, viewScale(this.lastFocus.size) * 0.6)
+    this.vitals.update(
+      vitalsIn(this.view.x - halfW * 1.6, this.view.x + halfW * 1.6),
+      world.vitalsTaken,
+      this.uniforms.uTime.value,
+      Math.max(1, viewScale(this.lastFocus.size) * 0.45),
+    )
     this.relics.update(
       relicsIn(this.view.x - halfW * 1.6, this.view.x + halfW * 1.6),
       world.relicsTaken,

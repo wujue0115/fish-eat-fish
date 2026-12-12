@@ -39,6 +39,8 @@ import { applyUpgrades, HEADSTART_SIZE, type SupplyId, type UpgradeLevels } from
 import { GLOW_TIME } from './sim/items'
 import { findOrigin, type OriginId } from './sim/origins'
 import { relicsIn, type RelicSite } from './sim/relics'
+import { VITAL_MAX, VITAL_STEP, vitalsIn, type VitalKind } from './sim/vitals'
+import { VITAL_INFO } from './vitalInfo'
 import { PHENOMENON_INFO, type PhenomenonKind } from './sim/phenomena'
 import { LEGEND_RULES } from './sim/legends'
 
@@ -85,6 +87,9 @@ export interface HudState {
   tired: boolean
   /** 血量 0..1。 */
   hp: number
+  /** 血量與體力的上限（一開始都是 100）。 */
+  hpMax: number
+  staminaMax: number
   /** 有吃得下你的大魚正在注視你（你在牠看得到的範圍內，牠正面朝著你）。 */
   threat: boolean
   /** 牠已經盯上你、正在追。 */
@@ -171,6 +176,8 @@ export interface GameHooks {
   onRelic?(site: RelicSite): void
   /** 打開了沉船寶箱。 */
   onChest?(kind: WreckKind): void
+  /** 撿到永久道具（赤心珊瑚、海流結晶）。 */
+  onVital?(kind: VitalKind): void
   /** 自然奇景開始了。 */
   onPhenomenon?(kind: PhenomenonKind): void
   /** 傳說生物現身。 */
@@ -201,8 +208,9 @@ export interface RunSave {
   /** 這一局碰過的遺跡、看過的遺跡、出現過的傳說生物。 */
   relicsTaken?: number[]
   relicsSeen?: MapRelic[]
-  /** 這一局打開過的沉船寶箱（沉船編號）。 */
+  /** 這一局打開過的沉船寶箱（沉船編號）、撿走的永久道具。 */
   chestsTaken?: number[]
+  vitalsTaken?: number[]
   legends?: string[]
   wonders?: { x: number; y: number; kind: PhenomenonKind }[]
 }
@@ -360,6 +368,10 @@ export class Game {
   private loreComplete = false
   /** 遺跡進到雷達範圍時提示一次。 */
   private relicTipFor = -1
+  /** 撿過幾個永久道具。 */
+  private vitality: Record<VitalKind, number> = { heart: 0, current: 0 }
+  /** 提示過的永久道具。 */
+  private readonly vitalTips = new Set<number>()
   /** 最近提示過的沉船寶箱（沉船編號）。 */
   private chestTipFor = -1
 
@@ -379,8 +391,33 @@ export class Game {
   }
 
   /** 這一局的能力倍率：形態、天賦，加上商店的永久升級。 */
+  /** 撿滿的永久道具種類告訴世界：碰到也不撿。 */
+  private markVitalFull(): void {
+    const full = new Set<VitalKind>()
+    for (const k of ['heart', 'current'] as const) if (this.vitality[k] >= VITAL_MAX) full.add(k)
+    this.world.vitalFull = full
+  }
+
   private mods(form: FormId, perks: readonly PerkId[]): Mods {
-    return applyUpgrades(computeMods(form, perks), this.upgrades)
+    const m = applyUpgrades(computeMods(form, perks), this.upgrades)
+    m.maxHp += VITAL_STEP * this.vitality.heart
+    m.maxStamina += VITAL_STEP * this.vitality.current
+    return m
+  }
+
+  /**
+   * 撿過幾個永久道具（血量、體力的上限）。正在玩的話馬上換上新的上限，
+   * 目前的血量和體力保持一樣多（不是一樣的比例）。
+   */
+  setVitality(v: Readonly<Record<VitalKind, number>>): void {
+    this.vitality = { heart: v.heart, current: v.current }
+    this.markVitalFull()
+    const f = this.world.playerFish(LOCAL_ID)
+    if (!f?.alive || !f.mods) return
+    const next = this.mods(this.loadout.form, this.perks)
+    f.hp = Math.min(1, (f.hp * f.mods.maxHp) / next.maxHp)
+    f.stamina = Math.min(1, (f.stamina * f.mods.maxStamina) / next.maxStamina)
+    f.mods = next
   }
 
   /** 商店的永久升級（下一次算能力時生效）。 */
@@ -434,6 +471,7 @@ export class Game {
     this.world.time = save.time
     for (const id of save.relicsTaken ?? []) this.world.relicsTaken.add(id)
     for (const id of save.chestsTaken ?? []) this.world.chestsTaken.add(id)
+    for (const id of save.vitalsTaken ?? []) this.world.vitalsTaken.add(id)
     for (const k of save.legends ?? []) this.world.legendsMet.add(k)
     const f = this.world.respawnPlayer(LOCAL_ID, loadout.form, this.mods(loadout.form, this.perks))
     f.x = f.px = save.x
@@ -475,6 +513,7 @@ export class Game {
       relicsTaken: [...this.world.relicsTaken],
       relicsSeen: [...this.relicsSeen.values()],
       chestsTaken: [...this.world.chestsTaken],
+      vitalsTaken: [...this.world.vitalsTaken],
       legends: [...this.world.legendsMet],
       wonders: this.wonders,
     }
@@ -495,11 +534,13 @@ export class Game {
     this.wonders = []
     this.relicTipFor = -1
     this.chestTipFor = -1
+    this.vitalTips.clear()
     this.pauseReasons.clear()
     this.paused = false
     this.world = new World(Math.floor(Math.random() * 2 ** 31))
     this.world.loreComplete = this.loreComplete
     this.world.mastered = this.mastered
+    this.markVitalFull()
     this.world.addPlayer(LOCAL_ID, SPAWN_POINT, loadout.form, this.mods(loadout.form, []))
     this.world.step(STEP)
     this.renderer.resetWorld()
@@ -673,6 +714,17 @@ export class Game {
         } else if (ev.type === 'dodge' && ev.playerId === LOCAL_ID) {
           this.hooks.onNotice?.('閃身！躲過了這一口')
           this.sfx.dash()
+        } else if (ev.type === 'vital' && ev.playerId === LOCAL_ID) {
+          this.renderer.pickup(ev.x, ev.y, 'relic')
+          this.sfx.unlock()
+          this.setVitality({ ...this.vitality, [ev.kind]: this.vitality[ev.kind] + 1 })
+          // 多出來的那 10 點直接補滿
+          const f = this.world.playerFish(LOCAL_ID)
+          if (f?.mods) {
+            if (ev.kind === 'heart') f.hp = Math.min(1, f.hp + VITAL_STEP / f.mods.maxHp)
+            else f.stamina = Math.min(1, f.stamina + VITAL_STEP / f.mods.maxStamina)
+          }
+          this.hooks.onVital?.(ev.kind)
         } else if (ev.type === 'chest' && ev.playerId === LOCAL_ID) {
           this.renderer.pickup(ev.x, ev.y, 'relic')
           this.sfx.unlock()
@@ -843,6 +895,17 @@ export class Game {
       this.chestTipFor = w.seed
       this.hooks.onTip?.('雷達上出現了方形的記號：沉船深處的艙房裡好像有寶箱')
     }
+    for (const v of vitalsIn(me.x - sense, me.x + sense)) {
+      if (this.world.vitalsTaken.has(v.id) || this.vitalTips.has(v.id)) continue
+      if (Math.abs(v.y - me.y) > sense) continue
+      this.vitalTips.add(v.id)
+      const name = VITAL_INFO[v.kind].name
+      this.hooks.onTip?.(
+        this.world.vitalFull.has(v.kind)
+          ? `附近有一個${name}，不過你的${VITAL_INFO[v.kind].stat}上限已經到頂了`
+          : `雷達上出現了閃亮的星號：附近有非常罕見的${name}！`,
+      )
+    }
   }
 
   /** 長到下一個門檻：暫停，讓玩家挑一個演化天賦。 */
@@ -976,6 +1039,8 @@ export class Game {
       stamina: me.stamina,
       tired: me.tired,
       hp: me.hp,
+      hpMax: me.mods?.maxHp ?? 100,
+      staminaMax: me.mods?.maxStamina ?? 100,
       threat: danger !== null,
       chased: danger?.chasing ?? false,
       threatArrow,
@@ -1085,6 +1150,28 @@ export class Game {
       ctx.lineTo(x + 2.4, y)
       ctx.lineTo(x, y + 3)
       ctx.lineTo(x - 2.4, y)
+      ctx.fill()
+    }
+    // 永久道具：閃爍的四角星（赤心珊瑚紅色、海流結晶青色）
+    const twinkle = 0.7 + 0.3 * Math.sin(performance.now() / 180)
+    for (const v of vitalsIn(me.x - range, me.x + range)) {
+      if (this.world.vitalsTaken.has(v.id)) continue
+      const dx = v.x - me.x
+      const dy = v.y - me.y
+      if (dx * dx + dy * dy > r2) continue
+      const x = r + dx * scale
+      const y = r - dy * scale
+      const k = 4.5 * twinkle
+      ctx.fillStyle = VITAL_INFO[v.kind].sonar
+      ctx.beginPath()
+      ctx.moveTo(x, y - k)
+      ctx.lineTo(x + 1.3, y - 1.3)
+      ctx.lineTo(x + k, y)
+      ctx.lineTo(x + 1.3, y + 1.3)
+      ctx.lineTo(x, y + k)
+      ctx.lineTo(x - 1.3, y + 1.3)
+      ctx.lineTo(x - k, y)
+      ctx.lineTo(x - 1.3, y - 1.3)
       ctx.fill()
     }
     // 沉船寶箱：金色的小方塊

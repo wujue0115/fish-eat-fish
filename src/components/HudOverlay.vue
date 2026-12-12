@@ -158,15 +158,23 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
         >
         <span class="score num" title="分數">{{ store.hud.score.toLocaleString() }}</span>
       </div>
-      <div class="bar hp" :class="{ low: store.hud.hp < 0.3 }" title="血量">
-        <i :style="{ width: store.hud.hp * 100 + '%' }" />
+      <div class="stat" title="血量">
+        <div class="bar hp" :class="{ low: store.hud.hp < 0.3 }">
+          <i :style="{ width: store.hud.hp * 100 + '%' }" />
+        </div>
+        <span class="value num hp-text"
+          >{{ Math.ceil(store.hud.hp * store.hud.hpMax)
+          }}<small>/{{ store.hud.hpMax }}</small></span
+        >
       </div>
-      <div
-        class="bar stamina"
-        :class="{ low: store.hud.stamina < 0.25, tired: store.hud.tired }"
-        title="體力（衝刺）"
-      >
-        <i :style="{ width: store.hud.stamina * 100 + '%' }" />
+      <div class="stat" title="體力（衝刺）">
+        <div class="bar stamina" :class="{ low: store.hud.stamina < 0.25, tired: store.hud.tired }">
+          <i :style="{ width: store.hud.stamina * 100 + '%' }" />
+        </div>
+        <span class="value num stamina-text"
+          >{{ Math.floor(store.hud.stamina * store.hud.staminaMax)
+          }}<small>/{{ store.hud.staminaMax }}</small></span
+        >
       </div>
       <div class="meta">
         <span class="num">{{ Math.round(store.hud.depth) }} m</span>
@@ -385,6 +393,34 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
   font-size: 13px;
   font-weight: 700;
   color: var(--gold);
+}
+.stat {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.stat .bar {
+  flex: 1;
+}
+/* 數值：固定寬度、靠右，數字跳動時長條不會跟著伸縮 */
+.value {
+  min-width: 52px;
+  text-align: right;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.value small {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+.hp-text {
+  color: #ff8a8a;
+}
+.stamina-text {
+  color: var(--aqua);
 }
 .bar {
   height: 7px;

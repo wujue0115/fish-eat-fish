@@ -33,6 +33,7 @@ import {
 } from './terrain'
 import { baseMods, formOf, formSpecies, type FormId, type Mods, type Skill } from './forms'
 import { relicsIn, type RelicSite } from './relics'
+import { vitalsIn, type VitalKind } from './vitals'
 import { LEGEND_RULES } from './legends'
 import type { PhenomenonKind } from './phenomena'
 
@@ -251,6 +252,15 @@ export type WorldEvent =
       /** 玩家閃過了一口（演化天賦「閃身」）。 */
       type: 'dodge'
       playerId: string
+      x: number
+      y: number
+    }
+  | {
+      /** 玩家撿到了永久道具（赤心珊瑚、海流結晶）。 */
+      type: 'vital'
+      playerId: string
+      id: number
+      kind: VitalKind
       x: number
       y: number
     }
@@ -708,6 +718,10 @@ export class World {
   readonly relicsTaken = new Set<number>()
   /** 打開過的沉船寶箱（沉船編號）。 */
   readonly chestsTaken = new Set<number>()
+  /** 這一局撿走的永久道具。 */
+  readonly vitalsTaken = new Set<number>()
+  /** 已經撿滿的永久道具種類：碰到也不會撿起來，留在原地。 */
+  vitalFull: ReadonlySet<VitalKind> = new Set()
   /** 玩家讀完了全部遠古記憶（深淵之母才會出現）。 */
   loreComplete = false
   /** 圖鑑已經集滿的生態域：玩家在裡面有專精加成。 */
@@ -993,7 +1007,8 @@ export class World {
     const boosting = input.boost && moving && !f.tired && !airborne && f.poison <= 0
     f.boosting = boosting
     f.stamina = clamp(
-      f.stamina + (boosting ? (-dt / 2.5) * mods.drain : (dt / 5) * mods.recover),
+      f.stamina +
+        (boosting ? ((-dt / 2.5) * mods.drain * 100) / mods.maxStamina : (dt / 5) * mods.recover),
       0,
       1,
     )
@@ -1674,6 +1689,21 @@ export class World {
           y: relic.y,
         })
       }
+      // 永久道具：游到旁邊就撿起來
+      for (const v of vitalsIn(f.x - rr, f.x + rr)) {
+        if (this.vitalsTaken.has(v.id) || this.vitalFull.has(v.kind)) continue
+        if ((v.x - f.x) ** 2 + (v.y - f.y) ** 2 > rr * rr) continue
+        this.vitalsTaken.add(v.id)
+        ps.score += 500
+        events.push({
+          type: 'vital',
+          playerId: f.playerId!,
+          id: v.id,
+          kind: v.kind,
+          x: v.x,
+          y: v.y,
+        })
+      }
       // 沉船寶箱：游到旁邊就打開，撒出一些道具
       for (const w of wrecksIn(f.x - rr, f.x + rr)) {
         if (this.chestsTaken.has(w.seed)) continue
@@ -1975,7 +2005,8 @@ export class World {
 
   /** e 被 o 弄傷扣血；扣光就死掉（玩家的話算是被 o 殺死）。 */
   private damage(e: Fish, o: Fish, amount: number, events: WorldEvent[]): void {
-    e.hp -= amount * (e.mods?.armor ?? 1)
+    // hp 存的是 0..1 的比例：上限越高，同樣一口扣掉的比例越小
+    e.hp -= (amount * (e.mods?.armor ?? 1) * 100) / (e.mods?.maxHp ?? 100)
     if (e.hp > 0 || !e.alive) return
     e.hp = 0
     e.alive = false

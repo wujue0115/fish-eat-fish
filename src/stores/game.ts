@@ -4,6 +4,8 @@ import type { DeathInfo, HudState, Loadout, RunSave } from '@/game/Game'
 import { PLAYER_SPECIES, SPECIES } from '@/game/sim/species'
 import { biomeProgress, DEX_BIOME_NAMES, DEX_BIOMES } from '@/game/biomeInfo'
 import type { Biome, WreckKind } from '@/game/sim/terrain'
+import { VITAL_MAX, VITAL_STEP, type VitalKind } from '@/game/sim/vitals'
+import { VITAL_INFO } from '@/game/vitalInfo'
 import type { ItemKind } from '@/game/sim/items'
 import { ACHIEVEMENTS, achieved, type Progress } from '@/game/achievements'
 import type { RelicSite } from '@/game/sim/relics'
@@ -55,6 +57,8 @@ interface Record_ {
   forms: string[]
   /** 珍珠：商店的貨幣。 */
   pearls: number
+  /** 撿過幾個永久道具（每個讓血量或體力的上限多 10）。 */
+  vitality: Record<VitalKind, number>
   /** 打開過的沉船寶箱數量、開過寶箱的沉船種類。 */
   chests: number
   chestKinds: WreckKind[]
@@ -76,6 +80,7 @@ function readRecord(): Record_ {
     legends: [],
     forms: [],
     pearls: 0,
+    vitality: { heart: 0, current: 0 },
     chests: 0,
     chestKinds: [],
     upgrades: {},
@@ -174,6 +179,8 @@ export const useGameStore = defineStore('game', () => {
     biome: '',
     clock: '',
     hp: 1,
+    hpMax: 100,
+    staminaMax: 100,
     night: false,
     stamina: 1,
     tired: false,
@@ -440,6 +447,17 @@ export const useGameStore = defineStore('game', () => {
     checkAchievements()
   }
 
+  /** 撿到永久道具：上限永遠多 10，跳一個大大的通知。 */
+  function gainVital(kind: VitalKind): void {
+    record.vitality[kind] = Math.min(VITAL_MAX, record.vitality[kind] + 1)
+    saveRecord()
+    const info = VITAL_INFO[kind]
+    achievement.value = {
+      text: `撿到${info.name}！${info.stat}上限永久 +${VITAL_STEP}（現在 ${100 + VITAL_STEP * record.vitality[kind]}）`,
+      id: ++achievementId,
+    }
+  }
+
   /** 打開沉船寶箱：拿珍珠。 */
   function openChest(kind: WreckKind): void {
     record.chests++
@@ -618,6 +636,7 @@ export const useGameStore = defineStore('game', () => {
     memory,
     readRelic,
     openChest,
+    gainVital,
     recordWonder,
     recordLegend,
     runPearls,

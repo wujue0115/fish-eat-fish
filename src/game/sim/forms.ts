@@ -50,6 +50,9 @@ export interface Mods {
   lamp: number
   /** 躍出水面後可以滑翔。 */
   glide: boolean
+  /** 血量與體力的上限（滿值，一開始都是 100）。 */
+  maxHp: number
+  maxStamina: number
 }
 
 export function baseMods(): Mods {
@@ -66,6 +69,8 @@ export function baseMods(): Mods {
     cooldown: 1,
     lamp: 0,
     glide: false,
+    maxHp: 100,
+    maxStamina: 100,
   }
 }
 

@@ -57,6 +57,7 @@ onMounted(() => {
         onPerkOffer: store.offerPerks,
         onRelic: store.readRelic,
         onChest: store.openChest,
+        onVital: store.gainVital,
         onPhenomenon: store.recordWonder,
       },
       isTouch,
@@ -84,6 +85,12 @@ watchEffect(() => game.value?.setLoreComplete(store.loreComplete))
 watchEffect(() => game.value?.setResearch(researchOf(store.research)))
 // 商店的永久升級
 watchEffect(() => game.value?.setUpgrades(store.record.upgrades))
+watchEffect(() =>
+  game.value?.setVitality({
+    heart: store.record.vitality.heart,
+    current: store.record.vitality.current,
+  }),
+)
 watchEffect(() => game.value?.setMastered(store.masteredBiomes))
 // 死掉或回到首頁時，關掉還開著的選天賦與地圖
 watch(
