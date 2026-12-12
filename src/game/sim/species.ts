@@ -1,4 +1,5 @@
 import { BIRDS } from './fauna/birds'
+import { realMotion } from './motion'
 import { CAVES } from './fauna/caves'
 import { CEPHALOPODS } from './fauna/cephalopods'
 import { CETACEANS } from './fauna/cetaceans'
@@ -257,8 +258,17 @@ export interface Species {
   /** 棲息深度範圍（公尺，正值）。 */
   minDepth: number
   maxDepth: number
-  /** 全速（公尺/秒）。 */
+  /**
+   * 代表體型的個體衝刺時的遊戲速度（每秒幾個遊戲單位，一公尺 = 2 單位，和體型一樣的比例，
+   * 畫面上每秒游幾個身長才會跟真實的一樣）。海鳥則是飛行速度（公尺/秒）。
+   */
   speed: number
+  /** 真實的衝刺速度（公尺/秒），圖鑑顯示用。 */
+  burst: number
+  /** 真實的巡游速度（公尺/秒）。 */
+  cruise: number
+  /** 轉彎半徑（身長的倍數）：越小越靈活。 */
+  turnRadius: number
   school: boolean
   /** 會主動獵食比自己小的生物。 */
   hunter: boolean
@@ -316,6 +326,7 @@ export function sizeAt(sp: Species, r: number): number {
 
 function define(d: Def): Species {
   const [lo, hi] = d.len
+  const motion = realMotion(d.key, d.group, Math.sqrt(lo * hi), d.speed, d.biomes)
   return {
     key: d.key,
     name: d.name,
@@ -326,7 +337,10 @@ function define(d: Def): Species {
     maxSize: gameSize(hi),
     minDepth: d.depth[0],
     maxDepth: d.depth[1],
-    speed: d.speed,
+    speed: d.group === 'bird' ? d.speed : motion.burst * 2,
+    burst: motion.burst,
+    cruise: motion.cruise,
+    turnRadius: motion.turnRadius,
     school: d.school ?? false,
     hunter: d.hunter ?? false,
     spawnWeight: d.w ?? 1.5,

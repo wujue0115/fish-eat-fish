@@ -98,6 +98,24 @@ function depthText(sp: Species): string {
   return sp.maxDepth >= 10000 ? `${sp.minDepth} m 以下` : `${sp.minDepth}–${sp.maxDepth} m`
 }
 
+/** 速度（公尺/秒）寫成好懂的文字：很慢的用每秒幾公分，快的用時速。 */
+function speedText(mps: number): string {
+  if (mps < 0.28) return `每秒約 ${Math.max(1, Math.round(mps * 100))} 公分`
+  const kmh = mps * 3.6
+  return `時速約 ${kmh < 10 ? kmh.toFixed(1) : Math.round(kmh)} 公里`
+}
+
+function swimText(sp: Species): string {
+  if (sp.habitat === 'air') return `飛行${speedText(sp.cruise)}，俯衝${speedText(sp.burst)}`
+  return `平常${speedText(sp.cruise)}，最快${speedText(sp.burst)}`
+}
+
+function turnText(sp: Species): string {
+  const r = sp.turnRadius
+  const feel = r <= 0.25 ? '非常靈活' : r <= 0.45 ? '靈活' : r <= 0.75 ? '普通' : '轉彎很大'
+  return `半徑約 ${r} 個身長（${feel}）`
+}
+
 function activeText(sp: Species): string {
   if (sp.migrate) return '白天在深處，晚上浮上來'
   if (sp.active === 'night') return '夜行性'
@@ -226,6 +244,14 @@ onBeforeUnmount(() => {
           <div>
             <dt>出沒深度</dt>
             <dd>{{ depthText(selected.sp) }}</dd>
+          </div>
+          <div>
+            <dt>{{ selected.sp.habitat === 'air' ? '飛行速度' : '游速' }}</dt>
+            <dd>{{ swimText(selected.sp) }}</dd>
+          </div>
+          <div v-if="selected.sp.habitat !== 'air'">
+            <dt>轉彎</dt>
+            <dd>{{ turnText(selected.sp) }}</dd>
           </div>
           <div>
             <dt>活動時段</dt>

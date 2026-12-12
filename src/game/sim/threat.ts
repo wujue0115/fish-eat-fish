@@ -18,11 +18,16 @@ export function eatsFish(sp: Species): boolean {
   return sp.hunter && !hasTrait(sp, 'filter')
 }
 
+/** 掠食者吞得下的獵物最大是自己身長的幾倍（大嘴一口吞的吞得下跟自己一樣大的）。 */
+export function preyRatio(sp: Species): number {
+  return hasTrait(sp, 'gulp') ? 1.05 : 0.8
+}
+
 /** 掠食者 f 吃得下體型 size 的魚（和 wouldEat 的比例一致，不看保護時間）。 */
 export function bigEnoughToEat(f: Fish, size: number): boolean {
   const sp = SPECIES[f.species]!
   if (sp.maxPreySize !== undefined && size > sp.maxPreySize) return false
-  return eatsFish(sp) && size <= f.size * (hasTrait(sp, 'gulp') ? 1.05 : 0.8)
+  return eatsFish(sp) && size <= f.size * preyRatio(sp)
 }
 
 export function threatOf(f: Fish, me: Fish | undefined): Threat {

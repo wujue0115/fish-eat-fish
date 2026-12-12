@@ -1,6 +1,6 @@
 import { profileHalfHeight, snoutReach } from './bodyShape'
 import { dayPhase, daylight } from './daylight'
-import { dangerAt, eatsFish } from './threat'
+import { dangerAt, eatsFish, preyRatio } from './threat'
 import { clamp, lerp, mulberry32 } from './math'
 import { hasTrait, PLAYER_SPECIES, sizeAt, SPECIES, type Species } from './species'
 import { SpatialHash } from './spatialHash'
@@ -156,10 +156,11 @@ export const PUFF_GUARD = 0.4
 /** 中毒時的速度倍率。 */
 const POISON_SLOW = 0.55
 /** 爆發衝刺的速度倍率。 */
-const DASH_MULTIPLIER = 2.2
+const DASH_MULTIPLIER = 1.35
 /** 共用的暫存，避免每條魚每步都配置陣列。 */
 const span: [number, number] = [0, 0]
-const BOOST_MULTIPLIER = 1.7
+/** 衝刺是平常游速的 1.6 倍（就是真實魚的衝刺速度）。 */
+const BOOST_MULTIPLIER = 1.6
 /** 沒在衝刺時每秒回復的血量（約 25 秒回滿）。 */
 const HP_REGEN = 0.04
 /** 各種傷害扣的血量。 */
@@ -200,23 +201,61 @@ export function smallScale(size: number): number {
 export const SPAWN_SHIELD = 3
 
 /**
- * 玩家速度。鏡頭可見範圍隨體長線性放大，速度也跟體長成正比，
- * 不論長多大，在畫面上的速度感都一樣。
+ * 玩家平常的游速（遊戲單位/秒）。照真實的魚：衝刺速度約 6 × 體長^0.6 公尺/秒
+ * （十公分約每秒 1.5 公尺、一公尺約 6 公尺），平常游六成多，按住衝刺才是全速。
  */
 export function playerSpeed(size: number): number {
-  // 比 30 公分小的時候速度慢一點，但不是照比例縮小，才追得上、逃得掉
-  return (size >= 0.6 ? 6 + 2.2 * size : 7.32 * Math.sqrt(size / 0.6)) * SWIM_PACE
+  return 6.1 * Math.pow(size / 2, 0.6) * 2 * 0.65
 }
 
-/** 整體游速倍率：比真實再快一點點就好，像在海裡悠游，而不是一閃而過。 */
-const SWIM_PACE = 0.7
+/** 跳出水面時重力的倍率（調小一點，衝出水面的弧線看起來比較舒服）。 */
+const AIR_FLOAT = 0.49
+
+/** 玩家的轉彎半徑（身長的倍數）。 */
+const PLAYER_TURN = 0.3
 
 /**
- * 一般生物實際的游速倍率：物種的 speed 是 30 公分以上的個體的速度，
- * 更小的魚照體長的平方根慢下來（小魚每秒游的體長數多，但絕對速度慢）。
+ * 這個個體的全速（遊戲單位/秒）：物種的 speed 是代表體型的速度，
+ * 同一種魚大隻的快一點、小隻的慢一點（體長的 0.6 次方）。
  */
-export function swimScale(size: number): number {
-  return SWIM_PACE * Math.min(1, Math.sqrt(size / 0.6))
+export function topSpeed(sp: Species, size: number): number {
+  if (sp.habitat === 'air') return sp.speed
+  return sp.speed * Math.pow(size / sp.size, 0.6)
+}
+
+/** 這個個體平常巡游的速度。 */
+function cruiseSpeed(sp: Species, size: number): number {
+  return topSpeed(sp, size) * (sp.burst > 0 ? sp.cruise / sp.burst : 0.3)
+}
+
+/**
+ * 把速度往目標轉：沿著游動方向的加減速照 k；轉向（垂直於游動方向的改變）受轉彎半徑限制，
+ * 游得越快轉彎越大，所以魚是畫著弧線轉彎，不會一瞬間調頭或從朝上翻到朝下。
+ * 停下來的時候可以靠胸鰭原地慢慢轉。
+ */
+function steer(f: Fish, tx: number, ty: number, k: number, radius: number, dt: number): void {
+  let dvx = (tx - f.vx) * k
+  let dvy = (ty - f.vy) * k
+  const s = Math.hypot(f.vx, f.vy)
+  if (s > 1e-3) {
+    const ux = f.vx / s
+    const uy = f.vy / s
+    const along = dvx * ux + dvy * uy
+    let px = dvx - along * ux
+    let py = dvy - along * uy
+    const r = Math.max(0.02, radius * f.size)
+    // 側向加速度上限 = 速度² / 轉彎半徑；慢的時候至少能原地轉
+    const lim = (Math.max((s * s) / r, s * 1.5) + 0.5) * dt
+    const pl = Math.hypot(px, py)
+    if (pl > lim) {
+      px *= lim / pl
+      py *= lim / pl
+    }
+    dvx = along * ux + px
+    dvy = along * uy + py
+  }
+  f.vx += dvx
+  f.vy += dvy
 }
 
 /** 魚身中心可以到的水面高度（再高就是露出水面）。 */
@@ -235,7 +274,7 @@ export function isAirborne(f: Fish): boolean {
  */
 export function airGravity(size: number): number {
   // 游速整體放慢後重力也跟著調小，跳出水面的高度不變，只是在空中停留久一點
-  return (12 + 10 * size) * SWIM_PACE ** 2
+  return (12 + 10 * size) * AIR_FLOAT
 }
 
 /** 吃掉獵物後的新體長：依體積累加，吸收率 40%。 */
@@ -283,8 +322,7 @@ export function touchesBody(f: Fish, x: number, y: number, r: number): boolean {
 export function wouldEat(eater: Fish, prey: Fish): boolean {
   if (prey === eater || !prey.alive || !eater.alive) return false
   if (prey.shield > 0 || eater.stun > 0) return false
-  const gulp = hasTrait(SPECIES[eater.species]!, 'gulp')
-  const ratio = gulp ? 1.05 : eater.playerId !== null ? 0.9 : 0.8
+  const ratio = eater.playerId !== null ? 0.9 : preyRatio(SPECIES[eater.species]!)
   if (prey.size > eater.size * ratio) return false
   // 海鳥的嘴和食道有限，只吃得下比自己小很多的魚
   const maxPrey = SPECIES[eater.species]!.maxPreySize
@@ -416,7 +454,7 @@ export class World {
   spawnFish(species: number, x: number, y: number, size?: number, dir?: number): Fish {
     const sp = SPECIES[species]!
     const facing = dir ?? (this.rng() < 0.5 ? -1 : 1)
-    const cruise = sp.speed * 0.4
+    const cruise = cruiseSpeed(sp, size ?? sp.size)
     const f: Fish = {
       id: this.nextId++,
       species,
@@ -454,6 +492,8 @@ export class World {
       px: x,
       py: y,
     }
+    // 不是每隻掠食者都餓著：約一半剛吃飽，要過一陣子才會開始獵食
+    if (sp.hunter && this.rng() < 0.5) f.restTime = this.rng() * 40
     this.fish.push(f)
     this.byId.set(f.id, f)
     return f
@@ -576,8 +616,7 @@ export class World {
       playerSpeed(f.size) * (boosting ? BOOST_MULTIPLIER : 1) * (f.poison > 0 ? POISON_SLOW : 1)
     // 剛落水：順著慣性往下鑽，水的阻力慢慢把魚停下來，之後才恢復控制
     const k = Math.min(1, dt * (f.reentry > 0 ? 1.2 : 3))
-    f.vx += (ix * speed - f.vx) * k
-    f.vy += (iy * speed - f.vy) * k
+    steer(f, ix * speed, iy * speed, k, PLAYER_TURN, dt)
   }
 
   private updateAI(f: Fish, dt: number): void {
@@ -609,8 +648,9 @@ export class World {
       f.leap -= dt
       const sp = SPECIES[f.species]!
       const k = Math.min(1, dt * 6)
-      f.vx += ((f.vx < 0 ? -1 : 1) * sp.speed * SWIM_PACE - f.vx) * k
-      f.vy += (sp.speed * 1.6 * SWIM_PACE - f.vy) * k
+      const top = topSpeed(sp, f.size)
+      f.vx += ((f.vx < 0 ? -1 : 1) * top * 0.6 - f.vx) * k
+      f.vy += (top * 1.1 - f.vy) * k
       return
     }
     f.thinkTimer -= dt
@@ -618,7 +658,7 @@ export class World {
       f.thinkTimer += THINK_INTERVAL
       this.think(f, sp)
     }
-    let mul = swimScale(f.size)
+    let mul = Math.pow(f.size / sp.size, 0.6)
     if (f.poison > 0) mul *= POISON_SLOW
     if (f.puff > 0) mul *= 1 - f.puff * 0.8
     if (f.dash > 0) mul *= DASH_MULTIPLIER
@@ -627,8 +667,7 @@ export class World {
       1,
       dt * (1 + 1.2 / Math.sqrt(f.size)) * (f.dash > 0 ? 3 : 1) * (f.reentry > 0 ? 0.3 : 1),
     )
-    f.vx += (f.dx * mul - f.vx) * k
-    f.vy += (f.dy * mul - f.vy) * k
+    steer(f, f.dx * mul, f.dy * mul, k, sp.turnRadius, dt)
   }
 
   /** 電鰻放電：附近比牠大的魚全部麻痺一陣子。 */
@@ -769,7 +808,8 @@ export class World {
       dirX = prey.x + prey.vx * lead - (f.x + hx * tip)
       dirY = prey.y + prey.vy * lead - (f.y + hy * tip)
       // 盯上玩家的掠食者會拚命追
-      speed = sp.speed * (prey.playerId !== null ? 1.05 : 0.95)
+      // 追獵物用八成的力氣，快追到時再爆發衝刺
+      speed = sp.speed * 0.75
       f.targetId = prey.id
       f.chaseTime += THINK_INTERVAL
       // 距離夠近就爆發衝刺；伏擊型的魚一出擊就是全力突襲
@@ -805,13 +845,14 @@ export class World {
         dirX = dirX * 0.4 + ax / al + (cx / co) * 0.5 + sx * 1.5
         dirY = dirY * 0.4 + ay / al + (cy / co) * 0.5 + sy * 1.5
       }
-      speed = sp.speed * (sp.school ? 0.5 : 0.4)
+      speed = (sp.speed * sp.cruise) / Math.max(sp.burst, 1e-3)
+      if (sp.school) speed *= 1.1
       // 伏擊型的魚平常幾乎不動，靜靜等獵物上門；不是活動時段就找地方休息
       if (ambush) speed = sp.speed * 0.06
       if (!awake) speed = sp.speed * 0.08
       if (drifter) {
         dirY += Math.sin(this.time * 0.7 + f.id) * 0.6
-        speed = sp.speed * 0.6
+        speed = (sp.speed * sp.cruise) / Math.max(sp.burst, 1e-3)
       }
     }
 
@@ -921,8 +962,9 @@ export class World {
       return
     }
     if (prey) {
+      // 撲空了：盤旋一陣子再找下一個目標
       f.targetId = -1
-      f.restTime = 3
+      f.restTime = 12 + this.rng() * 12
     }
     // 巡航：在自己的高度上飛，偶爾掉頭
     const alt = 5 + (f.id % 7) + f.size * 2
@@ -932,7 +974,7 @@ export class World {
     f.thinkTimer -= dt
     if (f.thinkTimer > 0 || f.restTime > 0) return
     f.thinkTimer = 0.25
-    const reach = 25 + f.size * 6
+    const reach = 15 + f.size * 4
     let best: Fish | null = null
     let bestD = Infinity
     for (const o of this.grid.query(f.x, f.y - reach * 0.5, reach, this.queryBuf)) {
@@ -1051,7 +1093,7 @@ export class World {
       const top = span[1]
       const wasAir = f.py > top
       const need =
-        f.playerId !== null ? playerSpeed(f.size) * BREACH_FACTOR : sp.speed * 1.2 * SWIM_PACE
+        f.playerId !== null ? playerSpeed(f.size) * BREACH_FACTOR : topSpeed(sp, f.size) * 0.7
       if (f.y > top && (wasAir || f.vy >= need)) {
         if (!wasAir) events.push({ type: 'splash', x: f.x, size: f.size, speed: f.vy })
         span[1] = Infinity
@@ -1103,8 +1145,7 @@ export class World {
     const dy = e.y - o.y
     const d = Math.hypot(dx, dy) || 1
     // 自己的游速當基準：撞到身體只是輕輕彈開一點，被刺、被螫才會被彈遠一點、愣一下
-    const own =
-      e.playerId !== null ? playerSpeed(e.size) : SPECIES[e.species]!.speed * swimScale(e.size)
+    const own = e.playerId !== null ? playerSpeed(e.size) : topSpeed(SPECIES[e.species]!, e.size)
     if (kind === 'bump') {
       const push = own * 0.5
       e.vx = e.vx * 0.3 + (dx / d) * push
@@ -1223,8 +1264,9 @@ export class World {
       }
       e.size = growSize(e.size, o.size)
     } else {
+      // 吃飽了：好一陣子不再獵食（真的掠食者一天只獵幾次）
       e.targetId = -1
-      e.restTime = 2
+      e.restTime = 25 + this.rng() * 35
     }
     if (o.playerId !== null) {
       const ps = this.players.get(o.playerId)
@@ -1327,8 +1369,8 @@ export class World {
     if (hi - lo < 3) return 0
     const cave = hi < 0
     const y = clamp(wantY, lo + 1.5, hi - 1.5)
-    // 靠近海面時偶爾換成一群海鳥（晚上少很多）
-    if (!cave && anchor.y > -80 && this.rng() < 0.07 * (0.15 + 0.85 * this.light))
+    // 靠近海面時偶爾換成一群海鳥（晚上少很多；真實的海鳥數量比魚少得多）
+    if (!cave && anchor.y > -80 && this.rng() < 0.025 * (0.15 + 0.85 * this.light))
       return this.spawnBirds(anchor, x, anywhere, anchors)
     // 游泳的看所在水層的生態域（深海上方的表層是外洋），底棲的看海床的
     const biome = cave ? caveBiomeAt(x) : waterBiomeAt(x, -y)

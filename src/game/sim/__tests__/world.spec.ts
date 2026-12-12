@@ -56,7 +56,8 @@ describe('World', () => {
     p.y = Math.max(-300, floorY(p.x) + 20)
     p.shield = 0
     p.size = 0.6
-    w.spawnFish(shark, p.x - 25, p.y, 10, 1)
+    // 餓著的掠食者
+    w.spawnFish(shark, p.x - 25, p.y, 10, 1).restTime = 0
     let died = false
     for (let i = 0; i < 600 && !died; i++) {
       died = w.step(1 / 60).some((e) => e.type === 'playerDied' && e.playerId === 'p1')
@@ -103,7 +104,7 @@ describe('World', () => {
     p.size = 0.6
     for (let i = 0; i < 60 * 600; i++)
       w.step(1 / 60, new Map([['p1', { x: -1, y: 0, boost: false }]]))
-    expect(p.x).toBeLessThan(-2500)
+    expect(p.x).toBeLessThan(-1500)
   })
 
   it('魚在洞窟裡不會穿進岩層，大魚擠不進窄洞', () => {
@@ -132,6 +133,7 @@ describe('World', () => {
     const w = emptyWorld()
     const p = w.addPlayer('p1')
     p.shield = 1e9
+    p.size = 0.6
     p.y = -6
     let maxY = -Infinity
     let splashes = 0
@@ -218,10 +220,10 @@ describe('World', () => {
     prey.vx = 0
     w.step(1 / 60, new Map([['p1', { x: 0, y: 0, boost: false }]]))
     expect(w.getFish(prey.id)).toBeDefined()
-    // 游過去碰到了才吃得到
+    // 衝刺過去碰到了才吃得到
     let eaten = false
     for (let i = 0; i < 120 && !eaten; i++) {
-      const ev = w.step(1 / 60, new Map([['p1', { x: 1, y: 0, boost: false }]]))
+      const ev = w.step(1 / 60, new Map([['p1', { x: 1, y: 0, boost: true }]]))
       eaten = ev.some((e) => e.type === 'eat')
     }
     expect(eaten).toBe(true)
@@ -351,6 +353,7 @@ describe('World', () => {
     // 玩家大一點，魚群範圍才涵蓋得到遠處的測試對象
     p.size = 3
     const bird = w.spawnFish(key('gannet'), p.x, 10, 1.1, 1)
+    bird.restTime = 0
     const fish = w.spawnFish(sardine, p.x + 4, -1.5, 0.3, 1)
     let ate = false
     for (let i = 0; i < 900 && !ate; i++) {
@@ -491,6 +494,7 @@ describe('World', () => {
     // 鯊魚頭朝右，嘴巴正對著玩家
     const reach = snoutReach(SPECIES[key('great-white')]!) * 5
     const shark = w.spawnFish(key('great-white'), p.x - reach - 0.3, p.y, 5, 1)
+    shark.restTime = 0
     shark.vx = 3
     let died = false
     for (let i = 0; i < 30 && !died; i++) {
