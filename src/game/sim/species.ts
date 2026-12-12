@@ -337,7 +337,7 @@ function define(d: Def): Species {
     maxSize: gameSize(hi),
     minDepth: d.depth[0],
     maxDepth: d.depth[1],
-    speed: d.group === 'bird' ? d.speed : motion.burst * 2,
+    speed: (d.group === 'bird' ? d.speed : motion.burst * 2) * PACE,
     burst: motion.burst,
     cruise: motion.cruise,
     turnRadius: motion.turnRadius,
@@ -364,6 +364,12 @@ function define(d: Def): Species {
     migrate: d.migrate ?? false,
   }
 }
+
+/**
+ * 遊戲的節奏：所有生物（包含玩家）實際游的速度是真實速度的幾成。
+ * 真實的魚以身長來看快得驚人，照真實速度在畫面上看起來太急躁。
+ */
+export const PACE = 0.7
 
 const PLAYER: Def = {
   key: 'player',

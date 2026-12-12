@@ -2,7 +2,7 @@ import { profileHalfHeight, snoutReach } from './bodyShape'
 import { dayPhase, daylight } from './daylight'
 import { dangerAt, eatsFish, growthCapAt, preyRatio, sizeLimitAt } from './threat'
 import { clamp, lerp, mulberry32, smoothstep } from './math'
-import { hasTrait, PLAYER_SPECIES, sizeAt, SPECIES, type Species } from './species'
+import { hasTrait, PACE, PLAYER_SPECIES, sizeAt, SPECIES, type Species } from './species'
 import { SpatialHash } from './spatialHash'
 import {
   type Biome,
@@ -306,7 +306,7 @@ export function viewScale(size: number): number {
  * （十公分約每秒 1.5 公尺、一公尺約 6 公尺），平常游六成多，按住衝刺才是全速。
  */
 export function playerSpeed(size: number): number {
-  return 6.1 * Math.pow(size / 2, 0.6) * 2 * 0.65
+  return 6.1 * Math.pow(size / 2, 0.6) * 2 * 0.65 * PACE
 }
 
 /** 跳出水面時重力的倍率（調小一點，衝出水面的弧線看起來比較舒服）。 */
@@ -375,7 +375,7 @@ export function isAirborne(f: Fish): boolean {
  */
 export function airGravity(size: number): number {
   // 游速整體放慢後重力也跟著調小，跳出水面的高度不變，只是在空中停留久一點
-  return (12 + 10 * size) * AIR_FLOAT
+  return (12 + 10 * size) * AIR_FLOAT * PACE ** 2
 }
 
 /**
@@ -1005,7 +1005,7 @@ export class World {
       // 偶爾才用巡游速度換個地方；每隻魚的步調錯開
       const roaming = f.rare || Math.sin(this.time * 0.06 + f.id * 1.7) > 0.55
       if (!roaming) {
-        const mill = f.size * (0.5 + ((f.id * 0.618) % 1) * 0.8)
+        const mill = f.size * (0.5 + ((f.id * 0.618) % 1) * 0.8) * PACE
         speed = Math.min(speed, mill)
         // 晃的時候常常原地轉個方向
         if (this.rng() < 0.04) f.wanderDir = -f.wanderDir

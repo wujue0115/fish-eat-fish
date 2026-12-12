@@ -163,7 +163,8 @@ describe('World', () => {
     const w = emptyWorld()
     const p = w.addPlayer('p1')
     p.shield = 1e9
-    p.y = -6
+    // 整體放慢後小魚衝刺的體力撐不了六公尺，從近一點的地方往上衝
+    p.y = -3
     let entered = false
     let minAfter = Infinity
     for (let i = 0; i < 240; i++) {
