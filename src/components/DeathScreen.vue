@@ -66,6 +66,11 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
+    <p v-if="store.runPearls > 0" class="pearls">
+      <UiIcon name="pearl" :size="15" />這一局拿到 <b class="num">{{ store.runPearls }}</b> 顆珍珠
+      <small>（共 {{ store.record.pearls.toLocaleString() }} 顆，回到首頁可以去商店）</small>
+    </p>
+
     <p class="run">
       <span>{{ formOf(info.form).name }}</span>
       <span v-if="info.relics" class="relic"
@@ -161,6 +166,28 @@ h2 {
 }
 .stats span {
   font-size: 12px;
+}
+.pearls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.pearls b {
+  color: var(--gold);
+  font-size: 16px;
+}
+.pearls :deep(svg) {
+  color: var(--gold);
+}
+.pearls small {
+  width: 100%;
+  font-size: 11.5px;
+  color: var(--ink-3);
 }
 .best {
   margin: 18px 0;

@@ -1,0 +1,222 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { nextCost, PEARL_REWARD, SUPPLIES, UPGRADES } from '@/game/shop'
+import { useGameStore } from '@/stores/game'
+import UiIcon from './UiIcon.vue'
+
+/** 商店：用珍珠買下一局的出發補給和永久升級。 */
+const store = useGameStore()
+
+const supplies = computed(() =>
+  SUPPLIES.map((s) => {
+    const ready = store.record.supplies.includes(s.id)
+    // 研究員 Lv.5 本來就背著殼出發，不必再買
+    const owned = s.id === 'shell' && store.research >= 5
+    return { ...s, ready, owned, afford: store.record.pearls >= s.cost }
+  }),
+)
+const upgrades = computed(() =>
+  UPGRADES.map((u) => {
+    const level = store.record.upgrades[u.id] ?? 0
+    const cost = nextCost(u, level)
+    return { ...u, level, cost, afford: cost !== null && store.record.pearls >= cost }
+  }),
+)
+</script>
+
+<template>
+  <section class="shop">
+    <p class="wallet">
+      <UiIcon name="pearl" :size="18" />
+      <b class="num">{{ store.record.pearls.toLocaleString() }}</b> 顆珍珠
+    </p>
+
+    <div class="group">
+      <h3><UiIcon name="compass" :size="15" />出發補給<small>只用一局，下一次出發時帶著</small></h3>
+      <ul class="items">
+        <li v-for="s in supplies" :key="s.id" class="item" :class="{ on: s.ready }">
+          <span class="ico"><UiIcon :name="s.icon" :size="18" /></span>
+          <span class="text">
+            <b>{{ s.name }}</b>
+            <small>{{ s.desc }}</small>
+          </span>
+          <span v-if="s.owned" class="state">研究員已有</span>
+          <span v-else-if="s.ready" class="state ready"
+            ><UiIcon name="sparkle" :size="13" />已備好</span
+          >
+          <button
+            v-else
+            type="button"
+            class="btn buy"
+            :disabled="!s.afford"
+            @click="store.buySupply(s.id)"
+          >
+            <UiIcon name="pearl" :size="14" /><span class="num">{{ s.cost }}</span>
+          </button>
+        </li>
+      </ul>
+    </div>
+
+    <div class="group">
+      <h3><UiIcon name="sparkle" :size="15" />永久升級<small>每一局都有效</small></h3>
+      <ul class="items">
+        <li v-for="u in upgrades" :key="u.id" class="item">
+          <span class="ico"><UiIcon :name="u.icon" :size="18" /></span>
+          <span class="text">
+            <b>{{ u.name }}</b>
+            <small>每級 {{ u.desc }}</small>
+            <span class="pips" :aria-label="`等級 ${u.level} / ${u.costs.length}`">
+              <i v-for="k in u.costs.length" :key="k" :class="{ lit: k <= u.level }" />
+            </span>
+          </span>
+          <span v-if="u.cost === null" class="state ready">滿級</span>
+          <button
+            v-else
+            type="button"
+            class="btn buy"
+            :disabled="!u.afford"
+            @click="store.buyUpgrade(u.id)"
+          >
+            <UiIcon name="pearl" :size="14" /><span class="num">{{ u.cost }}</span>
+          </button>
+        </li>
+      </ul>
+    </div>
+
+    <p class="hint">
+      每一局結束時，每 40 分換一顆珍珠。收集到新生物 +{{ PEARL_REWARD.species }}、
+      第一次抵達新的生態域 +{{ PEARL_REWARD.biome }}、讀到遠古記憶 +{{ PEARL_REWARD.lore }}、
+      完成成就 +{{ PEARL_REWARD.achievement }}。
+    </p>
+  </section>
+</template>
+
+<style scoped>
+.shop {
+  display: grid;
+  gap: 16px;
+  text-align: left;
+}
+.wallet {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.wallet b {
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--gold);
+}
+.wallet :deep(svg) {
+  color: var(--gold);
+}
+h3 {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--aqua);
+}
+h3 :deep(svg) {
+  align-self: center;
+}
+h3 small {
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--ink-3);
+}
+.items {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.05);
+}
+.item.on {
+  border-color: var(--accent);
+  background: rgba(255, 179, 92, 0.12);
+}
+.ico {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--gold);
+}
+.text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+  font-size: 14px;
+}
+.text small {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+.pips {
+  display: flex;
+  gap: 4px;
+  margin-top: 2px;
+}
+.pips i {
+  width: 18px;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.16);
+}
+.pips i.lit {
+  background: var(--gold);
+}
+.buy {
+  flex: none;
+  gap: 4px;
+  min-width: 72px;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.buy:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.state {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.state.ready {
+  color: var(--gold);
+}
+.hint {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--ink-3);
+}
+</style>

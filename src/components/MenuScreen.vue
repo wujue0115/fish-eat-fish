@@ -9,6 +9,7 @@ import UiIcon from './UiIcon.vue'
 import LoadoutPanel from './LoadoutPanel.vue'
 import UiSheet from './UiSheet.vue'
 import HowToPlay from './HowToPlay.vue'
+import ShopPanel from './ShopPanel.vue'
 import type { CollectionTab } from './CollectionNav.vue'
 
 const props = defineProps<{
@@ -26,7 +27,7 @@ const emit = defineEmits<{
   collection: [tab: CollectionTab]
 }>()
 const store = useGameStore()
-const sheet = ref<'loadout' | 'howto' | null>(null)
+const sheet = ref<'loadout' | 'howto' | 'shop' | null>(null)
 const formCount = computed(() => store.unlockedForms.length)
 const loadoutForm = computed(() => formOf(store.loadout.form))
 const loadoutOrigin = computed(() => ORIGIN_BY_ID.get(store.loadout.origin)?.name ?? '珊瑚礁')
@@ -115,6 +116,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             <UiIcon name="book" :size="18" />收藏
             <small class="num">{{ dexFound }}/{{ dexTotal }}</small>
           </button>
+          <button class="btn" @click="sheet = 'shop'">
+            <UiIcon name="pearl" :size="18" />商店
+            <small class="num">{{ store.record.pearls.toLocaleString() }}</small>
+          </button>
           <button class="btn" @click="sheet = 'howto'">
             <UiIcon name="help" :size="18" />怎麼玩
           </button>
@@ -135,6 +140,18 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
       <template #footer>
         <div class="selection">
           <span>{{ loadoutForm.name }} · {{ loadoutOrigin }}</span>
+          <button class="btn btn-primary" @click="sheet = null">完成</button>
+        </div>
+      </template>
+    </UiSheet>
+    <UiSheet v-if="sheet === 'shop'" title="商店" @close="sheet = null">
+      <ShopPanel />
+      <template #footer>
+        <div class="selection">
+          <span v-if="store.record.supplies.length"
+            >下一局帶著 {{ store.record.supplies.length }} 份補給</span
+          >
+          <span v-else />
           <button class="btn btn-primary" @click="sheet = null">完成</button>
         </div>
       </template>
@@ -240,8 +257,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 }
 .links {
   display: grid;
-  grid-template-columns: 1.2fr 1fr;
-  gap: 10px;
+  grid-template-columns: 1.2fr 1.1fr 1fr;
+  gap: 8px;
 }
 .links .btn,
 .btn-quiet,

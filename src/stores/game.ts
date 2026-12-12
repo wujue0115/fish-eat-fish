@@ -19,6 +19,16 @@ import {
   researchLevel,
   type UnlockContext,
 } from '@/game/meta'
+import {
+  PEARL_REWARD,
+  pearlsForScore,
+  SUPPLY_BY_ID,
+  UPGRADE_BY_ID,
+  nextCost,
+  type SupplyId,
+  type UpgradeId,
+  type UpgradeLevels,
+} from '@/game/shop'
 
 const BEST_KEY = 'fish-eat-fish:best'
 const DEX_KEY = 'fish-eat-fish:dex'
@@ -43,6 +53,12 @@ interface Record_ {
   legends: string[]
   /** 已經宣告過解鎖的形態（新解鎖時跳提示）。 */
   forms: string[]
+  /** 珍珠：商店的貨幣。 */
+  pearls: number
+  /** 買過的永久升級與等級。 */
+  upgrades: UpgradeLevels
+  /** 買好、下一次出發時帶著的補給。 */
+  supplies: SupplyId[]
 }
 
 function readRecord(): Record_ {
@@ -56,6 +72,9 @@ function readRecord(): Record_ {
     wonders: {},
     legends: [],
     forms: [],
+    pearls: 0,
+    upgrades: {},
+    supplies: [],
   }
   try {
     const raw = JSON.parse(localStorage.getItem(RECORD_KEY) ?? 'null') as Partial<Record_> | null
@@ -298,6 +317,46 @@ export const useGameStore = defineStore('game', () => {
     }
   }
 
+  /** 這一局拿到的珍珠（死掉時顯示）。 */
+  const runPearls = ref(0)
+  function earn(n: number): void {
+    if (n <= 0) return
+    record.pearls += n
+    runPearls.value += n
+    saveRecord()
+  }
+
+  /** 買一份出發補給（每種最多備一份），買得起就回傳 true。 */
+  function buySupply(id: SupplyId): boolean {
+    const item = SUPPLY_BY_ID.get(id)
+    if (!item || record.supplies.includes(id) || record.pearls < item.cost) return false
+    record.pearls -= item.cost
+    record.supplies.push(id)
+    saveRecord()
+    return true
+  }
+
+  /** 永久升級升一級，買得起就回傳 true。 */
+  function buyUpgrade(id: UpgradeId): boolean {
+    const u = UPGRADE_BY_ID.get(id)
+    const level = record.upgrades[id] ?? 0
+    const cost = u ? nextCost(u, level) : null
+    if (cost === null || record.pearls < cost) return false
+    record.pearls -= cost
+    record.upgrades[id] = level + 1
+    saveRecord()
+    return true
+  }
+
+  /** 出發：把備好的補給全部帶走。 */
+  function takeSupplies(): SupplyId[] {
+    const out = [...record.supplies]
+    if (out.length === 0) return out
+    record.supplies = []
+    saveRecord()
+    return out
+  }
+
   /**
    * 看看有沒有新完成的成就，有的話記下來並跳出提示。silent 時只記下不提示
    * （第一次開啟成就系統時，以前就達成的不必一個一個跳出來）。
@@ -309,7 +368,12 @@ export const useGameStore = defineStore('game', () => {
       if (record.done[a.id] || !achieved(a, p)) continue
       record.done[a.id] = Date.now()
       changed = true
-      if (!silent) achievement.value = { text: `成就達成：${a.name}`, id: ++achievementId }
+      if (silent) continue
+      achievement.value = {
+        text: `成就達成：${a.name} · +${PEARL_REWARD.achievement} 珍珠`,
+        id: ++achievementId,
+      }
+      earn(PEARL_REWARD.achievement)
     }
     // 新解鎖的形態：跳一次提示，下一局就能選
     for (const id of unlockedForms.value) {
@@ -353,7 +417,7 @@ export const useGameStore = defineStore('game', () => {
       return
     }
     record.lore.push(fragmentId(site, i))
-    saveRecord()
+    earn(PEARL_REWARD.lore)
     memory.value = {
       title: ch.title,
       text: ch.fragments[i]!,
@@ -403,6 +467,7 @@ export const useGameStore = defineStore('game', () => {
     dex.seen.push(sp.key)
     if (sighted) dex.sighted.push(sp.key)
     saveDex()
+    earn(PEARL_REWARD.species)
     // 傳說生物：游近看清楚才算遇到
     if (sp.legend) recordLegend(species)
     discovery.value = { species, id: ++discoveryId }
@@ -433,6 +498,7 @@ export const useGameStore = defineStore('game', () => {
     if (first) {
       dex.visited.push(biome)
       saveDex()
+      earn(PEARL_REWARD.biome)
     }
     biomeBanner.value = { biome, first, id: ++bannerId }
     if (first) checkAchievements()
@@ -463,6 +529,7 @@ export const useGameStore = defineStore('game', () => {
   function play(): void {
     phase.value = 'playing'
     death.value = null
+    runPearls.value = 0
   }
 
   function toHome(): void {
@@ -470,6 +537,7 @@ export const useGameStore = defineStore('game', () => {
   }
 
   function die(info: DeathInfo): void {
+    earn(pearlsForScore(info.score))
     death.value = info
     phase.value = 'dead'
     newBest.value = info.score > best.value
@@ -532,5 +600,9 @@ export const useGameStore = defineStore('game', () => {
     readRelic,
     recordWonder,
     recordLegend,
+    runPearls,
+    buySupply,
+    buyUpgrade,
+    takeSupplies,
   }
 })

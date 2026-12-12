@@ -29,9 +29,11 @@ import {
   type Fish,
   type PlayerInput,
 } from './sim/world'
-import { formOf, SKILL_INFO, type FormId, type Skill } from './sim/forms'
+import { formOf, SKILL_INFO, type FormId, type Mods, type Skill } from './sim/forms'
 import { computeMods, offerPerks, PERK_LENGTHS, type PerkId } from './sim/perks'
 import { researchOf, type Research } from './meta'
+import { applyUpgrades, HEADSTART_SIZE, type SupplyId, type UpgradeLevels } from './shop'
+import { GLOW_TIME } from './sim/items'
 import { findOrigin, type OriginId } from './sim/origins'
 import { relicsIn, type RelicSite } from './sim/relics'
 import { PHENOMENON_INFO, type PhenomenonKind } from './sim/phenomena'
@@ -338,6 +340,8 @@ export class Game {
   private perkStage = 0
   /** 研究員等級給的能力，與這一局還能重抽幾次。 */
   private research: Research = researchOf(0)
+  /** 商店買的永久升級。 */
+  private upgrades: UpgradeLevels = {}
   private rerolls = 0
   /** 圖鑑集滿的生態域（專精）。 */
   private mastered: ReadonlySet<Biome> = new Set()
@@ -364,8 +368,18 @@ export class Game {
     this.raf = requestAnimationFrame(this.frame)
   }
 
-  /** 從選單進入遊戲。 */
-  begin(loadout: Loadout = this.loadout): void {
+  /** 這一局的能力倍率：形態、天賦，加上商店的永久升級。 */
+  private mods(form: FormId, perks: readonly PerkId[]): Mods {
+    return applyUpgrades(computeMods(form, perks), this.upgrades)
+  }
+
+  /** 商店的永久升級（下一次算能力時生效）。 */
+  setUpgrades(lv: UpgradeLevels): void {
+    this.upgrades = { ...lv }
+  }
+
+  /** 從選單進入遊戲。supplies 是從商店帶出門的補給。 */
+  begin(loadout: Loadout = this.loadout, supplies: readonly SupplyId[] = []): void {
     void this.sfx.resume().then(() => this.sfx.open())
     // 重新開始：換一片新的海（新的地形、新的一群生物），在選好的出生地放一條小魚
     this.freshSea(randomMapSeed(), loadout)
@@ -374,13 +388,18 @@ export class Game {
     // 研究員等級：背著空貝殼出發、出發前先挑一個天賦
     if (this.research.startShell) f.guard = true
     this.rerolls = this.research.rerolls
+    // 商店的補給
+    if (supplies.includes('shell')) f.guard = true
+    if (supplies.includes('glow')) f.glowTime = GLOW_TIME
+    if (supplies.includes('reroll')) this.rerolls++
+    if (supplies.includes('headstart')) f.size = HEADSTART_SIZE
     this.active = true
     this.controls.enabled = true
     if (this.research.startPerk) this.offerNow(0)
   }
 
-  respawn(loadout: Loadout = this.loadout): void {
-    this.begin(loadout)
+  respawn(loadout: Loadout = this.loadout, supplies: readonly SupplyId[] = []): void {
+    this.begin(loadout, supplies)
   }
 
   /** 從存檔繼續：回到存檔時的位置、體型、血量、分數和時刻。 */
@@ -405,11 +424,7 @@ export class Game {
     this.world.time = save.time
     for (const id of save.relicsTaken ?? []) this.world.relicsTaken.add(id)
     for (const k of save.legends ?? []) this.world.legendsMet.add(k)
-    const f = this.world.respawnPlayer(
-      LOCAL_ID,
-      loadout.form,
-      computeMods(loadout.form, this.perks),
-    )
+    const f = this.world.respawnPlayer(LOCAL_ID, loadout.form, this.mods(loadout.form, this.perks))
     f.x = f.px = save.x
     f.y = f.py = save.y
     f.size = save.size
@@ -472,7 +487,7 @@ export class Game {
     this.world = new World(Math.floor(Math.random() * 2 ** 31))
     this.world.loreComplete = this.loreComplete
     this.world.mastered = this.mastered
-    this.world.addPlayer(LOCAL_ID, SPAWN_POINT, loadout.form, computeMods(loadout.form, []))
+    this.world.addPlayer(LOCAL_ID, SPAWN_POINT, loadout.form, this.mods(loadout.form, []))
     this.world.step(STEP)
     this.renderer.resetWorld()
     this.lastFish = undefined
@@ -511,7 +526,7 @@ export class Game {
     if (!this.offer?.includes(id)) return
     this.perks.push(id)
     this.offer = null
-    this.world.setMods(LOCAL_ID, computeMods(this.loadout.form, this.perks))
+    this.world.setMods(LOCAL_ID, this.mods(this.loadout.form, this.perks))
     this.sfx.grow()
     this.setPaused('perk', false)
   }

@@ -81,6 +81,8 @@ onMounted(() => {
 watchEffect(() => game.value?.setLoreComplete(store.loreComplete))
 // 研究員等級（下一局生效）與生態域專精
 watchEffect(() => game.value?.setResearch(researchOf(store.research)))
+// 商店的永久升級
+watchEffect(() => game.value?.setUpgrades(store.record.upgrades))
 watchEffect(() => game.value?.setMastered(store.masteredBiomes))
 // 死掉或回到首頁時，關掉還開著的選天賦與地圖
 watch(
@@ -115,7 +117,7 @@ function start(): void {
   // 重新開始：放棄上一局的存檔
   store.saveRun(null)
   store.play()
-  game.value?.begin(store.loadout)
+  game.value?.begin(store.loadout, store.takeSupplies())
 }
 
 function continueRun(): void {
@@ -127,7 +129,7 @@ function continueRun(): void {
 
 function respawn(): void {
   store.play()
-  game.value?.respawn(store.loadout)
+  game.value?.respawn(store.loadout, store.takeSupplies())
 }
 
 function pickPerk(id: PerkId): void {
