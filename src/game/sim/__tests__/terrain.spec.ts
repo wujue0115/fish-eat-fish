@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { biomeAt, BIOME_NAMES, seabedY, waterBiomeAt, type Biome } from '../terrain'
+import { biomeAt, BIOME_NAMES, seabedY, setMapSeed, waterBiomeAt, type Biome } from '../terrain'
 
 describe('生態域', () => {
   it('出生點附近是一整片珊瑚礁', () => {
@@ -38,5 +38,32 @@ describe('生態域', () => {
       if (biomeAt(x) === 'mangrove') depths.push(-seabedY(x))
     expect(depths.length).toBeGreaterThan(0)
     expect(Math.max(...depths)).toBeLessThan(60)
+  })
+})
+
+describe('地圖種子', () => {
+  it('每一局的地形都不一樣，但出生點附近一樣是淺淺的珊瑚礁', () => {
+    const profile = () => {
+      const out: string[] = []
+      for (let x = -6000; x <= 6000; x += 150) out.push(biomeAt(x) + Math.round(seabedY(x)))
+      return out.join(',')
+    }
+    try {
+      setMapSeed(0)
+      const a = profile()
+      setMapSeed(12345)
+      const b = profile()
+      expect(b).not.toBe(a)
+      for (let x = -200; x <= 200; x += 20) {
+        expect(biomeAt(x)).toBe('reef')
+        expect(seabedY(x)).toBeGreaterThan(-60)
+      }
+      // 同一個種子算出來永遠一樣（繼續存檔時回到同一張地圖）
+      setMapSeed(0)
+      setMapSeed(12345)
+      expect(profile()).toBe(b)
+    } finally {
+      setMapSeed(0)
+    }
   })
 })

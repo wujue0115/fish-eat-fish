@@ -1,4 +1,37 @@
-import { fbm2, hash2, lerp, smoothstep, valueNoise2 } from './math'
+import {
+  fbm2 as fbm2Raw,
+  hash2 as hash2Raw,
+  lerp,
+  smoothstep,
+  valueNoise2 as noiseRaw,
+} from './math'
+
+/**
+ * 地圖種子：每一局換一個，海床起伏、生態域、海溝、洞窟、沉船、鯨落的位置都跟著不同。
+ * 出生點附近的安排（淺海珊瑚礁）不看種子，每局都一樣安全。0 是原本的地圖。
+ */
+let mapSeed = 0
+
+export function getMapSeed(): number {
+  return mapSeed
+}
+
+export function setMapSeed(seed: number): void {
+  if (seed === mapSeed) return
+  mapSeed = seed
+  caveCache.clear()
+}
+
+/** 地形用的雜訊都加上地圖種子。 */
+function hash2(ix: number, iz: number, salt: number): number {
+  return hash2Raw(ix, iz, salt + mapSeed * 7919)
+}
+function valueNoise2(x: number, z: number, salt: number): number {
+  return noiseRaw(x, z + mapSeed * 13.37, salt)
+}
+function fbm2(x: number, z: number, octaves: number, salt: number): number {
+  return fbm2Raw(x, z + mapSeed * 13.37, octaves, salt)
+}
 
 /**
  * 世界是一個垂直切面：x 往左右無限延伸，y 往下為負。

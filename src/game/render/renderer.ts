@@ -297,6 +297,14 @@ export class GameRenderer {
     return Math.abs(f.y - f.py) > 20 ? f.y : f.py + (f.y - f.py) * this.alpha
   }
 
+  /** 換了一片新的海：地形、造景重建，舊的魚的姿勢清掉，鏡頭直接跳到新的位置。 */
+  resetWorld(): void {
+    this.env.resetTerrain()
+    this.poses.clear()
+    this.phases.clear()
+    this.camReady = false
+  }
+
   resize(width: number, height: number): void {
     this.renderer.setSize(width, height, false)
     this.renderer.getDrawingBufferSize(this.drawSize)

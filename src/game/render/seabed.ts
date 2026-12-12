@@ -307,6 +307,12 @@ export class Seabed {
     this.floorMat = floorMaterial(u)
   }
 
+  /** 丟掉所有已生成的海床段（換了地圖），之後再依新地形重新生成。 */
+  reset(): void {
+    for (const ch of this.chunks.values()) this.dispose(ch)
+    this.chunks.clear()
+  }
+
   /** 生成鏡頭附近缺少的海床段、丟掉太遠的。每幀最多生成一段，避免卡頓；腳下那段一定立刻生成。 */
   update(focusX: number): void {
     const lo = Math.floor((focusX - RANGE) / CHUNK)

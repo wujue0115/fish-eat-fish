@@ -163,6 +163,12 @@ export class Backdrop {
     }
   }
 
+  /** 換了地圖：下次更新時重建剪影。 */
+  reset(): void {
+    this.center = Number.NaN
+    this.lastCell = Number.NaN
+  }
+
   /** 鏡頭走遠了就以新的中心重建剪影帶子。 */
   private refreshStrips(focusX: number): void {
     if (Math.abs(focusX - this.center) < REBUILD) return

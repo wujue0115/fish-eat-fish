@@ -34,6 +34,7 @@ onMounted(() => {
         onSave: store.saveRun,
       },
       isTouch,
+      store.run?.mapSeed,
     )
   } catch (e) {
     webglError.value = e instanceof Error ? e.message : String(e)

@@ -5,7 +5,15 @@ import { clamp } from './sim/math'
 import { PLAYER_SPECIES, realLength, SPECIES } from './sim/species'
 import { clockText } from './sim/daylight'
 import { threatOf } from './sim/threat'
-import { BIOME_NAMES, biomeHere, inCave, zoneIndexAt, type Biome } from './sim/terrain'
+import {
+  BIOME_NAMES,
+  biomeHere,
+  getMapSeed,
+  inCave,
+  setMapSeed,
+  zoneIndexAt,
+  type Biome,
+} from './sim/terrain'
 import {
   PLAYER_START_SIZE,
   sonarRange,
@@ -80,6 +88,13 @@ export interface RunSave {
   kills: number
   /** 世界時間（決定日夜）。 */
   time: number
+  /** 這一局的地圖種子（舊存檔沒有，就是原本的地圖 0）。 */
+  mapSeed?: number
+}
+
+/** 新的一局用的地圖種子。 */
+function randomMapSeed(): number {
+  return 1 + Math.floor(Math.random() * 1_000_000)
 }
 
 /** 自動存檔的間隔（秒）。 */
@@ -135,7 +150,7 @@ const SONAR_RED = '#ff4a4a'
 const STEP = 1 / 60
 
 export class Game {
-  readonly world = new World(Math.floor(Math.random() * 2 ** 31))
+  world = new World(Math.floor(Math.random() * 2 ** 31))
   readonly renderer: GameRenderer
   readonly controls: Controls
   readonly sfx = new Sfx()
@@ -161,7 +176,10 @@ export class Game {
     canvas: HTMLCanvasElement,
     private readonly hooks: GameHooks,
     lowPower = false,
+    /** 首頁背後的海用哪張地圖：有存檔就用存檔的，繼續時才不用換。 */
+    mapSeed = randomMapSeed(),
   ) {
+    setMapSeed(mapSeed)
     this.renderer = new GameRenderer(canvas, lowPower)
     this.controls = new Controls(canvas)
     this.world.addPlayer(LOCAL_ID)
@@ -172,8 +190,9 @@ export class Game {
   /** 從選單進入遊戲。 */
   begin(): void {
     void this.sfx.resume().then(() => this.sfx.open())
-    // 從遊戲中回到首頁後再開新局：重新放一條小魚
-    const f = this.world.playerFish(LOCAL_ID) ?? this.world.respawnPlayer(LOCAL_ID)
+    // 重新開始：換一片新的海（新的地形、新的一群生物），放一條小魚
+    this.freshSea(randomMapSeed())
+    const f = this.world.playerFish(LOCAL_ID)!
     f.shield = SPAWN_SHIELD
     this.active = true
     this.controls.enabled = true
@@ -181,7 +200,8 @@ export class Game {
 
   respawn(): void {
     void this.sfx.resume().then(() => this.sfx.open())
-    this.world.respawnPlayer(LOCAL_ID)
+    // 死掉後再來一局也是一片新的海
+    this.freshSea(randomMapSeed())
     this.active = true
     this.controls.enabled = true
   }
@@ -189,6 +209,8 @@ export class Game {
   /** 從存檔繼續：回到存檔時的位置、體型、血量、分數和時刻。 */
   resume(save: RunSave): void {
     void this.sfx.resume().then(() => this.sfx.open())
+    // 回到存檔那一局的海
+    if ((save.mapSeed ?? 0) !== getMapSeed()) this.freshSea(save.mapSeed ?? 0)
     this.world.time = save.time
     const f = this.world.respawnPlayer(LOCAL_ID)
     f.x = f.px = save.x
@@ -220,7 +242,19 @@ export class Game {
       score: ps.score,
       kills: ps.kills,
       time: this.world.time,
+      mapSeed: getMapSeed(),
     }
+  }
+
+  /** 換一片新的海：照種子產生地形，海裡的生物全部重新生成，畫面上的地形也重建。 */
+  private freshSea(seed: number): void {
+    setMapSeed(seed)
+    this.world = new World(Math.floor(Math.random() * 2 ** 31))
+    this.world.addPlayer(LOCAL_ID)
+    this.world.step(STEP)
+    this.renderer.resetWorld()
+    this.lastFish = undefined
+    this.wasThreat = false
   }
 
   /** 回到首頁：先存檔，把玩家的魚從海裡拿掉（不會在選單畫面被吃掉），停止操作。 */

@@ -12,6 +12,7 @@ import {
   biomeHere,
   waterBiomeAt,
   whaleFallAt,
+  getMapSeed,
   type Column,
 } from '../sim/terrain'
 import { Backdrop } from './backdrop'
@@ -59,6 +60,9 @@ import {
   silhouetteMaterial,
   type StyleUniforms,
 } from './style'
+
+/** 造景的擺放跟著地圖種子變：每一局的珊瑚、海草、沉船位置都不一樣。 */
+const mapSalt = () => getMapSeed() * 7919
 
 /** 水色隨深度變化：淺海是飽和的卡通藍，深處轉為靛藍到近黑，讓螢光更突出。 */
 const WATER_STOPS: [number, THREE.Color][] = [
@@ -358,6 +362,13 @@ export class Environment {
    * 深海是熱泉管蟲、發光珊瑚與海鰓。洞窟裡有鐘乳石、石筍、發光水晶與發光蕈。
    * 位置由格子座標決定，所以每次回來都一樣。
    */
+  /** 換了地圖：海床、造景、遠景都依新的地形重建。 */
+  resetTerrain(): void {
+    this.lastCell = Number.NaN
+    this.seabed.reset()
+    this.backdrop.reset()
+  }
+
   private refreshProps(focusX: number): void {
     const cell = Math.floor(focusX / CLUSTER)
     if (cell === this.lastCell) return
@@ -422,7 +433,7 @@ export class Environment {
     }
 
     for (let cx = cell - span; cx <= cell + span; cx++) {
-      const r = (i: number) => hash2(cx, i, 500)
+      const r = (i: number) => hash2(cx, i, 500 + mapSalt())
       const x0 = (cx + 0.5) * CLUSTER
       const c0 = column(x0, this.col)
       const depth = -c0.seabed
@@ -968,7 +979,7 @@ export class Environment {
     const s = new THREE.Vector3()
     const c: Column = { seabed: 0, cave: false, ceil: 0, floor: 0 }
     for (let i = 0; i < 30; i++) {
-      const r = (j: number) => hash2(cx, i * 16 + j, 540)
+      const r = (j: number) => hash2(cx, i * 16 + j, 540 + mapSalt())
       const x = x0 + (r(0) - 0.5) * CLUSTER
       column(x, c)
       if (!c.cave) continue
@@ -1055,7 +1066,7 @@ export class Environment {
     const col = new THREE.Color()
     const c: Column = { seabed: 0, cave: false, ceil: 0, floor: 0 }
     for (let i = 0; i < 6; i++) {
-      const r = (j: number) => hash2(cx, i * 8 + j, 580)
+      const r = (j: number) => hash2(cx, i * 8 + j, 580 + mapSalt())
       const x = x0 + (r(0) - 0.5) * CLUSTER
       column(x, c)
       if (!c.cave) continue
@@ -1113,8 +1124,8 @@ export class Environment {
     const lo = Math.floor((fx - PROP_RANGE) / WRECK_CELL)
     const hi = Math.floor((fx + PROP_RANGE) / WRECK_CELL)
     for (let w = lo; w <= hi; w++) {
-      if (hash2(w, 0, 560) > 0.55) continue
-      const x = (w + 0.2 + hash2(w, 0, 561) * 0.6) * WRECK_CELL
+      if (hash2(w, 0, 560 + mapSalt()) > 0.55) continue
+      const x = (w + 0.2 + hash2(w, 0, 561 + mapSalt()) * 0.6) * WRECK_CELL
       if (Math.abs(x - fx) > PROP_RANGE) continue
       const c = column(x, this.col)
       if (c.cave || -c.seabed < 20 || -c.seabed > 500) continue
@@ -1127,7 +1138,7 @@ export class Environment {
         z,
         new THREE.Vector3(1, 1, 1),
         undefined,
-        (hash2(w, 0, 562) - 0.5) * 0.6,
+        (hash2(w, 0, 562 + mapSalt()) - 0.5) * 0.6,
       )
     }
   }
