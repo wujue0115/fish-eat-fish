@@ -73,6 +73,13 @@ function waterColor(depth: number, out: THREE.Color): THREE.Color {
   return out.copy(WATER_STOPS[WATER_STOPS.length - 1]![1])
 }
 
+/** 夜裡的淺海：深藍近黑；黃昏時水面附近帶一點橘光。 */
+const NIGHT_WATER = new THREE.Color(0x0a1838)
+const DUSK_WATER = new THREE.Color(0xd9885a)
+const SUN_DAY = new THREE.Color(0xffffff)
+const SUN_DUSK = new THREE.Color(0xffb27a)
+const MOON = new THREE.Color(0x9fb8ff)
+
 /** 冰海的水色：偏青、偏白的冷色調。 */
 const ICE_WATER = new THREE.Color(0x9fdbe6)
 
@@ -1001,12 +1008,21 @@ export class Environment {
     halfW: number,
     halfH: number,
     cave: number,
+    phase: number,
+    light: number,
   ): void {
     const depth = Math.max(0, -focus.y)
     const deep = this.u.uDeep.value
+    const night = 1 - light
+    // 日夜只影響陽光照得到的地方，深海本來就是黑的
+    const sunlit = 1 - smoothstep(60, 450, depth)
+    const sunH = Math.sin((phase - 0.25) * Math.PI * 2)
+    const dusk = (1 - smoothstep(0.04, 0.4, Math.abs(sunH))) * (1 - smoothstep(0, 90, depth))
     this.icy += ((isIcy(focus.x) ? 1 : 0) - this.icy) * 0.02
     waterColor(depth, this.fogColor)
-      .lerp(ICE_WATER, this.icy * 0.45 * (1 - smoothstep(0, 400, depth)))
+      .lerp(ICE_WATER, this.icy * 0.45 * (1 - smoothstep(0, 400, depth)) * light)
+      .lerp(NIGHT_WATER, night * 0.88 * sunlit)
+      .lerp(DUSK_WATER, dusk * 0.18)
       .lerp(CAVE_WATER, cave * 0.85)
     const fog = this.scene.fog as THREE.Fog
     fog.color.copy(this.fogColor)
@@ -1014,13 +1030,24 @@ export class Environment {
     fog.far = dist + lerp(lerp(150, 70, smoothstep(0, 500, depth)), 60, cave)
     ;(this.scene.background as THREE.Color).copy(this.fogColor)
 
-    this.hemi.intensity = lerp(1.4, 0.06, smoothstep(0, 450, depth)) * (1 - cave * 0.75)
-    this.sun.intensity = lerp(1.7, 0, smoothstep(0, 320, depth)) * (1 - cave * 0.9)
+    const dim = lerp(1, lerp(0.2, 1, light), sunlit)
+    this.hemi.intensity = lerp(1.4, 0.06, smoothstep(0, 450, depth)) * (1 - cave * 0.75) * dim
+    // 白天是太陽，黃昏偏橘，夜裡換成淡淡的藍色月光
+    this.sun.color
+      .copy(SUN_DAY)
+      .lerp(SUN_DUSK, dusk)
+      .lerp(MOON, smoothstep(0.4, 0.9, night))
+    this.sun.intensity =
+      lerp(1.7, 0, smoothstep(0, 320, depth)) * (1 - cave * 0.9) * lerp(0.1, 1, light)
     this.sun.position.set(focus.x + 20, 0, 60)
     this.sun.target.position.set(focus.x, focus.y - 100, 0)
 
     // 深處與洞窟裡靠自己身上的光看清周圍
-    this.lamp.intensity = Math.max(smoothstep(60, 350, depth) * 2.4, cave * 2.2)
+    this.lamp.intensity = Math.max(
+      smoothstep(60, 350, depth) * 2.4,
+      cave * 2.2,
+      night * sunlit * 0.45,
+    )
     this.lamp.distance = 25 + focus.size * 6
     this.lamp.position.set(focus.x, focus.y + focus.size * 0.8, focus.size * 1.5)
     // 海中懸浮微粒：在鏡頭與遊玩平面之間的盒子裡循環，不會跑到水面上
@@ -1050,9 +1077,9 @@ export class Environment {
       mat.color.copy(this.fogColor).multiplyScalar(lerp(0.35, 0.15, deep))
 
     this.backdrop.update(this.fogColor, deep, focus.x)
-    this.surface.update(dist, camera.position.x, halfW, halfH)
+    this.surface.update(dist, camera.position.x, halfW, halfH, phase, light)
     this.seabed.update(focus.x)
-    this.updateRays(focus, depth, halfW, cave)
+    this.updateRays(focus, depth, halfW, Math.max(cave, night))
     this.refreshProps(focus.x)
   }
 }

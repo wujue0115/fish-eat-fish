@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { lerp, smoothstep } from '../sim/math'
 import type { StyleUniforms } from './style'
 
 /**
@@ -106,6 +107,11 @@ const SKY_FRAG = `
   uniform vec3 uCloud;
   uniform vec3 uCloudShade;
   uniform vec3 uSun;
+  /** 太陽與月亮的位置：x 以畫面半寬為單位（相對鏡頭），y 以畫面半高為單位。 */
+  uniform vec2 uSunPos;
+  uniform vec2 uMoonPos;
+  /** 0 白天 .. 1 深夜，決定星星和月亮有多亮。 */
+  uniform float uNight;
   varying vec2 vW;
 
   float hash1(float n) { return fract(sin(n) * 43758.5453); }
@@ -150,11 +156,40 @@ const SKY_FRAG = `
     // 天色：海平線附近偏白，往上越來越藍
     vec3 col = mix(uHorizon, uZenith, smoothstep(h0, 0.85, y));
 
-    // 太陽與光暈（幾乎跟著鏡頭走）
-    vec2 sun = vec2(uCam.x + uCam.z * 0.32, 0.36 * H);
+    // 星星：夜裡才出現，靠近海平線的被大氣吃掉，會微微閃爍
+    if (uNight > 0.01) {
+      vec2 sg = vec2(px(0.01), y) * 55.0;
+      vec2 si = floor(sg);
+      float h = hash2(si);
+      if (h > 0.93) {
+        vec2 sp = si + 0.5 + (vec2(hash2(si + 7.0), hash2(si + 13.0)) - 0.5) * 0.6;
+        float d = length(sg - sp);
+        float tw = 0.6 + 0.4 * sin(uTime * (1.5 + h * 3.0) + h * 40.0);
+        float r = 0.05 + (h - 0.93) * 1.6;
+        col += vec3(0.9, 0.95, 1.0) * smoothstep(r, r * 0.3, d) * tw * uNight
+          * smoothstep(h0, 0.2, y);
+      }
+    }
+
+    // 太陽與光暈（幾乎跟著鏡頭走，隨時刻劃過天空）
+    vec2 sun = vec2(uCam.x + uCam.z * uSunPos.x, uSunPos.y * H);
     float ds = length(vW - sun) / H;
     col += uSun * 0.45 * exp(-ds * ds * 18.0);
     col = mix(col, uSun, smoothstep(0.062, 0.056, ds));
+
+    // 月亮：淡淡的光暈和幾個坑
+    vec2 moon = vec2(uCam.x + uCam.z * uMoonPos.x, uMoonPos.y * H);
+    vec2 dm = (vW - moon) / H;
+    float lm = length(dm);
+    float moonA = uNight;
+    col += vec3(0.55, 0.65, 0.9) * 0.25 * exp(-lm * lm * 60.0) * uNight;
+    if (lm < 0.05) {
+      float crater = smoothstep(0.012, 0.008, length(dm - vec2(0.012, 0.01)))
+        + smoothstep(0.009, 0.006, length(dm - vec2(-0.018, -0.006)))
+        + smoothstep(0.007, 0.004, length(dm - vec2(0.006, -0.02)));
+      vec3 mc = mix(vec3(0.96, 0.96, 0.88), vec3(0.78, 0.8, 0.78), clamp(crater, 0.0, 1.0));
+      col = mix(col, mc, smoothstep(0.046, 0.042, lm) * moonA);
+    }
 
     // 雲：一朵朵由幾個圓疊成的積雲，底部平、頂部蓬鬆；遠的一層小而淡，近的一層大而白
     for (int L = 0; L < 2; L++) {
@@ -219,6 +254,9 @@ export class WaterSurface {
   private readonly glowThick = { value: 1 }
   private readonly cam = { value: new THREE.Vector3(0, 30, 50) }
   private readonly meshes: THREE.Mesh[]
+  private readonly sky: THREE.ShaderMaterial
+  private readonly lineMat: THREE.MeshBasicMaterial
+  private readonly glowMat: THREE.MeshBasicMaterial
 
   constructor(scene: THREE.Scene, u: StyleUniforms) {
     // 天空：底邊貼著水線
@@ -242,6 +280,9 @@ export class WaterSurface {
           uCloud: { value: new THREE.Color(0xffffff) },
           uCloudShade: { value: new THREE.Color(0xc9e2f0) },
           uSun: { value: new THREE.Color(0xfff6d6) },
+          uSunPos: { value: new THREE.Vector2(0.32, 0.36) },
+          uMoonPos: { value: new THREE.Vector2(-0.4, -1) },
+          uNight: { value: 0 },
         },
       }),
     )
@@ -264,14 +305,25 @@ export class WaterSurface {
     )
     glow.position.z = -0.5
     sky.renderOrder = -10
+    this.sky = sky.material as THREE.ShaderMaterial
+    this.lineMat = line.material as THREE.MeshBasicMaterial
+    this.glowMat = glow.material as THREE.MeshBasicMaterial
     this.meshes = [sky, line, glow]
     for (const m of this.meshes) m.frustumCulled = false
     scene.add(sky, line, glow)
   }
 
   /** dist：鏡頭到遊玩平面的距離；focusX：鏡頭對準的 x；halfW、halfH：畫面在遊玩平面上的半寬與半高。 */
-  update(dist: number, focusX: number, halfW: number, halfH: number): void {
+  update(
+    dist: number,
+    focusX: number,
+    halfW: number,
+    halfH: number,
+    phase: number,
+    light: number,
+  ): void {
     this.cam.value.set(focusX, halfH, halfW)
+    this.updateSky(phase, light)
     const x = Math.round(focusX / SNAP) * SNAP
     for (const m of this.meshes) m.position.x = x
     // 水線至少要有好幾個像素厚，太細的線一移動就會閃爍
@@ -279,4 +331,37 @@ export class WaterSurface {
     this.lineThick.value = Math.max(0.15, dist * 0.011)
     this.glowThick.value = dist * 0.06
   }
+
+  /** 天色依時刻在白天、黃昏、夜晚三組顏色之間混合；太陽和月亮沿弧線劃過天空。 */
+  private updateSky(phase: number, light: number): void {
+    const u = this.sky.uniforms
+    const a = (phase - 0.25) * Math.PI * 2
+    const height = Math.sin(a)
+    const night = 1 - light
+    // 太陽在海平線附近時染上黃昏的顏色
+    const dusk = (1 - smoothstep(0.04, 0.4, Math.abs(height))) * 0.85
+    for (const [name, day, twilight, dark] of SKY_PALETTE) {
+      ;(u[name]!.value as THREE.Color).lerpColors(day, dark, night).lerp(twilight, dusk)
+    }
+    ;(u.uSunPos!.value as THREE.Vector2).set(-Math.cos(a) * 0.75, 0.02 + height * 0.36)
+    ;(u.uMoonPos!.value as THREE.Vector2).set(Math.cos(a) * 0.75, 0.02 - height * 0.36)
+    u.uNight!.value = smoothstep(0.35, 0.95, night)
+    this.lineMat.color.setScalar(lerp(0.45, 1, light))
+    this.glowMat.color.setScalar(lerp(0.2, 1, light))
+  }
 }
+
+/** 天空各部位在白天、黃昏、夜晚的顏色。 */
+const SKY_PALETTE: [string, THREE.Color, THREE.Color, THREE.Color][] = (
+  [
+    ['uZenith', 0x4fb3ec, 0x4a5fa8, 0x060b24],
+    ['uHorizon', 0xe6f7ff, 0xffb27a, 0x1b2b58],
+    ['uSea', 0x2f8fc4, 0x2b5f8f, 0x081833],
+    ['uSeaFar', 0x8fd0ec, 0xf0a77e, 0x1f3360],
+    ['uIslandFar', 0xa9cfdc, 0x8a6f8c, 0x18223f],
+    ['uIslandNear', 0x6aa79c, 0x4a5568, 0x0e182c],
+    ['uCloud', 0xffffff, 0xffd0ae, 0x3a4766],
+    ['uCloudShade', 0xc9e2f0, 0xb07a8e, 0x1b2340],
+    ['uSun', 0xfff6d6, 0xffb060, 0xffb060],
+  ] as const
+).map(([n, d, t, k]) => [n, new THREE.Color(d), new THREE.Color(t), new THREE.Color(k)])

@@ -68,6 +68,10 @@ onBeforeUnmount(() => clearTimeout(noticeTimer))
         <span class="zone">{{ store.hud.cave ? '洞窟' : zones[store.hud.zone]?.name }}</span>
         <span class="biome">{{ store.hud.biome }}</span>
       </div>
+      <div class="row clock">
+        {{ store.hud.night ? '☾' : '☀' }} {{ store.hud.clock }}
+        <small>{{ store.hud.night ? '夜行性生物出沒中' : '' }}</small>
+      </div>
       <div class="row">分數 {{ store.hud.score.toLocaleString() }}</div>
       <div class="row">吃掉 {{ store.hud.kills }}</div>
       <div v-if="store.hud.shield" class="shield">保護中</div>
@@ -174,6 +178,11 @@ onBeforeUnmount(() => clearTimeout(noticeTimer))
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.14);
   font-size: 0.85em;
+}
+.clock small {
+  margin-left: 4px;
+  font-size: 11px;
+  opacity: 0.75;
 }
 .depth-now .zone {
   margin-left: 6px;
