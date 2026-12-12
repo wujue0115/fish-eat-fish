@@ -25,6 +25,22 @@ interface Blob {
 }
 
 const INK_CAP = 40
+/** 衝刺尾跡：泡泡與速度線（加法混合，靠顏色深淺淡出）。 */
+const BUBBLE_CAP = 160
+const STREAK_CAP = 60
+
+interface Particle {
+  x: number
+  y: number
+  z: number
+  vx: number
+  vy: number
+  age: number
+  life: number
+  size: number
+  /** 速度線的方向角。 */
+  angle: number
+}
 
 export class Effects {
   private readonly rings: Ring[] = []
@@ -32,6 +48,20 @@ export class Effects {
   /** 墨汁雲：幾團深色的圓慢慢擴散、淡掉。 */
   private readonly blobs: Blob[] = []
   private nextBlob = 0
+  private readonly bubbles: THREE.InstancedMesh
+  private readonly bubbleData: Particle[] = []
+  private nextBubble = 0
+  private readonly streaks: THREE.InstancedMesh
+  private readonly streakData: Particle[] = []
+  private nextStreak = 0
+  private bubbleDebt = 0
+  private streakDebt = 0
+  private readonly m = new THREE.Matrix4()
+  private readonly q = new THREE.Quaternion()
+  private readonly e = new THREE.Euler()
+  private readonly p = new THREE.Vector3()
+  private readonly sc = new THREE.Vector3()
+  private readonly col = new THREE.Color()
 
   constructor(scene: THREE.Scene) {
     const geo = new THREE.RingGeometry(0.94, 1, 64)
@@ -63,6 +93,116 @@ export class Effects {
       scene.add(mesh)
       this.blobs.push({ mesh, mat, age: 0, life: 1, radius: 1, vx: 0, vy: 0 })
     }
+    const additive = () =>
+      new THREE.MeshBasicMaterial({
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        fog: false,
+        side: THREE.DoubleSide,
+      })
+    const dead = (): Particle => ({
+      x: 0,
+      y: 0,
+      z: 0,
+      vx: 0,
+      vy: 0,
+      age: 1,
+      life: 1,
+      size: 0,
+      angle: 0,
+    })
+    this.bubbles = new THREE.InstancedMesh(
+      new THREE.RingGeometry(0.7, 1, 16),
+      additive(),
+      BUBBLE_CAP,
+    )
+    this.streaks = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), additive(), STREAK_CAP)
+    for (let i = 0; i < BUBBLE_CAP; i++) this.bubbleData.push(dead())
+    for (let i = 0; i < STREAK_CAP; i++) this.streakData.push(dead())
+    for (const mesh of [this.bubbles, this.streaks]) {
+      mesh.frustumCulled = false
+      mesh.count = 0
+      mesh.setColorAt(0, this.col.setScalar(0))
+      scene.add(mesh)
+    }
+  }
+
+  /**
+   * 衝刺中的魚：從尾巴冒出一串泡泡，身旁掠過幾條速度線。每幀呼叫一次。
+   * (vx, vy) 是魚的速度，泡泡從反方向的尾端冒出來。
+   */
+  boostTrail(x: number, y: number, vx: number, vy: number, size: number, dt: number): void {
+    const speed = Math.hypot(vx, vy) || 1
+    const ux = vx / speed
+    const uy = vy / speed
+    this.bubbleDebt += dt * 45
+    while (this.bubbleDebt >= 1) {
+      this.bubbleDebt--
+      const b = this.bubbleData[this.nextBubble]!
+      this.nextBubble = (this.nextBubble + 1) % BUBBLE_CAP
+      const back = size * (0.5 + Math.random() * 0.3)
+      const side = (Math.random() - 0.5) * size * 0.5
+      b.x = x - ux * back - uy * side
+      b.y = y - uy * back + ux * side
+      b.z = 0.3
+      b.vx = -ux * speed * 0.15 + (Math.random() - 0.5) * 0.6
+      b.vy = -uy * speed * 0.15 + 0.6 + Math.random() * 0.8
+      b.age = 0
+      b.life = 0.6 + Math.random() * 0.5
+      b.size = size * (0.05 + Math.random() * 0.07)
+    }
+    this.streakDebt += dt * 14
+    while (this.streakDebt >= 1) {
+      this.streakDebt--
+      const s = this.streakData[this.nextStreak]!
+      this.nextStreak = (this.nextStreak + 1) % STREAK_CAP
+      const ahead = size * (Math.random() * 2.5 - 0.5)
+      const side = (Math.random() < 0.5 ? -1 : 1) * size * (0.5 + Math.random() * 1.4)
+      s.x = x + ux * ahead - uy * side
+      s.y = y + uy * ahead + ux * side
+      s.z = 0.4
+      s.vx = -ux * speed * 0.6
+      s.vy = -uy * speed * 0.6
+      s.age = 0
+      s.life = 0.25 + Math.random() * 0.15
+      s.size = size * (1.2 + Math.random() * 1.4)
+      s.angle = Math.atan2(uy, ux)
+    }
+  }
+
+  private updateParticles(
+    mesh: THREE.InstancedMesh,
+    list: Particle[],
+    dt: number,
+    streak: boolean,
+  ): void {
+    let n = 0
+    for (const pt of list) {
+      if (pt.age >= pt.life) continue
+      pt.age += dt
+      const u = pt.age / pt.life
+      if (u >= 1) continue
+      pt.x += pt.vx * dt
+      pt.y += pt.vy * dt
+      if (streak) {
+        this.q.setFromEuler(this.e.set(0, 0, pt.angle))
+        this.sc.set(pt.size * (0.6 + u * 0.6), pt.size * 0.025, 1)
+        this.col.setRGB(0.75, 0.95, 1).multiplyScalar(Math.sin(u * Math.PI) * 0.5)
+      } else {
+        this.q.identity()
+        const r = pt.size * (0.7 + u * 0.6)
+        this.sc.set(r, r, 1)
+        this.col.setRGB(0.85, 0.97, 1).multiplyScalar((1 - u) * 0.75)
+      }
+      this.m.compose(this.p.set(pt.x, pt.y, pt.z), this.q, this.sc)
+      mesh.setMatrixAt(n, this.m)
+      mesh.setColorAt(n, this.col)
+      n++
+    }
+    mesh.count = n
+    mesh.instanceMatrix.needsUpdate = true
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
   }
 
   /** 噴墨：在 (x, y) 冒出一團墨汁雲，遮住後面的東西。 */
@@ -102,6 +242,8 @@ export class Effects {
   }
 
   update(dt: number): void {
+    this.updateParticles(this.bubbles, this.bubbleData, dt, false)
+    this.updateParticles(this.streaks, this.streakData, dt, true)
     for (const r of this.rings) {
       if (!r.mesh.visible) continue
       r.age += dt

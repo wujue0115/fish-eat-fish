@@ -38,6 +38,11 @@ interface SpeciesMesh {
 const OUTLINE_DARK = new THREE.Color(0x0a1626)
 const OUTLINE_PLAYER = new THREE.Color(0xfff1c2)
 const HALO_CAP = 400
+/** 鏡頭的拉近比例：小於 1 時畫面上的魚比較大。 */
+const ZOOM = 0.86
+/** 衝刺時視角多張開幾度。 */
+const BOOST_FOV = 5
+const BASE_FOV = 50
 
 /** 危險標示的顏色。 */
 const WARN_POISON = new THREE.Color(0xb04dff)
@@ -145,7 +150,7 @@ const UP = new THREE.Vector3(0, 1, 0)
 export class GameRenderer {
   readonly renderer: THREE.WebGLRenderer
   readonly scene = new THREE.Scene()
-  readonly camera = new THREE.PerspectiveCamera(50, 1, 0.5, 700)
+  readonly camera = new THREE.PerspectiveCamera(BASE_FOV, 1, 0.5, 700)
   private readonly uniforms: StyleUniforms = { uTime: { value: 0 }, uDeep: { value: 0 } }
   private readonly env: Environment
   /** 每個物種的模型：第一次出現時才建立，三百多種不必一開始全部建好。 */
@@ -353,6 +358,22 @@ export class GameRenderer {
       world.phase,
       world.light,
     )
+    // 衝刺：尾巴冒泡、身旁掠過速度線，鏡頭視角稍微張開，有往前衝的感覺
+    const boosting = !!focusFish && focusFish.alive && focusFish.boosting && !hideFocus
+    if (boosting)
+      this.effects.boostTrail(
+        this.lastFocus.x,
+        this.lastFocus.y,
+        focusFish.vx,
+        focusFish.vy,
+        focusFish.size,
+        dt,
+      )
+    const fov = BASE_FOV + (boosting ? BOOST_FOV : 0)
+    if (Math.abs(this.camera.fov - fov) > 0.01) {
+      this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * 6)
+      this.camera.updateProjectionMatrix()
+    }
     this.splashes.update(dt)
     this.effects.update(dt)
     this.outline.render(this.renderer, this.scene, this.camera)
@@ -466,15 +487,17 @@ export class GameRenderer {
   private updateCamera(dt: number): [number, number] {
     const f = this.lastFocus
     const aspect = this.camera.aspect
-    const tanH = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))
+    // 距離用基本視角算：衝刺時視角張開，畫面就會往外推一點
+    const tanH = Math.tan(THREE.MathUtils.degToRad(BASE_FOV / 2))
     const portrait = aspect < 1
-    const needH = 5.5 + f.size * 2
-    const needW = (portrait ? 6 : 8.5) + f.size * (portrait ? 2.2 : 3.2)
+    // 乘上 ZOOM：鏡頭拉近一點，魚在畫面上大一些
+    const needH = (5.5 + f.size * 2) * ZOOM
+    const needW = ((portrait ? 6 : 8.5) + f.size * (portrait ? 2.2 : 3.2)) * ZOOM
     const targetDist = Math.max(needH / tanH, needW / (tanH * aspect))
     this.dist = this.camReady
       ? this.dist + (targetDist - this.dist) * Math.min(1, dt * 2)
       : targetDist
-    const halfH = this.dist * tanH
+    const halfH = this.dist * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))
     const halfW = halfH * aspect
 
     // 往游動方向多看一點
