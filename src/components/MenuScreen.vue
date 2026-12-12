@@ -19,7 +19,7 @@ const savedText = computed(() => {
   const s = props.saved
   if (!s) return ''
   const len = realLength(s.size)
-  const size = len < 1 ? `${Math.round(len * 100)} cm` : `${len.toFixed(1)} m`
+  const size = len < 1 ? `${Math.round(len * 100)} cm` : `${len.toFixed(2)} m`
   return `${size} · 深 ${Math.round(Math.max(0, -s.y))} m · ${s.score.toLocaleString()} 分`
 })
 

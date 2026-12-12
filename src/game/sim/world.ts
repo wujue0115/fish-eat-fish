@@ -288,9 +288,13 @@ export function airGravity(size: number): number {
   return (12 + 10 * size) * AIR_FLOAT
 }
 
-/** 吃掉獵物後的新體長：依體積累加，吸收率 40%。 */
+/**
+ * 吃掉獵物後的新體長：依體積累加。吸收率最高 40%（獵物有自己四成長以上時）；
+ * 獵物比自己小越多，吸收率越低（一成長的小魚只剩一成），大魚吞再多小魚也長得很慢。
+ */
 export function growSize(size: number, preySize: number): number {
-  return Math.cbrt(size ** 3 + preySize ** 3 * 0.4)
+  const eff = 0.4 * Math.min(1, preySize / (size * 0.4))
+  return Math.cbrt(size ** 3 + preySize ** 3 * eff)
 }
 
 /**

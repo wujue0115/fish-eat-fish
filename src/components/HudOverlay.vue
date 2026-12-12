@@ -18,7 +18,7 @@ const depthPct = computed(() => scale(store.hud.depth))
 const ticks = ZONES.slice(1).map((z) => scale(z.top))
 // 一公尺以下用公分顯示，比較好讀
 const sizeText = computed(() =>
-  store.hud.size < 1 ? String(Math.round(store.hud.size * 100)) : store.hud.size.toFixed(1),
+  store.hud.size < 1 ? String(Math.round(store.hud.size * 100)) : store.hud.size.toFixed(2),
 )
 const sizeUnit = computed(() => (store.hud.size < 1 ? 'cm' : 'm'))
 const zoneName = computed(() =>
