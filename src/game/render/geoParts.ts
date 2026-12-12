@@ -13,6 +13,8 @@ export const LIMB = {
   body: 0,
   /** 腳、鰭狀肢、腕足、觸手。 */
   limb: 1,
+  /** 海龜的前鰭：和後鰭分開，拍得比較大。 */
+  frontFlipper: 1.25,
   /** 沿著身體邊緣波動的鰭（烏賊的裙邊）、觸角。 */
   fin: 2,
 } as const

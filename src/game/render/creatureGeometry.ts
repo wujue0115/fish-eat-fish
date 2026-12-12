@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { mulberry32, smoothstep } from '../sim/math'
 import type { Species } from '../sim/species'
 import {
@@ -121,6 +122,68 @@ function paddle(
   g.rotateY(Math.atan2(-d.z, d.x))
   const mid = root.clone().add(tip).multiplyScalar(0.5)
   g.translate(mid.x, mid.y, mid.z)
+  return finalize(g, color, 0, 1, limb)
+}
+
+/**
+ * 海龜的鰭：一整片扁槳，根部窄、中段最寬、尖端是圓頭，後緣往後彎（sweep）。
+ * 用平面輪廓擠出薄薄的厚度、邊緣倒圓角；根部埋進甲殼裡就看不出接縫。
+ */
+function flipperBlade(
+  root: THREE.Vector3,
+  tip: THREE.Vector3,
+  chord: number,
+  thick: number,
+  sweep: number,
+  color: THREE.Color,
+  limb: number,
+): THREE.BufferGeometry {
+  const d = tip.clone().sub(root)
+  const len = d.length()
+  // 輪廓：沿長度方向的半寬，尖端留一個半圓
+  const tipR = chord * 0.3
+  const cx = len - tipR
+  const half = (u: number) =>
+    chord * (0.3 + 0.22 * Math.sin(Math.PI * Math.min(1, u * 1.6))) * (1 - u * 0.1)
+  const shape = new THREE.Shape()
+  const n = 10
+  shape.moveTo(0, -half(0))
+  for (let i = 1; i <= n; i++) {
+    const u = i / n
+    // 靠近尖端時半寬平順地收到圓頭的半徑
+    const w = THREE.MathUtils.lerp(half(u), tipR, smoothstep(0.6, 1, u))
+    shape.lineTo(u * cx, -w)
+  }
+  shape.absarc(cx, 0, tipR, -Math.PI / 2, Math.PI / 2, false)
+  for (let i = n; i >= 0; i--) {
+    const u = i / n
+    const w = THREE.MathUtils.lerp(half(u), tipR, smoothstep(0.6, 1, u))
+    shape.lineTo(u * cx, w)
+  }
+  const bevel = thick * 0.5
+  let g: THREE.BufferGeometry = new THREE.ExtrudeGeometry(shape, {
+    depth: Math.max(1e-3, thick - bevel * 2),
+    bevelEnabled: true,
+    bevelThickness: bevel,
+    bevelSize: bevel,
+    bevelSegments: 2,
+    curveSegments: 10,
+  })
+  g.deleteAttribute('uv')
+  g.deleteAttribute('normal')
+  g = mergeVertices(g)
+  // 輪廓的 y 是前後寬度（鰭的 z）、擠出方向是厚度（鰭的 y）
+  g.translate(0, 0, -thick / 2)
+  g.rotateX(Math.PI / 2)
+  const pos = g.getAttribute('position')
+  for (let i = 0; i < pos.count; i++) {
+    const u = Math.max(0, pos.getX(i)) / len
+    pos.setZ(i, pos.getZ(i) - sweep * u * u)
+  }
+  g.computeVertexNormals()
+  g.rotateZ(Math.atan2(d.y, Math.hypot(d.x, d.z)))
+  g.rotateY(Math.atan2(-d.z, d.x))
+  g.translate(root.x, root.y, root.z)
   return finalize(g, color, 0, 1, limb)
 }
 
@@ -616,23 +679,32 @@ function turtle(sp: Species, parts: Parts): void {
   parts.push(finalize(ellipsoid(H * 0.42, H * 0.38, H * 0.5, 0, -H * 0.05, L - 0.02), skin, 0, 1))
   parts.push(finalize(ellipsoid(H * 0.55, H * 0.5, H * 0.7 + (b.snout ?? 0), 0, 0, hz), skin, 0, 1))
   parts.push(...eyes(H * 0.42, H * 0.12, hz + H * 0.2, 0.015 + H * 0.06, 0x1a1a1a))
-  // 鰭狀肢：前肢又長又大、像翅膀往後掠；後肢小、像舵。
-  // 從甲殼裡的肩膀伸出一段手臂，再接上扁平的鰭，接合處重疊，不會看起來斷開
+  // 鰭狀肢：前肢又長又大，像翅膀一樣往後掠；後肢小、像舵。
+  // 每片鰭都是一整片漸細的槳，根部埋在甲殼裡，看不到接縫
   const limb = b.limb ?? 0.3
-  const arm = H * 0.16
   for (const s of [1, -1]) {
-    const shoulder = v3(s * W * 0.3, -H * 0.12, L * 0.5)
-    const elbow = v3(s * (W * 0.92 + limb * 0.08), -H * 0.28, L * 0.46)
-    parts.push(finalize(rod(shoulder, elbow, arm, arm * 0.75, 7), skin, 0, 1, LIMB.limb))
-    const frontTip = v3(s * (W * 0.92 + limb * 0.75), -H * 0.5, L * 0.46 - limb * 0.85)
-    // 鰭從手肘再往內一點開始，蓋住接縫
-    const frontRoot = elbow.clone().lerp(frontTip, -0.12)
-    parts.push(paddle(frontRoot, frontTip, limb * 0.38, 0.02, skin))
-    const hip = v3(s * W * 0.25, -H * 0.12, -L * 0.62)
-    const knee = v3(s * (W * 0.78), -H * 0.24, -L * 0.74)
-    parts.push(finalize(rod(hip, knee, arm * 0.8, arm * 0.6, 7), skin, 0, 1, LIMB.limb))
-    const backTip = v3(s * (W * 0.78 + limb * 0.3), -H * 0.3, -L * 0.74 - limb * 0.38)
-    parts.push(paddle(knee.clone().lerp(backTip, -0.15), backTip, limb * 0.2, 0.016, skin))
+    parts.push(
+      flipperBlade(
+        v3(s * W * 0.45, -H * 0.14, L * 0.5),
+        v3(s * (W * 0.95 + limb * 0.45), -H * 0.5, L * 0.4 - limb * 0.95),
+        limb * 0.34,
+        0.022,
+        limb * 0.25,
+        skin,
+        LIMB.frontFlipper,
+      ),
+    )
+    parts.push(
+      flipperBlade(
+        v3(s * W * 0.4, -H * 0.12, -L * 0.6),
+        v3(s * (W * 0.8 + limb * 0.2), -H * 0.3, -L * 0.8 - limb * 0.35),
+        limb * 0.24,
+        0.018,
+        limb * 0.06,
+        skin,
+        LIMB.limb,
+      ),
+    )
   }
   parts.push(
     finalize(rod(v3(0, 0, -L * 0.9), v3(0, -H * 0.1, -L - 0.06), H * 0.18, 0.004, 5), skin, 0, 1),
