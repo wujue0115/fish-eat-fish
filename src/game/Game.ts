@@ -169,8 +169,9 @@ export class Game {
   /** 從選單進入遊戲。 */
   begin(): void {
     void this.sfx.resume().then(() => this.sfx.open())
-    const f = this.world.playerFish(LOCAL_ID)
-    if (f) f.shield = SPAWN_SHIELD
+    // 從遊戲中回到首頁後再開新局：重新放一條小魚
+    const f = this.world.playerFish(LOCAL_ID) ?? this.world.respawnPlayer(LOCAL_ID)
+    f.shield = SPAWN_SHIELD
     this.active = true
     this.controls.enabled = true
   }
@@ -217,6 +218,14 @@ export class Game {
       kills: ps.kills,
       time: this.world.time,
     }
+  }
+
+  /** 回到首頁：先存檔，把玩家的魚從海裡拿掉（不會在選單畫面被吃掉），停止操作。 */
+  leave(): void {
+    this.saveNow()
+    this.world.removePlayer(LOCAL_ID)
+    this.active = false
+    this.controls.enabled = false
   }
 
   /** 立刻存一次（切到背景、關掉頁面時）。 */

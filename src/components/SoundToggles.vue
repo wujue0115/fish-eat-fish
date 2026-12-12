@@ -6,6 +6,7 @@ import UiIcon from './UiIcon.vue'
 
 /** 設定按鈕：聲音開關收在裡面。besideSonar：遊戲中右上角有雷達，按鈕排在雷達左邊。 */
 const props = defineProps<{ game: Game; besideSonar: boolean }>()
+const emit = defineEmits<{ home: [] }>()
 const store = useGameStore()
 const open = ref(false)
 const root = useTemplateRef<HTMLElement>('root')
@@ -14,6 +15,12 @@ function toggle(which: 'music' | 'sfx'): void {
   if (which === 'music') store.toggleMusic()
   else store.toggleSfx()
   props.game.sfx.click()
+}
+
+function goHome(): void {
+  open.value = false
+  props.game.sfx.click()
+  emit('home')
 }
 
 // 點設定面板以外的地方就收起來
@@ -57,6 +64,11 @@ onBeforeUnmount(() => window.removeEventListener('pointerdown', onDown, true))
           @change="toggle('sfx')"
         />
       </label>
+      <button v-if="besideSonar" type="button" class="row home" @click="goHome">
+        <UiIcon name="home" :size="16" />
+        <span>回到首頁</span>
+        <small>進度會保存</small>
+      </button>
     </div>
   </div>
 </template>
@@ -102,6 +114,22 @@ onBeforeUnmount(() => window.removeEventListener('pointerdown', onDown, true))
   font-size: 14px;
   cursor: pointer;
   white-space: nowrap;
+}
+.home {
+  width: 100%;
+  margin-top: 4px;
+  border: 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 0 0 10px 10px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+}
+.home small {
+  font-size: 11px;
+  color: var(--ink-2);
 }
 .row:hover {
   background: rgba(255, 255, 255, 0.08);

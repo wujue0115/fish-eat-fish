@@ -161,6 +161,10 @@ export const useGameStore = defineStore('game', () => {
     death.value = null
   }
 
+  function toHome(): void {
+    phase.value = 'menu'
+  }
+
   function die(info: DeathInfo): void {
     death.value = info
     phase.value = 'dead'
@@ -192,6 +196,7 @@ export const useGameStore = defineStore('game', () => {
     warn,
     setHud,
     play,
+    toHome,
     die,
     discover,
     recordEat,

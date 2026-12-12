@@ -86,6 +86,12 @@ function respawn(): void {
   game.value?.respawn()
 }
 
+/** 遊戲中回到首頁：存好進度，選單上會出現「繼續潛水」。 */
+function goHome(): void {
+  game.value?.leave()
+  store.toHome()
+}
+
 function openDex(): void {
   const sfx = game.value?.sfx
   void sfx?.resume().then(() => sfx.open())
@@ -126,7 +132,12 @@ function closeDex(): void {
       @dex="openDex"
     />
     <DexScreen v-if="dexOpen" @close="closeDex" />
-    <SoundToggles v-if="game && !dexOpen" :game="game" :beside-sonar="store.phase === 'playing'" />
+    <SoundToggles
+      v-if="game && !dexOpen"
+      :game="game"
+      :beside-sonar="store.phase === 'playing'"
+      @home="goHome"
+    />
   </div>
 </template>
 
