@@ -55,6 +55,7 @@ import {
 import { Seabed } from './seabed'
 import { WaterSurface } from './surface'
 import {
+  BASE_FOV,
   CAMERA_TILT,
   haloTexture,
   outlineMaterial,
@@ -367,7 +368,9 @@ export class Environment {
     const p = new THREE.Vector3()
     const sc = new THREE.Vector3()
     const t = this.u.uTime.value
-    const spacing = Math.max(14, halfW * 0.6)
+    // 間距只跟著穩定的畫面寬度、而且一次跳兩倍：衝刺時視角張開、魚慢慢長大時，
+    // 光束都不會每一幀換位置
+    const spacing = 14 * Math.pow(2, Math.ceil(Math.log2(Math.max(1, (halfW * 0.6) / 14))))
     const base = Math.floor(focus.x / spacing)
     for (let i = 0; i < RAY_COUNT; i++) {
       const cell = base + i - Math.floor(RAY_COUNT / 2)
@@ -1210,6 +1213,12 @@ export class Environment {
     const depth = Math.max(0, -focus.y)
     const deep = this.u.uDeep.value
     const night = 1 - light
+    // 不受衝刺視角影響的可見範圍：光束和微粒用它，衝刺時才不會跳
+    const fovK =
+      Math.tan(THREE.MathUtils.degToRad(BASE_FOV / 2)) /
+      Math.tan(THREE.MathUtils.degToRad((camera as THREE.PerspectiveCamera).fov / 2))
+    const stableW = halfW * fovK
+    const stableH = halfH * fovK
     // 日夜只影響陽光照得到的地方，深海本來就是黑的
     const sunlit = 1 - smoothstep(60, 450, depth)
     const sunH = Math.sin((phase - 0.25) * Math.PI * 2)
@@ -1259,8 +1268,14 @@ export class Environment {
     this.lamp.position.set(focus.x, focus.y + focus.size * 0.8, focus.size * 1.5)
     // 海中懸浮微粒：在鏡頭與遊玩平面之間的盒子裡循環，不會跑到水面上
     const cp = camera.position
-    const box = [Math.max(60, halfW * 2.6), Math.max(40, halfH * 2.6), dist + 40]
-    const center = [cp.x, cp.y, (dist - 40) / 2]
+    // 盒子大小一次跳兩倍：大小每一幀都在變的話，取餘數後所有微粒都會瞬間換位置
+    const pow2 = (v: number) => Math.pow(2, Math.ceil(Math.log2(v)))
+    const box = [
+      pow2(Math.max(60, stableW * 2.6)),
+      pow2(Math.max(40, stableH * 2.6)),
+      pow2(dist + 40),
+    ]
+    const center = [cp.x, cp.y, (box[2]! - 80) / 2]
     const drift = [0, -this.u.uTime.value * 0.15, 0]
     const arr = (this.snow.geometry.getAttribute('position') as THREE.BufferAttribute)
       .array as Float32Array
@@ -1296,7 +1311,7 @@ export class Environment {
       light,
     )
     this.seabed.update(focus.x)
-    this.updateRays(focus, depth, halfW, Math.max(cave, night), L.rays)
+    this.updateRays(focus, depth, stableW, Math.max(cave, night), L.rays)
     this.refreshProps(focus.x)
   }
 }

@@ -12,7 +12,14 @@ import { Splashes } from './splash'
 import { buildSpeciesGeometry, type FishBuildOptions } from './fishGeometry'
 import { FishOutlinePass, fishMaskMaterial } from './outlinePass'
 import { deformOf, poseOf } from './kinds'
-import { CAMERA_TILT, DEFORMS, haloTexture, toonGradient, type StyleUniforms } from './style'
+import {
+  BASE_FOV,
+  CAMERA_TILT,
+  DEFORMS,
+  haloTexture,
+  toonGradient,
+  type StyleUniforms,
+} from './style'
 
 /** 鏡頭略微俯視，讓側視角也看得出立體感與魚尾擺動；太俯視的話沙地會佔掉大半個畫面。 */
 
@@ -46,7 +53,6 @@ const ZOOM = 0.62
 const PORTRAIT_ZOOM = 0.72
 /** 衝刺時視角多張開幾度。 */
 const BOOST_FOV = 5
-const BASE_FOV = 50
 
 /** 危險標示的顏色。 */
 const WARN_POISON = new THREE.Color(0xb04dff)
