@@ -1127,12 +1127,15 @@ export class Environment {
         bottom += 0.3
         top += 0.4
         if (top - bottom < 1) continue
+        // 很厚的岩層（熔岩管、深處的隧道）只放一塊貼著岩面下緣的石塊，不拉成一整根石柱；
+        // 石塊模型的底部比原點低一點（約高度的一成），整塊墊高，才不會垂進洞裡擋住魚
+        const sy = Math.min(top - bottom, 8) / 1.35
         placeAt(
           this.kinds.caveRock!,
           x,
-          bottom,
+          bottom + sy * 0.15,
           CAVE_ROOF_FRONT_Z + 0.2 + r(3) * 0.5,
-          s.set(w * 0.85, (top - bottom) / 1.35, w * 0.6),
+          s.set(w * 0.85, sy, w * 0.6),
           col,
           r(5) * 6.28,
         )
