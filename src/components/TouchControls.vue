@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive } from 'vue'
 import type { Controls } from '@/game/input/controls'
+import { clamp } from '@/game/sim/math'
 
 const props = defineProps<{ controls: Controls; stamina: number }>()
 
@@ -12,6 +13,17 @@ const BOOST_AT = 88
 const KNOB_MAX = 80
 /** 超過這個距離，搖桿中心跟著手指走，讓手指能一直停在衝刺區。 */
 const FOLLOW_AT = 120
+
+/** 方向圈只會出現在畫面下方這個比例的高度內（手指按得再高，圈也停在這個範圍的上緣）。 */
+const ZONE = 0.4
+
+/** 讓方向圈整個留在畫面下方 ZONE 的範圍裡。 */
+function clampCenter(): void {
+  const h = window.innerHeight
+  const top = Math.min(h * (1 - ZONE) + RADIUS, h - RADIUS)
+  joy.oy = clamp(joy.oy, top, h - RADIUS)
+  joy.ox = clamp(joy.ox, RADIUS, window.innerWidth - RADIUS)
+}
 
 /** 浮動搖桿：手指按在哪裡，搖桿中心就在哪裡。拖出方向圈就衝刺，不需要另外的按鈕。 */
 const joy = reactive({ id: -1, ox: 0, oy: 0, dx: 0, dy: 0 })
@@ -30,6 +42,7 @@ function onDown(e: PointerEvent): void {
   joy.id = e.pointerId
   joy.ox = e.clientX
   joy.oy = e.clientY
+  clampCenter()
   joy.dx = joy.dy = 0
   ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
 }
@@ -42,8 +55,9 @@ function onMove(e: PointerEvent): void {
   if (l > FOLLOW_AT) {
     joy.ox += (dx / l) * (l - FOLLOW_AT)
     joy.oy += (dy / l) * (l - FOLLOW_AT)
-    dx = (dx / l) * FOLLOW_AT
-    dy = (dy / l) * FOLLOW_AT
+    clampCenter()
+    dx = e.clientX - joy.ox
+    dy = e.clientY - joy.oy
   }
   joy.dx = dx
   joy.dy = dy
