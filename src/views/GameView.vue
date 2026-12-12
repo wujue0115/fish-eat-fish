@@ -1,6 +1,17 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watchEffect } from 'vue'
-import { Game } from '@/game/Game'
+import {
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowRef,
+  useTemplateRef,
+  watch,
+  watchEffect,
+} from 'vue'
+import { Game, type MapData } from '@/game/Game'
+import type { PerkId } from '@/game/sim/perks'
+import PerkPicker from '@/components/PerkPicker.vue'
+import MapScreen from '@/components/MapScreen.vue'
 import { useGameStore } from '@/stores/game'
 import HudOverlay from '@/components/HudOverlay.vue'
 import TouchControls from '@/components/TouchControls.vue'
@@ -20,7 +31,9 @@ const isTouch = window.matchMedia('(pointer: coarse)').matches || 'ontouchstart'
 const webglError = shallowRef('')
 const dexOpen = ref(false)
 /** 道具圖鑑或成就的畫面（null 是關著）。 */
-const journal = ref<'items' | 'achievements' | null>(null)
+const journal = ref<'items' | 'achievements' | 'lore' | null>(null)
+/** 打開地圖時的資料（null 是關著）；地圖開著時遊戲暫停。 */
+const mapData = shallowRef<MapData | null>(null)
 const dexTotal = SPECIES.length - (PLAYER_SPECIES >= 0 ? 1 : 0)
 let observer: ResizeObserver | null = null
 
@@ -41,6 +54,9 @@ onMounted(() => {
         onNotice: store.warn,
         onTip: store.showTip,
         onSave: store.saveRun,
+        onPerkOffer: store.offerPerks,
+        onRelic: store.readRelic,
+        onPhenomenon: store.recordWonder,
       },
       isTouch,
       store.run?.mapSeed,
@@ -50,6 +66,7 @@ onMounted(() => {
     return
   }
   game.value.setUnlocked(store.dex.seen)
+  window.addEventListener('keydown', onKey)
   // 開發模式下方便在主控台除錯，例如傳送到深海
   if (import.meta.env.DEV) (window as unknown as { __game: Game }).__game = game.value
   // 切到背景或關掉頁面前先存一次
@@ -59,6 +76,19 @@ onMounted(() => {
   observer.observe(el)
   game.value.resize(el.clientWidth, el.clientHeight)
 })
+
+// 讀完全部遠古記憶，深淵之母才會出現
+watchEffect(() => game.value?.setLoreComplete(store.loreComplete))
+// 死掉或回到首頁時，關掉還開著的選天賦與地圖
+watch(
+  () => store.phase,
+  (p) => {
+    if (p !== 'playing') {
+      store.clearPerkOffer()
+      mapData.value = null
+    }
+  },
+)
 
 // 聲音設定同步到遊戲
 watchEffect(() => {
@@ -71,6 +101,7 @@ function saveNow(): void {
 }
 
 onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKey)
   document.removeEventListener('visibilitychange', saveNow)
   window.removeEventListener('pagehide', saveNow)
   observer?.disconnect()
@@ -81,7 +112,7 @@ function start(): void {
   // 重新開始：放棄上一局的存檔
   store.saveRun(null)
   store.play()
-  game.value?.begin()
+  game.value?.begin(store.loadout)
 }
 
 function continueRun(): void {
@@ -93,7 +124,33 @@ function continueRun(): void {
 
 function respawn(): void {
   store.play()
-  game.value?.respawn()
+  game.value?.respawn(store.loadout)
+}
+
+function pickPerk(id: PerkId): void {
+  store.clearPerkOffer()
+  game.value?.choosePerk(id)
+}
+
+function openMap(): void {
+  const g = game.value
+  if (!g || store.phase !== 'playing' || store.perkOffer) return
+  g.setPaused('map', true)
+  g.sfx.click()
+  mapData.value = g.mapData()
+}
+
+function closeMap(): void {
+  game.value?.setPaused('map', false)
+  mapData.value = null
+}
+
+/** M 打開地圖（地圖自己處理關閉）。 */
+function onKey(e: KeyboardEvent): void {
+  if (e.code === 'KeyM' && !mapData.value && !e.repeat) {
+    e.preventDefault()
+    openMap()
+  }
 }
 
 /** 遊戲中回到首頁：存好進度，選單上會出現「繼續潛水」。 */
@@ -108,7 +165,7 @@ function openDex(): void {
   dexOpen.value = true
 }
 
-function openJournal(tab: 'items' | 'achievements'): void {
+function openJournal(tab: 'items' | 'achievements' | 'lore'): void {
   const sfx = game.value?.sfx
   void sfx?.resume().then(() => sfx.open())
   journal.value = tab
@@ -130,7 +187,21 @@ function closeDex(): void {
     <canvas ref="canvas" class="scene" />
     <template v-if="game && store.phase === 'playing'">
       <HudOverlay :game="game" :is-touch="isTouch" />
-      <TouchControls v-if="isTouch" :controls="game.controls" :tired="store.hud.tired" />
+      <TouchControls
+        v-if="isTouch"
+        :controls="game.controls"
+        :tired="store.hud.tired"
+        :skill="store.hud.skill"
+        :skill-cd="store.hud.skillCd"
+      />
+      <PerkPicker
+        v-if="store.perkOffer"
+        :offer="store.perkOffer.offer"
+        :length="store.perkOffer.length"
+        :chosen="game.chosenPerks"
+        @pick="pickPerk"
+      />
+      <MapScreen v-if="mapData" :data="mapData" @close="closeMap" />
     </template>
     <MenuScreen
       v-if="store.phase === 'menu' && !dexOpen && !journal"
@@ -164,6 +235,7 @@ function closeDex(): void {
       :game="game"
       :beside-sonar="store.phase === 'playing'"
       @home="goHome"
+      @map="openMap"
     />
   </div>
 </template>

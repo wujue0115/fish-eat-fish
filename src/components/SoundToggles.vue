@@ -6,7 +6,7 @@ import UiIcon from './UiIcon.vue'
 
 /** 設定按鈕：聲音開關收在裡面。besideSonar：遊戲中右上角有雷達，按鈕排在雷達左邊。 */
 const props = defineProps<{ game: Game; besideSonar: boolean }>()
-const emit = defineEmits<{ home: [] }>()
+const emit = defineEmits<{ home: []; map: [] }>()
 const store = useGameStore()
 const open = ref(false)
 const root = useTemplateRef<HTMLElement>('root')
@@ -33,6 +33,16 @@ onBeforeUnmount(() => window.removeEventListener('pointerdown', onDown, true))
 
 <template>
   <div ref="root" class="settings" :class="{ beside: besideSonar }">
+    <button
+      v-if="besideSonar"
+      type="button"
+      class="icon-btn map-btn glass"
+      title="海洋地圖（M）"
+      aria-label="海洋地圖"
+      @click="emit('map')"
+    >
+      <UiIcon name="map" :size="18" />
+    </button>
     <button
       type="button"
       class="icon-btn gear glass"
@@ -82,6 +92,15 @@ onBeforeUnmount(() => window.removeEventListener('pointerdown', onDown, true))
 }
 .settings.beside {
   right: calc(190px + var(--safe-r));
+}
+.map-btn {
+  position: absolute;
+  top: 0;
+  right: 48px;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  box-shadow: none;
 }
 .gear {
   width: 40px;

@@ -1,8 +1,12 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { RunSave } from '@/game/Game'
 import { realLength } from '@/game/sim/species'
+import { formOf } from '@/game/sim/forms'
+import { ORIGIN_BY_ID } from '@/game/sim/origins'
+import { useGameStore } from '@/stores/game'
 import UiIcon from './UiIcon.vue'
+import LoadoutPanel from './LoadoutPanel.vue'
 
 const props = defineProps<{
   isTouch: boolean
@@ -22,15 +26,22 @@ const emit = defineEmits<{
   start: []
   continue: []
   dex: []
-  journal: [tab: 'items' | 'achievements']
+  journal: [tab: 'items' | 'achievements' | 'lore']
 }>()
+const store = useGameStore()
+const showLoadout = ref(false)
+const loadoutText = computed(
+  () =>
+    `${formOf(store.loadout.form).name} · ${ORIGIN_BY_ID.get(store.loadout.origin)?.name ?? '珊瑚礁'}`,
+)
+const newForms = computed(() => store.unlockedForms.length - 1)
 
 const savedText = computed(() => {
   const s = props.saved
   if (!s) return ''
   const len = realLength(s.size)
   const size = len < 1 ? `${Math.round(len * 100)} cm` : `${len.toFixed(2)} m`
-  return `${size} · 深 ${Math.round(Math.max(0, -s.y))} m · ${s.score.toLocaleString()} 分`
+  return `${formOf(s.form).name} · ${size} · 深 ${Math.round(Math.max(0, -s.y))} m · ${s.score.toLocaleString()} 分`
 })
 
 function onKey(e: KeyboardEvent): void {
@@ -70,6 +81,21 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         </button>
         <p v-if="!isTouch" class="enter">按 <kbd>Enter</kbd> {{ saved ? '繼續' : '開始' }}</p>
 
+        <button
+          type="button"
+          class="btn loadout-chip"
+          :class="{ on: showLoadout }"
+          :aria-expanded="showLoadout"
+          @click="showLoadout = !showLoadout"
+        >
+          <UiIcon name="compass" :size="16" />
+          <span>{{ saved ? '新的一局' : '出發準備' }}：{{ loadoutText }}</span>
+          <small v-if="newForms > 0" class="num">{{ newForms }} 種形態</small>
+        </button>
+        <div v-if="showLoadout" class="loadout-card glass">
+          <LoadoutPanel />
+        </div>
+
         <div class="row">
           <button class="btn dex" @click="emit('dex')">
             <UiIcon name="book" :size="18" />
@@ -87,6 +113,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             <span class="num count"
               >{{ itemsFound }}<small>/{{ itemsTotal }}</small></span
             >
+          </button>
+          <button class="btn dex" @click="emit('journal', 'lore')">
+            <UiIcon name="scroll" :size="18" />
+            <span>傳說</span>
+            <span class="num count">{{ store.record.lore.length }}<small>/12</small></span>
           </button>
           <button class="btn dex" @click="emit('journal', 'achievements')">
             <UiIcon name="trophy" :size="18" />
@@ -223,6 +254,30 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 }
 .best-row {
   margin-top: 14px;
+}
+.loadout-chip {
+  margin-top: 14px;
+  min-height: 40px;
+  padding: 0 16px;
+  font-size: 13.5px;
+  gap: 8px;
+}
+.loadout-chip small {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 215, 106, 0.18);
+  color: var(--gold);
+  font-size: 11px;
+}
+.loadout-chip.on {
+  border-color: var(--aqua);
+}
+.loadout-card {
+  width: min(600px, 100%);
+  margin-top: 10px;
+  padding: 4px 18px 16px;
+  box-sizing: border-box;
+  animation: rise-in 0.25s ease-out;
 }
 .count {
   font-size: 14px;

@@ -24,6 +24,10 @@ const PATHS = {
   compass: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm3.5-12.5-2 5-5 2 2-5 5-2Z',
   home: 'M3 11 12 3l9 8M5 9.5V21h5v-6h4v6h5V9.5',
   sparkle: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z',
+  map: 'M9 4 3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5L9 4Zm0 0v13.5m6-11v13.5',
+  lock: 'M6 11h12v10H6V11Zm2.5 0V8a3.5 3.5 0 0 1 7 0v3',
+  scroll:
+    'M7 3h11a2 2 0 0 1 2 2v1h-3M7 3a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6M7 3a2 2 0 0 1 2 2v1M9 10h6m-6 4h6',
 } as const
 
 export type IconName = keyof typeof PATHS

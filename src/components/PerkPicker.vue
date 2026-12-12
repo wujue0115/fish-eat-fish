@@ -1,0 +1,178 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted } from 'vue'
+import { PERK_BY_ID, PERK_MAX, perkLevel, type PerkId } from '@/game/sim/perks'
+import UiIcon from './UiIcon.vue'
+
+/** 長到門檻時的演化天賦三選一：遊戲暫停，按 1、2、3 或點一下選。 */
+const props = defineProps<{ offer: PerkId[]; length: number; chosen: readonly PerkId[] }>()
+const emit = defineEmits<{ pick: [id: PerkId] }>()
+
+const cards = computed(() =>
+  props.offer.map((id) => ({
+    id,
+    perk: PERK_BY_ID.get(id)!,
+    level: perkLevel(props.chosen, id) + 1,
+  })),
+)
+const lengthText = computed(() =>
+  props.length < 1 ? `${Math.round(props.length * 100)} 公分` : `${props.length} 公尺`,
+)
+
+// 剛跳出來時通常正按著方向鍵或衝刺，稍等一下才接受按鍵，免得誤選
+let ready = false
+const timer = window.setTimeout(() => (ready = true), 400)
+function onKey(e: KeyboardEvent): void {
+  if (!ready) return
+  const i = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code)
+  const card = cards.value[i]
+  if (card) {
+    e.preventDefault()
+    emit('pick', card.id)
+  }
+}
+onMounted(() => window.addEventListener('keydown', onKey))
+onBeforeUnmount(() => {
+  clearTimeout(timer)
+  window.removeEventListener('keydown', onKey)
+})
+</script>
+
+<template>
+  <div class="overlay">
+    <section class="box">
+      <p class="kicker">演化</p>
+      <h2>長到 {{ lengthText }}了，選一個新的能力</h2>
+      <div class="cards">
+        <button
+          v-for="(c, i) in cards"
+          :key="c.id"
+          type="button"
+          class="card glass"
+          @click="emit('pick', c.id)"
+        >
+          <span class="key num">{{ i + 1 }}</span>
+          <span class="ico"><UiIcon :name="c.perk.icon" :size="22" /></span>
+          <b>{{ c.perk.name }}</b>
+          <span class="desc">{{ c.perk.desc }}</span>
+          <span class="lv">
+            <i v-for="n in PERK_MAX" :key="n" :class="{ on: n <= c.level }" />
+          </span>
+        </button>
+      </div>
+    </section>
+  </div>
+</template>
+
+<style scoped>
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: radial-gradient(ellipse at center, rgba(2, 20, 36, 0.35), rgba(2, 14, 28, 0.7));
+  animation: fade-in 0.3s ease-out;
+  z-index: 5;
+}
+.box {
+  width: min(720px, 100%);
+  text-align: center;
+}
+.kicker {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.5em;
+  margin-right: -0.5em;
+  color: var(--aqua);
+}
+h2 {
+  margin: 8px 0 20px;
+  font-family: var(--font-round);
+  font-size: clamp(18px, 3.4vw, 24px);
+  font-weight: 800;
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 22px 14px 16px;
+  cursor: pointer;
+  text-align: center;
+  transition:
+    transform 0.15s ease,
+    border-color 0.15s ease;
+  animation: rise-in 0.35s ease-out backwards;
+}
+.card:nth-child(2) {
+  animation-delay: 0.06s;
+}
+.card:nth-child(3) {
+  animation-delay: 0.12s;
+}
+.card:hover {
+  transform: translateY(-4px);
+  border-color: var(--accent);
+}
+.key {
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.ico {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: rgba(255, 179, 92, 0.16);
+  color: var(--accent);
+}
+.card b {
+  font-size: 17px;
+}
+.desc {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.lv {
+  display: flex;
+  gap: 4px;
+  margin-top: 4px;
+}
+.lv i {
+  width: 16px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.16);
+}
+.lv i.on {
+  background: var(--gold);
+}
+@media (max-width: 560px) {
+  .cards {
+    grid-template-columns: 1fr;
+  }
+  .card {
+    flex-direction: row;
+    text-align: left;
+    padding: 14px;
+  }
+  .card .desc {
+    flex: 1;
+  }
+  .key {
+    display: none;
+  }
+}
+</style>

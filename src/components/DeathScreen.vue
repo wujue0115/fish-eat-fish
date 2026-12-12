@@ -1,9 +1,27 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { DeathInfo } from '@/game/Game'
+import { formOf } from '@/game/sim/forms'
+import { ORIGIN_BY_ID } from '@/game/sim/origins'
+import { PERK_BY_ID, perkLevel, type PerkId } from '@/game/sim/perks'
+import { useGameStore } from '@/stores/game'
 import UiIcon from './UiIcon.vue'
+import LoadoutPanel from './LoadoutPanel.vue'
 
-defineProps<{ info: DeathInfo; best: number; newBest: boolean }>()
+const props = defineProps<{ info: DeathInfo; best: number; newBest: boolean }>()
+const store = useGameStore()
+const showLoadout = ref(false)
+/** 這一局選過的天賦（同一個疊幾級寫成 ×2）。 */
+const perkList = computed(() =>
+  [...new Set(props.info.perks)].map((id: PerkId) => ({
+    name: PERK_BY_ID.get(id)?.name ?? id,
+    level: perkLevel(props.info.perks, id),
+  })),
+)
+const loadoutText = computed(
+  () =>
+    `${formOf(store.loadout.form).name} · ${ORIGIN_BY_ID.get(store.loadout.origin)?.name ?? '珊瑚礁'}`,
+)
 const emit = defineEmits<{ respawn: []; dex: [] }>()
 
 function onKey(e: KeyboardEvent): void {
@@ -47,6 +65,18 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
+      <p class="run">
+        <span>{{ formOf(info.form).name }}</span>
+        <span v-if="info.relics" class="relic"
+          ><UiIcon name="scroll" :size="12" />讀到 {{ info.relics }} 塊石碑</span
+        >
+      </p>
+      <p v-if="perkList.length" class="perks">
+        <span v-for="p in perkList" :key="p.name"
+          >{{ p.name }}<small v-if="p.level > 1">×{{ p.level }}</small></span
+        >
+      </p>
+
       <p v-if="newBest" class="best new"><UiIcon name="sparkle" :size="16" fill />新紀錄！</p>
       <p v-else class="best">
         最高分 <b class="num">{{ best.toLocaleString() }}</b>
@@ -55,6 +85,15 @@ onBeforeUnmount(() => {
       <button class="btn btn-primary again" @click="emit('respawn')">
         <UiIcon name="refresh" :size="18" />再潛一次
       </button>
+      <button
+        type="button"
+        class="btn chip"
+        :aria-expanded="showLoadout"
+        @click="showLoadout = !showLoadout"
+      >
+        <UiIcon name="compass" :size="15" />下一局：{{ loadoutText }}
+      </button>
+      <LoadoutPanel v-if="showLoadout" compact />
       <button class="btn dex" @click="emit('dex')">
         <UiIcon name="book" :size="18" />生物圖鑑
       </button>
@@ -73,7 +112,9 @@ onBeforeUnmount(() => {
   animation: fade-in 0.5s ease-out;
 }
 .card {
-  width: min(380px, 100%);
+  width: min(420px, 100%);
+  max-height: 100%;
+  overflow: auto;
   padding: 28px 24px 22px;
   box-sizing: border-box;
   text-align: center;
@@ -152,6 +193,44 @@ h2 {
   to {
     text-shadow: 0 0 14px rgba(255, 215, 106, 0.8);
   }
+}
+.run {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin: 14px 0 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.relic {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--gold);
+}
+.perks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin: 8px 0 0;
+}
+.perks span {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(94, 230, 216, 0.12);
+  color: var(--aqua);
+  font-size: 12px;
+}
+.perks small {
+  margin-left: 2px;
+  font-weight: 700;
+}
+.chip {
+  width: 100%;
+  margin-top: 10px;
+  min-height: 40px;
+  font-size: 13px;
 }
 .again,
 .dex {

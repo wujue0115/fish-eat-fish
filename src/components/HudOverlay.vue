@@ -104,6 +104,20 @@ watch(
   },
 )
 onBeforeUnmount(() => clearTimeout(achievementTimer))
+
+// 讀到遠古記憶：畫面下方的卷軸停久一點，讓玩家看得完
+const memory = ref<typeof store.memory>(null)
+let memoryTimer = 0
+watch(
+  () => store.memory,
+  (m) => {
+    if (!m) return
+    memory.value = m
+    clearTimeout(memoryTimer)
+    memoryTimer = window.setTimeout(() => (memory.value = null), 10000)
+  },
+)
+onBeforeUnmount(() => clearTimeout(memoryTimer))
 </script>
 
 <template>
@@ -176,6 +190,15 @@ onBeforeUnmount(() => clearTimeout(achievementTimer))
         <span v-if="store.hud.poison" class="fx poison">中毒</span>
         <span v-if="store.hud.stun" class="fx stun">麻痺</span>
       </div>
+      <div
+        v-if="store.hud.skill && !isTouch"
+        class="skill-chip"
+        :class="{ ready: store.hud.skillCd === 0 }"
+        title="技能（E 或滑鼠右鍵）"
+      >
+        <kbd>E</kbd>{{ store.hud.skill }}
+        <span class="cd"><i :style="{ width: (1 - store.hud.skillCd) * 100 + '%' }" /></span>
+      </div>
     </section>
 
     <!-- 右上：雷達 -->
@@ -221,10 +244,19 @@ onBeforeUnmount(() => clearTimeout(achievementTimer))
       </div>
     </div>
 
+    <div v-if="memory" :key="'m' + memory.id" class="memory glass">
+      <small
+        ><UiIcon name="scroll" :size="13" />遠古記憶・{{ memory.title }}
+        <span class="num">{{ memory.no }}/{{ memory.total }}</span></small
+      >
+      <p>{{ memory.text }}</p>
+    </div>
+
     <div v-if="!isTouch && showHint" class="hint glass">
       <span>魚會朝滑鼠游過去</span>
       <span><kbd>左鍵</kbd> 或 <kbd>Space</kbd> 衝刺</span>
-      <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 也能操作</span>
+      <span v-if="store.hud.skill"><kbd>E</kbd> 或 <kbd>右鍵</kbd> {{ store.hud.skill }}</span>
+      <span><kbd>M</kbd> 地圖</span>
     </div>
   </div>
 </template>
@@ -560,6 +592,63 @@ onBeforeUnmount(() => clearTimeout(achievementTimer))
   letter-spacing: 0.1em;
 }
 
+.skill-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-3);
+}
+.skill-chip.ready {
+  color: var(--gold);
+}
+.skill-chip kbd {
+  padding: 0 5px;
+  border-radius: 4px;
+  border: 1px solid currentColor;
+  font: inherit;
+  font-size: 10px;
+}
+.skill-chip .cd {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(0, 25, 45, 0.35);
+  overflow: hidden;
+}
+.skill-chip .cd i {
+  display: block;
+  height: 100%;
+  background: currentColor;
+}
+.memory {
+  position: absolute;
+  left: 50%;
+  bottom: calc(70px + var(--safe-b));
+  transform: translateX(-50%);
+  width: min(520px, calc(100vw - 32px));
+  padding: 12px 18px 14px;
+  box-sizing: border-box;
+  border-color: rgba(255, 215, 106, 0.45);
+  animation: rise-in 0.5s ease-out;
+}
+.memory small {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--gold);
+}
+.memory p {
+  margin: 6px 0 0;
+  font-size: 14.5px;
+  line-height: 1.65;
+  color: var(--ink);
+}
 .hint {
   position: absolute;
   left: 50%;

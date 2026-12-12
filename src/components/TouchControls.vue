@@ -3,7 +3,21 @@ import { computed, onBeforeUnmount, reactive } from 'vue'
 import type { Controls } from '@/game/input/controls'
 import { clamp } from '@/game/sim/math'
 
-const props = defineProps<{ controls: Controls; tired: boolean }>()
+const props = defineProps<{
+  controls: Controls
+  tired: boolean
+  /** 形態的技能名稱（沒有技能是空字串）與冷卻剩幾成。 */
+  skill?: string
+  skillCd?: number
+}>()
+
+function skillDown(e: PointerEvent): void {
+  ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+  props.controls.setTouchSkill(true)
+}
+function skillUp(): void {
+  props.controls.setTouchSkill(false)
+}
 
 /** 方向圈半徑：手指在這個範圍內只控制方向與力道。 */
 const RADIUS = 70
@@ -78,6 +92,7 @@ function onUp(e: PointerEvent): void {
 onBeforeUnmount(() => {
   props.controls.setJoystick(0, 0)
   props.controls.setTouchBoost(false)
+  props.controls.setTouchSkill(false)
 })
 </script>
 
@@ -108,10 +123,46 @@ onBeforeUnmount(() => {
         />
       </div>
     </div>
+    <button
+      v-if="skill"
+      type="button"
+      class="skill"
+      :class="{ ready: !skillCd }"
+      :style="{ '--cd': (skillCd ?? 0) * 360 + 'deg' }"
+      :aria-label="skill"
+      @pointerdown.stop.prevent="skillDown"
+      @pointerup="skillUp"
+      @pointercancel="skillUp"
+      @contextmenu.prevent
+    >
+      {{ skill }}
+    </button>
   </div>
 </template>
 
 <style scoped>
+.skill {
+  position: absolute;
+  right: calc(20px + var(--safe-r));
+  bottom: calc(26px + var(--safe-b));
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  background:
+    conic-gradient(rgba(2, 14, 28, 0.6) var(--cd), transparent 0), rgba(255, 179, 92, 0.35);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 800;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.skill.ready {
+  border-color: var(--gold);
+  background: rgba(255, 179, 92, 0.6);
+  box-shadow: 0 0 18px rgba(255, 215, 106, 0.55);
+}
 .touch {
   position: absolute;
   inset: 0;
