@@ -7,6 +7,7 @@ import {
   CAVE_ROOF_FRONT_Z,
   column,
   hasRoof,
+  mangroveAt,
   type Column,
 } from '../sim/terrain'
 import { toonGradient, type StyleUniforms } from './style'
@@ -31,6 +32,7 @@ const ZS = [
 const SAND = new THREE.Color(0xe9d6a6)
 const SAND_DARK = new THREE.Color(0xc9b383)
 const MUD = new THREE.Color(0x6f8a96)
+const MANGROVE_MUD = new THREE.Color(0x7a6a4e)
 const DEEP = new THREE.Color(0x1c2240)
 const ROCK = new THREE.Color(0x7d7468)
 const DEEP_ROCK = new THREE.Color(0x2c2a3a)
@@ -154,6 +156,8 @@ function buildFloor(x0: number): THREE.BufferGeometry {
     const patch = fbm2(x * 0.035, z * 0.05, 3, 93)
     c.lerp(SAND_DARK, smoothstep(-0.1, 0.5, patch) * 0.45 * (1 - smoothstep(70, 200, d)))
     c.multiplyScalar(0.97 + Math.sin(x * 0.6 + fbm2(x * 0.05, z * 0.05, 2, 91) * 6) * 0.03)
+    // 紅樹林是深色的泥灘
+    c.lerp(MANGROVE_MUD, smoothstep(0.1, 0.6, mangroveAt(x)) * (1 - smoothstep(40, 90, d)))
     // 陡坡露出岩石
     c.lerp(rockColor(d, r), smoothstep(0.8, 0.45, ny))
     if (caveFlag[k] === 2) c.copy(caveRock(x, y, z, r)).multiplyScalar(0.85)

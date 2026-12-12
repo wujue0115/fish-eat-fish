@@ -9,7 +9,8 @@ import {
   column,
   hasRoof,
   caveBiomeAt,
-  isIcy,
+  biomeHere,
+  waterBiomeAt,
   whaleFallAt,
   type Column,
 } from '../sim/terrain'
@@ -39,8 +40,14 @@ import {
   gardenEelGeometry,
   glassSpongeGeometry,
   icebergGeometry,
+  bacterialMatGeometry,
+  MANGROVE_HEIGHT,
+  mangroveGeometry,
+  musselBedGeometry,
+  sargassumGeometry,
   whaleSkeletonGeometry,
 } from './props'
+import { BIOME_LOOKS, LookBlend } from './biomeLook'
 import { Seabed } from './seabed'
 import { WaterSurface } from './surface'
 import {
@@ -80,9 +87,6 @@ const SUN_DAY = new THREE.Color(0xffffff)
 const SUN_DUSK = new THREE.Color(0xffb27a)
 const MOON = new THREE.Color(0x9fb8ff)
 
-/** 冰海的水色：偏青、偏白的冷色調。 */
-const ICE_WATER = new THREE.Color(0x9fdbe6)
-
 const SNOW_COUNT = 1400
 const RAY_COUNT = 7
 /** 造景以「聚落」為單位擺放，每格一個主題，比隨機撒更有構圖感。 */
@@ -106,6 +110,8 @@ const STAR_COLORS = [0xff6b35, 0xe63946, 0xffbe0b, 0x8338ec, 0x3a86ff].map(
 const SHELL_COLORS = [0xffe5d9, 0xffcad4, 0xf4d6a0, 0xffffff].map((h) => new THREE.Color(h))
 const CRYSTAL_COLORS = [0x7df9ff, 0xb388ff, 0x69f0ae, 0xff80ab].map((h) => new THREE.Color(h))
 const MUSHROOM_COLORS = [0x76ff03, 0x18ffff, 0xffab40, 0xea80fc].map((h) => new THREE.Color(h))
+/** 冷水珊瑚（如 Lophelia）：白色、奶油色與橘色。 */
+const COLD_CORAL = [0xf5f0e6, 0xffd9b8, 0xff8a5c, 0xffb38a].map((h) => new THREE.Color(h))
 const WHITE = new THREE.Color(1, 1, 1)
 /** 洞窟裡的水色：幾乎全黑，只剩一點藍。 */
 const CAVE_WATER = new THREE.Color(0x04060e)
@@ -266,7 +272,12 @@ export class Environment {
       mushroom: kind(glowMushroomGeometry(3), 300, 0, [0.02, 0.03], glowRim),
       stalactite: kind(stalactiteGeometry(4, true), 220, 0, [0.03, 0.04]),
       stalagmite: kind(stalactiteGeometry(9, false), 160, 0, [0.03, 0.04]),
-      wreck: kind(wreckGeometry(), 4, 0, [0.06, 0.08]),
+      wreck: kind(wreckGeometry(), 16, 0, [0.06, 0.08]),
+      mangroveA: kind(mangroveGeometry(3), 50, 0, [0.04, 0.05]),
+      mangroveB: kind(mangroveGeometry(17), 50, 0, [0.04, 0.05]),
+      sargassum: kind(sargassumGeometry(5), 220, 0.06, [0.012, 0.016]),
+      mussels: kind(musselBedGeometry(4), 140, 0, [0.012, 0.016]),
+      bacterialMat: kind(bacterialMatGeometry(6), 90, 0, [0.015, 0.02]),
       gardenEel: kind(gardenEelGeometry(3), 500, 0.12, [0.012, 0.016]),
       iceberg: kind(icebergGeometry(5), 40, 0, [0.05, 0.06]),
       chimney: kind(chimneyGeometry(7), 100, 0, [0.04, 0.05]),
@@ -301,8 +312,9 @@ export class Environment {
     return mesh
   }
 
-  private updateRays(focus: Focus, depth: number, halfW: number, cave: number): void {
-    const strength = (1 - smoothstep(20, 130, depth)) * (1 - cave)
+  private updateRays(focus: Focus, depth: number, halfW: number, cave: number, boost = 1): void {
+    // 清澈的外洋光束照得更深
+    const strength = (1 - smoothstep(20, 130 * Math.min(1.6, boost), depth)) * (1 - cave) * boost
     this.rays.visible = strength > 0.01
     if (!this.rays.visible) return
     ;(this.rays.material as THREE.MeshBasicMaterial).opacity = 0.12 * strength
@@ -431,7 +443,57 @@ export class Environment {
         )
       }
 
+      // 馬尾藻海：水面下漂著一團團金黃色的藻叢
+      if (waterBiomeAt(x0, 5) === 'sargassum') {
+        const n = 3 + Math.floor(r(900) * 4)
+        for (let i = 0; i < n; i++) {
+          placeAt(
+            k.sargassum!,
+            jitter(901 + i, 28),
+            -0.3 - r(910 + i) * 2.5,
+            lerp(-32, -2, r(920 + i)),
+            s.setScalar(0.9 + r(930 + i) * 1.1),
+            undefined,
+            r(940 + i) * 6.28,
+          )
+        }
+      }
+
+      // 沉船礁：一片海床上散著好幾艘大小不一的沉船
+      if (biome === 'wreck' && r(950) < 0.5) {
+        place(
+          k.wreck!,
+          jitter(951, 16),
+          lerp(-24, -9, r(952)),
+          s.setScalar(0.8 + r(953) * 0.6),
+          undefined,
+          0.6 + r(954) * 0.6,
+          (r(955) - 0.5) * 2.4,
+        )
+      }
+
       if (depth < 130) {
+        // 紅樹林：支柱根插在泥灘上，樹冠穿出水面
+        if (biome === 'mangrove') {
+          const n = 2 + Math.floor(r(960) * 3)
+          for (let i = 0; i < n; i++) {
+            const x = jitter(961 + i, 26)
+            const z = lerp(-26, -5, r(970 + i))
+            const y = this.groundY(x, z)
+            if (y === null) continue
+            const h = (-y + 2.5 + r(980 + i) * 1.5) / MANGROVE_HEIGHT
+            const w = 0.8 + r(990 + i) * 0.5
+            placeAt(
+              i % 2 ? k.mangroveA! : k.mangroveB!,
+              x,
+              y - 0.2,
+              z,
+              s.set(w, h, w),
+              undefined,
+              r(995 + i) * 6.28,
+            )
+          }
+        }
         const kelpN =
           biome === 'kelp'
             ? 7 + Math.floor(r(2) * 6)
@@ -459,7 +521,16 @@ export class Environment {
           if (kind) place(kind, x, z, s.setScalar(sc), undefined, 0.2, r(50 + i) * 6.28)
         }
         // 海草原：一叢叢矮海草
-        const grassN = biome === 'meadow' ? 16 : biome === 'kelp' ? 5 : biome === 'reef' ? 3 : 1
+        const grassN =
+          biome === 'meadow'
+            ? 16
+            : biome === 'mangrove'
+              ? 8
+              : biome === 'kelp'
+                ? 5
+                : biome === 'reef'
+                  ? 3
+                  : 1
         for (let i = 0; i < grassN; i++) {
           place(
             k.seagrass!,
@@ -475,7 +546,7 @@ export class Environment {
         const coralN =
           biome === 'reef'
             ? 5 + Math.floor(r(4) * 5)
-            : biome === 'rocky'
+            : biome === 'rocky' || biome === 'wreck'
               ? 1
               : biome === 'meadow'
                 ? r(4) < 0.3
@@ -492,7 +563,7 @@ export class Environment {
           place(kind, x, z, s.setScalar(sc), color, 0.05, r(110 + i) * 6.28)
         }
         // 柳珊瑚與海綿
-        const fanN = biome === 'reef' ? 2 : biome === 'rocky' ? 2 : 0
+        const fanN = biome === 'reef' || biome === 'rocky' ? 2 : biome === 'wreck' ? 3 : 0
         for (let i = 0; i < fanN; i++) {
           if (r(130 + i) < 0.35) continue
           place(
@@ -538,6 +609,7 @@ export class Environment {
         if (
           biome !== 'meadow' &&
           biome !== 'sand' &&
+          biome !== 'mangrove' &&
           r(6) < (biome === 'rocky' || biome === 'ice' ? 0.7 : 0.5)
         ) {
           place(
@@ -737,6 +809,72 @@ export class Environment {
             pick(CRYSTAL_COLORS, r(183)),
             0.1,
             r(184) * 6.28,
+          )
+        }
+      }
+
+      // 冷水珊瑚林：一大片白色與橘色的石珊瑚，夾著柳珊瑚
+      if (biome === 'coldcoral') {
+        const n = 4 + Math.floor(r(1000) * 5)
+        for (let i = 0; i < n; i++) {
+          place(
+            k.branch!,
+            jitter(1001 + i, 26),
+            lerp(-22, -2, r(1010 + i)),
+            s.setScalar(1.2 + r(1020 + i) * 1.6),
+            pick(COLD_CORAL, r(1030 + i)),
+            0.05,
+            r(1040 + i) * 6.28,
+          )
+        }
+        for (let i = 0; i < 2; i++) {
+          place(
+            k.fan!,
+            jitter(1050 + i, 24),
+            lerp(-18, -4, r(1052 + i)),
+            s.setScalar(1.5 + r(1054 + i) * 1.8),
+            pick(DEEP_FAN_COLORS, r(1056 + i)),
+            0,
+            (r(1058 + i) - 0.5) * 0.8,
+          )
+        }
+      }
+
+      // 冷泉：貽貝床、細菌墊和一叢叢管蟲
+      if (biome === 'seep') {
+        const n = 2 + Math.floor(r(1100) * 3)
+        for (let i = 0; i < n; i++) {
+          place(
+            k.mussels!,
+            jitter(1101 + i, 24),
+            lerp(-16, -2, r(1110 + i)),
+            s.setScalar(0.9 + r(1120 + i) * 0.8),
+            undefined,
+            0.05,
+            r(1130 + i) * 6.28,
+          )
+        }
+        for (let i = 0; i < 2; i++) {
+          if (r(1140 + i) < 0.3) continue
+          place(
+            k.bacterialMat!,
+            jitter(1142 + i, 24),
+            lerp(-18, -2, r(1144 + i)),
+            s.setScalar(0.6 + r(1146 + i) * 0.7),
+            undefined,
+            0.06,
+            r(1148 + i) * 6.28,
+          )
+        }
+        if (r(1150) < 0.7) {
+          place(
+            k.tubeWorm!,
+            jitter(1151, 14),
+            lerp(-10, -2, r(1152)),
+            s.setScalar(1 + r(1153) * 0.8),
+            undefined,
+            0,
+            r(1154) * 6.28,
           )
         }
       }
@@ -998,8 +1136,11 @@ export class Environment {
    * cave：鏡頭跟隨的魚在洞窟裡的程度（0..1，平滑過渡）。
    */
   private readonly placedWhale = new Set<number>()
-  /** 鏡頭在冰海的程度（平滑過渡）。 */
-  private icy = 0
+  /** 目前所在生態域的氣氛（跨過邊界時慢慢混合過去）。 */
+  private readonly look = new LookBlend()
+  private lookReady = false
+  private lastTime = 0
+  private readonly particleTmp = new THREE.Color()
 
   update(
     camera: THREE.Camera,
@@ -1018,16 +1159,26 @@ export class Environment {
     const sunlit = 1 - smoothstep(60, 450, depth)
     const sunH = Math.sin((phase - 0.25) * Math.PI * 2)
     const dusk = (1 - smoothstep(0.04, 0.4, Math.abs(sunH))) * (1 - smoothstep(0, 90, depth))
-    this.icy += ((isIcy(focus.x) ? 1 : 0) - this.icy) * 0.02
+    const now = this.u.uTime.value
+    const dt = Math.min(0.1, Math.max(0, now - this.lastTime))
+    this.lastTime = now
+    const target = BIOME_LOOKS[biomeHere(focus.x, focus.y)]
+    if (this.lookReady) this.look.approach(target, 1 - Math.exp(-dt * 0.8))
+    else {
+      this.look.snap(target)
+      this.lookReady = true
+    }
+    const L = this.look
+    // 生態域的色調：陽光照得到的地方晚上淡一點
     waterColor(depth, this.fogColor)
-      .lerp(ICE_WATER, this.icy * 0.45 * (1 - smoothstep(0, 400, depth)) * light)
+      .lerp(L.water, L.tint * lerp(1, 0.4, night * sunlit))
       .lerp(NIGHT_WATER, night * 0.88 * sunlit)
       .lerp(DUSK_WATER, dusk * 0.18)
       .lerp(CAVE_WATER, cave * 0.85)
     const fog = this.scene.fog as THREE.Fog
     fog.color.copy(this.fogColor)
     fog.near = dist * lerp(0.85, 0.9, cave)
-    fog.far = dist + lerp(lerp(150, 70, smoothstep(0, 500, depth)), 60, cave)
+    fog.far = dist + lerp(lerp(150, 70, smoothstep(0, 500, depth)), 60, cave) * L.clarity
     ;(this.scene.background as THREE.Color).copy(this.fogColor)
 
     const dim = lerp(1, lerp(0.2, 1, light), sunlit)
@@ -1068,9 +1219,11 @@ export class Environment {
       if (arr[i * 3 + 1]! > -0.5) arr[i * 3 + 1] = -1000
     }
     this.snow.geometry.getAttribute('position').needsUpdate = true
-    this.snowMat.color.lerpColors(this.snowShallow, this.snowDeep, deep)
-    this.snowMat.size = lerp(0.16, 0.26, deep)
-    this.snowMat.opacity = lerp(0.55, 0.85, deep)
+    // 微粒：預設是淺海白、深海發光；有些生態域有自己的顏色（泥沙、藻屑、礦物、細菌）
+    this.particleTmp.lerpColors(this.snowShallow, this.snowDeep, deep)
+    this.snowMat.color.lerpColors(this.particleTmp, L.particle, L.custom)
+    this.snowMat.size = lerp(0.16, 0.26, deep) * L.particleSize
+    this.snowMat.opacity = Math.min(1, lerp(0.55, 0.85, deep) * L.particleAmount)
 
     // 前景剪影比最近的背景層更暗
     for (const mat of this.fgMats)
@@ -1079,7 +1232,7 @@ export class Environment {
     this.backdrop.update(this.fogColor, deep, focus.x)
     this.surface.update(dist, camera.position.x, halfW, halfH, phase, light)
     this.seabed.update(focus.x)
-    this.updateRays(focus, depth, halfW, Math.max(cave, night))
+    this.updateRays(focus, depth, halfW, Math.max(cave, night), L.rays)
     this.refreshProps(focus.x)
   }
 }

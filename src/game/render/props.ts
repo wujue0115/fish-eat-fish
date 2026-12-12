@@ -738,3 +738,135 @@ export function glassSpongeGeometry(seed: number): THREE.BufferGeometry {
   }
   return merge([part(g, lattice, 0.25)])
 }
+
+/** 紅樹林的高度：從海床一路長出水面。 */
+export const MANGROVE_HEIGHT = 20
+
+/**
+ * 紅樹：一圈拱起來插進泥裡的支柱根，撐著一根樹幹穿出水面，頂上是一大團樹冠。
+ * 底部在 y = 0，樹冠在 MANGROVE_HEIGHT 附近；擺放時依水深縮放高度，讓樹冠露出水面。
+ */
+export function mangroveGeometry(seed: number): THREE.BufferGeometry {
+  const rand = mulberry32(seed)
+  const bark = c(0x6b5a48)
+  const barkDark = c(0x4a3e33)
+  const leaf = c(0x3f8f3a)
+  const leafLight = c(0x7cc25a)
+  const parts: THREE.BufferGeometry[] = []
+  const top = MANGROVE_HEIGHT
+  const crown = top - 3
+  // 樹幹：從支柱根的匯合點往上，有點歪
+  const trunkBase = new THREE.Vector3(0, 3.2, 0)
+  const lean = new THREE.Vector3((rand() - 0.5) * 1.2, crown, (rand() - 0.5) * 0.8)
+  parts.push(part(cylinderBetween(trunkBase, lean, 0.42, 0.3, 7), bark))
+  // 支柱根：從樹幹下段拱出去，彎進泥裡
+  const n = 7 + Math.floor(rand() * 4)
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 + rand() * 0.4
+    const reach = 1.6 + rand() * 1.6
+    const from = new THREE.Vector3(0, 2.6 + rand() * 2.2, 0)
+    const to = new THREE.Vector3(Math.cos(a) * reach, -0.3, Math.sin(a) * reach)
+    const mid = from.clone().lerp(to, 0.5)
+    mid.y += 1 + rand() * 0.8
+    mid.x += Math.cos(a) * 0.4
+    mid.z += Math.sin(a) * 0.4
+    const curve = new THREE.QuadraticBezierCurve3(from, mid, to)
+    parts.push(part(new THREE.TubeGeometry(curve, 8, 0.11 + rand() * 0.05, 5, false), barkDark))
+  }
+  // 樹枝與樹冠：幾團壓扁的球，下深上淺
+  for (let i = 0; i < 4; i++) {
+    const a = rand() * Math.PI * 2
+    const tip = lean
+      .clone()
+      .add(new THREE.Vector3(Math.cos(a) * (1.5 + rand()), 0.8 + rand(), Math.sin(a) * 1.2))
+    parts.push(part(cylinderBetween(lean.clone().setY(crown - 1.5), tip, 0.18, 0.1, 5), bark))
+  }
+  for (let i = 0; i < 6; i++) {
+    const a = rand() * Math.PI * 2
+    const r = rand() * 2.2
+    const b = new THREE.SphereGeometry(1, 8, 6)
+    b.scale(2 + rand() * 1.2, 1.1 + rand() * 0.5, 1.8 + rand())
+    b.translate(lean.x + Math.cos(a) * r, crown + 0.8 + rand() * 1.4, lean.z + Math.sin(a) * r)
+    parts.push(part(b, (_x, y) => leaf.clone().lerp(leafLight, smoothstep(crown, top + 1, y))))
+  }
+  return merge(parts)
+}
+
+/** 馬尾藻：一團漂在水面下的金黃色藻叢，細枝上掛著小葉片和圓圓的氣囊。 */
+export function sargassumGeometry(seed: number): THREE.BufferGeometry {
+  const rand = mulberry32(seed)
+  const stem = c(0x9a6a24)
+  const blade = c(0xd8a238)
+  const bladder = c(0xb8862a)
+  const parts: THREE.BufferGeometry[] = []
+  const strands = 9 + Math.floor(rand() * 5)
+  for (let i = 0; i < strands; i++) {
+    const pts: THREE.Vector3[] = []
+    const ox = (rand() - 0.5) * 3
+    const oz = (rand() - 0.5) * 2
+    const len = 1.2 + rand() * 1.6
+    for (let k = 0; k <= 4; k++) {
+      const t = k / 4
+      pts.push(
+        new THREE.Vector3(
+          ox + Math.sin(t * 3 + i) * 0.4,
+          -t * len,
+          oz + Math.cos(t * 2.5 + i) * 0.3,
+        ),
+      )
+    }
+    const curve = new THREE.CatmullRomCurve3(pts)
+    parts.push(part(new THREE.TubeGeometry(curve, 6, 0.03, 4, false), stem))
+    for (let k = 0; k < 5; k++) {
+      const p = curve.getPointAt(0.15 + rand() * 0.85)
+      if (rand() < 0.5) {
+        const l = new THREE.SphereGeometry(1, 5, 3)
+        l.scale(0.08, 0.22, 0.03)
+        l.rotateZ((rand() - 0.5) * 2)
+        l.translate(p.x, p.y, p.z)
+        parts.push(part(l, blade))
+      } else {
+        parts.push(part(ball(0.06 + rand() * 0.04, p, 5, 4), bladder))
+      }
+    }
+  }
+  return merge(parts)
+}
+
+/** 冷泉的貽貝床：一片擠在一起的深色雙殼貝。 */
+export function musselBedGeometry(seed: number): THREE.BufferGeometry {
+  const rand = mulberry32(seed)
+  const parts: THREE.BufferGeometry[] = []
+  const n = 26
+  for (let i = 0; i < n; i++) {
+    const a = rand() * Math.PI * 2
+    const r = Math.sqrt(rand()) * 1.6
+    const s = new THREE.SphereGeometry(1, 6, 4)
+    s.scale(0.09, 0.07, 0.2 + rand() * 0.06)
+    s.rotateX(-0.5 - rand() * 0.6)
+    s.rotateY(rand() * Math.PI * 2)
+    s.translate(Math.cos(a) * r, 0.06 + rand() * 0.08, Math.sin(a) * r * 0.7)
+    parts.push(part(s, c(0x3b3a46).lerp(c(0x6a5a52), rand() * 0.6)))
+  }
+  return merge(parts)
+}
+
+/** 細菌墊：海床上一片白橘相間、微微發光的薄膜。 */
+export function bacterialMatGeometry(seed: number): THREE.BufferGeometry {
+  const rand = mulberry32(seed)
+  const g = blob(2, (v) => {
+    const k = 0.8 + rand() * 0.35
+    v.x *= 2.4 * k
+    v.z *= 1.6 * k
+    v.y = v.y * 0.05
+  }).toNonIndexed()
+  g.computeVertexNormals()
+  return merge([
+    part(
+      g,
+      (x, _y, z) =>
+        c(0xbdb8a8).lerp(c(0xc9824a), smoothstep(0.4, 1.2, Math.abs(Math.sin(x * 1.3 + z)))),
+      0.1,
+    ),
+  ])
+}
