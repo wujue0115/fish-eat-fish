@@ -3,6 +3,7 @@ import { Controls } from './input/controls'
 import { GameRenderer } from './render/renderer'
 import { clamp } from './sim/math'
 import { PLAYER_SPECIES, SPECIES } from './sim/species'
+import { clockText } from './sim/daylight'
 import { BIOME_NAMES, biomeHere, inCave, zoneIndexAt } from './sim/terrain'
 import { sonarRange, SPAWN_SHIELD, World, type Fish, type PlayerInput } from './sim/world'
 
@@ -16,6 +17,9 @@ export interface HudState {
   cave: boolean
   /** 目前所在的生態域名稱。 */
   biome: string
+  /** 時刻「06:30」與是不是夜裡。 */
+  clock: string
+  night: boolean
   stamina: number
   threat: boolean
   shield: boolean
@@ -51,6 +55,7 @@ const HURT_TEXT = {
   venom: (name: string) => `吃到${name}中毒了！暫時變慢`,
   shock: (name: string) => `被${name}電到了！暫時麻痺`,
   slime: (name: string) => `被${name}的黏液噎住了！`,
+  punch: (name: string) => `被${name}一拳打中！體型縮小`,
 } as const
 
 const LOCAL_ID = 'local'
@@ -66,7 +71,7 @@ export class Game {
   private raf = 0
   private last = 0
   private acc = 0
-  /** 已經收進圖鑑（吃過）的魚種；其他魚種在海裡會發出彩色的光。 */
+  /** 已經收進圖鑑（吃過）的魚種。 */
   private readonly unlocked = new Set<number>([PLAYER_SPECIES])
   private wasThreat = false
   private wasBoost = false
@@ -85,7 +90,6 @@ export class Game {
   ) {
     this.renderer = new GameRenderer(canvas, lowPower)
     this.controls = new Controls(canvas)
-    this.renderer.unlocked = this.unlocked
     this.world.addPlayer(LOCAL_ID)
     this.world.step(STEP)
     this.raf = requestAnimationFrame(this.frame)
@@ -113,7 +117,6 @@ export class Game {
     SPECIES.forEach((sp, i) => {
       if (i === PLAYER_SPECIES || keys.includes(sp.key)) this.unlocked.add(i)
     })
-    this.renderer.unlocked = this.unlocked
   }
 
   /** 背景音樂開關。 */
@@ -153,7 +156,6 @@ export class Game {
         if (ev.type === 'eat' && ev.playerId === LOCAL_ID) {
           if (!this.unlocked.has(ev.preySpecies)) {
             this.unlocked.add(ev.preySpecies)
-            this.renderer.unlocked = this.unlocked
             this.hooks.onDiscover?.(ev.preySpecies)
             this.sfx.unlock()
           }
@@ -174,7 +176,12 @@ export class Game {
             if (ev.kind === 'venom') this.sfx.poison()
             else if (ev.kind === 'spike') this.sfx.hurt()
             else if (ev.kind === 'slime') this.sfx.slime()
+            else if (ev.kind === 'punch') this.sfx.punch()
           }
+        } else if (ev.type === 'ink') {
+          this.renderer.ink(ev.x, ev.y, ev.size)
+          if (this.audible(ev.x, ev.y)) this.sfx.ink()
+          if (ev.playerId === LOCAL_ID) this.hooks.onNotice?.('牠噴墨逃走了！')
         } else if (ev.type === 'shock') {
           this.renderer.shock(ev.x, ev.y, ev.radius)
           if (this.audible(ev.x, ev.y)) this.sfx.zap()
@@ -289,6 +296,8 @@ export class Game {
       zone: zoneIndexAt(depth),
       cave: inCave(me.x, me.y),
       biome: me.y > 0 ? '海面上' : BIOME_NAMES[biomeHere(me.x, me.y)],
+      clock: clockText(this.world.phase),
+      night: this.world.light < 0.5,
       stamina: me.stamina,
       threat,
       shield: me.shield > 0,

@@ -116,6 +116,17 @@ export class Sfx {
     this.tone('sine', 140, 60, 0.3, 0.1, 0.12)
   }
 
+  /** 被螳螂蝦打到：一聲很短的爆裂。 */
+  punch(): void {
+    this.noise(0.08, 3000, 0.2, 'highpass')
+    this.tone('square', 220, 60, 0.12, 0.1)
+  }
+
+  /** 噴墨：一陣低沉的噗。 */
+  ink(): void {
+    this.noise(0.35, 500, 0.12)
+  }
+
   /** 衝刺：一陣往上掃的水流聲。 */
   dash(): void {
     this.noise(0.22, 900, 0.07, 'bandpass')

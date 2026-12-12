@@ -1,6 +1,7 @@
 import { profileHalfHeight, snoutReach } from './bodyShape'
+import { dayPhase, daylight } from './daylight'
 import { clamp, mulberry32 } from './math'
-import { hasTrait, PLAYER_SPECIES, SPECIES, type Species } from './species'
+import { hasTrait, PLAYER_SPECIES, sizeAt, SPECIES, type Species } from './species'
 import { SpatialHash } from './spatialHash'
 import {
   type Biome,
@@ -130,9 +131,18 @@ export type WorldEvent =
       y: number
       radius: number
     }
+  | {
+      /** 頭足類噴墨逃走。 */
+      type: 'ink'
+      x: number
+      y: number
+      size: number
+      /** 被噴的是不是玩家。 */
+      playerId: string | null
+    }
 
-/** 受傷的種類：被刺、中毒、被電、被黏液噎住。 */
-export type HurtKind = 'spike' | 'venom' | 'shock' | 'slime'
+/** 受傷的種類：被刺、中毒、被電、被黏液噎住、被螯打到。 */
+export type HurtKind = 'spike' | 'venom' | 'shock' | 'slime' | 'punch'
 
 const THINK_INTERVAL = 0.15
 /** 膨脹到這個程度以上就吃不下去，咬下去會被刺傷。 */
@@ -297,6 +307,28 @@ export class World {
   constructor(seed = 1, config: Partial<WorldConfig> = {}) {
     this.rng = mulberry32(seed)
     Object.assign(this.config, config)
+  }
+
+  /** 一天裡的時刻 0..1（0 午夜、0.5 正午）。 */
+  get phase(): number {
+    return dayPhase(this.time)
+  }
+
+  /** 日照 0（夜）..1（白天）。 */
+  get light(): number {
+    return daylight(this.phase)
+  }
+
+  /** 這種生物現在醒著（夜行性的白天休息、日行性的晚上休息）。 */
+  awake(sp: Species): boolean {
+    if (sp.active === 'night') return this.light < 0.6
+    if (sp.active === 'day') return this.light > 0.4
+    return true
+  }
+
+  /** 現在的棲息深度範圍：會洄游的生物晚上浮到表層。 */
+  depthRange(sp: Species): [number, number] {
+    return [sp.migrate && this.light < 0.5 ? 0 : sp.minDepth, sp.maxDepth]
   }
 
   getFish(id: number): Fish | undefined {
@@ -546,7 +578,11 @@ export class World {
   private think(f: Fish, sp: Species): void {
     const sense = Math.min(70, 10 + f.size * 4)
     const near = this.grid.query(f.x, f.y, sense, this.queryBuf)
-    const canHunt = sp.hunter && f.restTime <= 0
+    const awake = this.awake(sp)
+    const canHunt = sp.hunter && f.restTime <= 0 && awake
+    // 水母不會逃，只是隨波漂
+    const drifter = sp.group === 'jelly'
+    const inker = hasTrait(sp, 'ink')
     const ambush = hasTrait(sp, 'ambush')
     /** 伏擊型的魚只在獵物進入這個距離時才出擊。 */
     const strike = f.size * 3 + 5
@@ -589,6 +625,9 @@ export class World {
         }
         if (close && shocker && f.cooldown <= 0) this.discharge(f)
       }
+      // 頭足類被追近了就噴墨
+      if (dangerous && inker && f.cooldown <= 0 && f.stun <= 0 && d < f.size * 2 + o.size * 0.8)
+        this.squirt(f, o)
       if (dangerous && hasTrait(osp, 'lure') && o.size > f.size * 2.5) {
         // 小魚被深海魚的發光誘餌吸引，不把牠當成危險
         if (d < lureD && d < 10 + o.size * 2.5) {
@@ -597,7 +636,7 @@ export class World {
         }
         continue
       }
-      if (dangerous) {
+      if (dangerous && !drifter) {
         if (d < threatD) {
           threatD = d
           threat = o
@@ -680,8 +719,13 @@ export class World {
         dirY = dirY * 0.4 + ay / al + (cy / co) * 0.5 + sy * 1.5
       }
       speed = sp.speed * (sp.school ? 0.5 : 0.4)
-      // 伏擊型的魚平常幾乎不動，靜靜等獵物上門
+      // 伏擊型的魚平常幾乎不動，靜靜等獵物上門；不是活動時段就找地方休息
       if (ambush) speed = sp.speed * 0.06
+      if (!awake) speed = sp.speed * 0.08
+      if (drifter) {
+        dirY += Math.sin(this.time * 0.7 + f.id) * 0.6
+        speed = sp.speed * 0.6
+      }
     }
 
     let len = Math.hypot(dirX, dirY) || 1
@@ -697,10 +741,19 @@ export class World {
       if (caveFish && !hasRoof(column(f.x + f.wanderDir * 25))) f.wanderDir = -f.wanderDir
     } else if (f.targetId < 0) {
       // 追獵物時不管偏好的深度
-      if (f.y > -sp.minDepth - 2) dirY -= 0.8
-      else if (f.y < -sp.maxDepth) dirY += 0.8
+      const [minD, maxD] = this.depthRange(sp)
+      if (f.y > -minD - 2) dirY -= 0.8
+      else if (f.y < -maxD) dirY += 0.8
     }
-    if (f.y < lo + 2 + f.size) dirY += 1.5
+    if (sp.bottom && f.targetId < 0 && !(threat && threatD < sense * 0.7)) {
+      // 底棲：貼著海床爬或趴著
+      dirY = clamp((lo + f.size * 0.45 - f.y) * 0.6, -1.5, 1.5)
+      if (lo + f.size * 3 < f.y) {
+        // 離海床太遠（被追上來、剛生成）：休息中也要先沉回去
+        dirY -= 1
+        speed = Math.max(speed, sp.speed * 0.6)
+      }
+    } else if (f.y < lo + 2 + f.size) dirY += 1.5
     if (f.y > hi - 1 - f.size * 0.4) dirY -= 1.5
     if (f.blocked) {
       // 撞到岩壁或洞口太窄：掉頭
@@ -795,6 +848,46 @@ export class World {
       }
     }
     if (best) f.targetId = best.id
+  }
+
+  /** 噴墨：墨汁擋住掠食者的視線，牠跟丟了；自己往反方向衝刺。 */
+  private squirt(f: Fish, from: Fish): void {
+    const sp = SPECIES[f.species]!
+    f.cooldown = 7
+    f.dash = 0.9
+    f.dashCooldown = 2
+    const dx = f.x - from.x
+    const dy = f.y - from.y
+    const d = Math.hypot(dx, dy) || 1
+    f.dx = (dx / d) * sp.speed
+    f.dy = (dy / d) * sp.speed
+    f.targetId = -1
+    this.events.push({ type: 'ink', x: f.x, y: f.y, size: f.size, playerId: from.playerId })
+    for (const o of this.grid.query(f.x, f.y, 6 + f.size * 4, this.queryBuf)) {
+      if (o.targetId === f.id && o.playerId === null) {
+        o.targetId = -1
+        o.restTime = 2.5
+      }
+    }
+  }
+
+  /** 咬到還能噴墨的頭足類：牠噴墨逃走，咬的一方眼前一黑、愣一下。回傳 true 表示沒被吃掉。 */
+  private inked(e: Fish, o: Fish): boolean {
+    if (!hasTrait(SPECIES[o.species]!, 'ink') || o.cooldown > 0 || e.size > o.size * 5) return false
+    e.stun = Math.max(e.stun, 0.5)
+    e.targetId = -1
+    if (e.playerId === null) e.restTime = 3
+    this.squirt(o, e)
+    return true
+  }
+
+  /** 被咬的螳螂蝦、槍蝦一拳打回去：咬的一方受傷彈開。回傳 true 表示沒被吃掉。 */
+  private punched(e: Fish, o: Fish, events: WorldEvent[]): boolean {
+    if (!hasTrait(SPECIES[o.species]!, 'punch') || o.cooldown > 0 || e.size > o.size * 10)
+      return false
+    o.cooldown = 3
+    this.prick(e, o, events, 'punch')
+    return true
   }
 
   /** 被咬的盲鰻噴出黏液：咬牠的魚被噎住麻痺，盲鰻趁機溜走。回傳 true 表示沒被吃掉。 */
@@ -895,6 +988,8 @@ export class World {
           break
         }
         if (this.slimed(e, o, events)) break
+        if (this.inked(e, o)) break
+        if (this.punched(e, o, events)) break
         this.eat(e, o, events)
         if (!isPlayer) break
       }
@@ -902,7 +997,7 @@ export class World {
   }
 
   /** e 咬到膨脹的河豚 o：被刺傷、往後彈開；玩家的魚會縮小一點。 */
-  private prick(e: Fish, o: Fish, events: WorldEvent[]): void {
+  private prick(e: Fish, o: Fish, events: WorldEvent[], kind: HurtKind = 'spike'): void {
     if (e.hurtTimer > 0 || e.shield > 0) return
     e.hurtTimer = 1.2
     e.stun = e.playerId !== null ? 0.35 : 0.8
@@ -915,12 +1010,12 @@ export class World {
     e.targetId = -1
     if (e.playerId !== null) e.size = Math.max(0.6, e.size * 0.88)
     else e.restTime = 4
-    o.puffTimer = Math.max(o.puffTimer, 2)
+    if (kind === 'spike') o.puffTimer = Math.max(o.puffTimer, 2)
     events.push({
       type: 'hurt',
       fishId: e.id,
       playerId: e.playerId,
-      kind: 'spike',
+      kind,
       sourceSpecies: o.species,
       x: e.x,
       y: e.y,
@@ -1055,21 +1150,23 @@ export class World {
     if (hi - lo < 3) return 0
     const cave = hi < 0
     const y = clamp(wantY, lo + 1.5, hi - 1.5)
-    // 靠近海面時偶爾換成一群海鳥
-    if (!cave && anchor.y > -80 && this.rng() < 0.07)
+    // 靠近海面時偶爾換成一群海鳥（晚上少很多）
+    if (!cave && anchor.y > -80 && this.rng() < 0.07 * (0.15 + 0.85 * this.light))
       return this.spawnBirds(anchor, x, anywhere, anchors)
     const biome = cave ? caveBiomeAt(x) : biomeAt(x)
-    const species = this.pickSpecies(-y, anchor.size, cave ? hi - lo : 0, biome)
+    const species = this.pickSpecies(-y, anchor.size, cave ? hi - lo : 0, biome, hi - lo, -lo)
     if (species < 0) return 0
     const sp = SPECIES[species]!
     const group = sp.school ? 4 + Math.floor(this.rng() * 9) : 1
     const dir = this.rng() < 0.5 ? -1 : 1
     const spread = Math.min(1 + sp.size * 2, cave ? (hi - lo) * 0.4 : Infinity)
+    // 底棲的放在海床上
+    const baseY = sp.bottom ? lo + sp.size * 0.5 : y
     let n = 0
     for (let i = 0; i < group; i++) {
       const fx = x + (this.rng() - 0.5) * spread * 2
-      const fy = y + (this.rng() - 0.5) * spread
-      const size = sp.size * (0.8 + this.rng() * 0.4)
+      const fy = baseY + (sp.bottom ? this.rng() * 0.5 : (this.rng() - 0.5) * spread)
+      const size = sizeAt(sp, this.rng())
       // 散開後落在岩層另一側、擠不下，或跑進玩家的雷達範圍就不要
       if (this.fits(size, fx, fy) !== (cave ? 2 : 1)) continue
       const sy = clamp(fy, span[0], span[1])
@@ -1104,26 +1201,43 @@ export class World {
       const fx = x + (this.rng() - 0.5) * 12
       const fy = 4 + this.rng() * 8 + sp.size * 2
       if (!anywhere && this.nearAnyPlayer(fx, fy, anchors)) continue
-      this.spawnFish(species, fx, fy, sp.size * (0.85 + this.rng() * 0.3))
+      this.spawnFish(species, fx, fy, sizeAt(sp, this.rng()))
       n++
     }
     return n
   }
 
-  private pickSpecies(depth: number, playerSize: number, caveHeight = 0, biome?: Biome): number {
+  /**
+   * room 是那裡水域的高度，大型生物要擠得進去；floorDepth 是海床的深度，底棲生物看的是它。
+   */
+  private pickSpecies(
+    depth: number,
+    playerSize: number,
+    caveHeight = 0,
+    biome?: Biome,
+    room = Infinity,
+    floorDepth = depth,
+  ): number {
     let total = 0
     const weights: number[] = []
+    const night = 1 - this.light
     for (const sp of SPECIES) {
       let w = 0
+      const [minD, maxD] = this.depthRange(sp)
+      const d = sp.bottom ? floorDepth : depth
       const habitatOk =
         caveHeight > 0
-          ? sp.size * 1.3 < caveHeight && (sp.habitat === 'cave' || depth <= sp.maxDepth)
-          : sp.habitat !== 'cave' && depth >= sp.minDepth && depth <= sp.maxDepth
+          ? sp.size * 1.3 < caveHeight && (sp.habitat === 'cave' || d <= maxD)
+          : sp.habitat !== 'cave' && d >= minD && d <= maxD && sp.minSize * 1.2 < room
       if (sp.spawnWeight > 0 && habitatOk && sp.habitat !== 'air') {
         const rel = sp.size / playerSize
         w = sp.spawnWeight * (rel < 0.08 ? 0.4 : rel < 0.9 ? 1.6 : rel < 3 ? 1 : 0.6)
         // 洞窟裡以洞穴魚為主
         if (caveHeight > 0) w *= sp.habitat === 'cave' ? 4 : 0.35
+        // 夜行性的晚上出來得多；日行性的晚上躲起來
+        if (sp.active === 'night') w *= 0.3 + 1.7 * night
+        else if (sp.active === 'day') w *= 1 - 0.7 * night
+        if (sp.migrate && night > 0.5) w *= 1.5
         // 生態域：偏好的地方多、其他地方少（或完全沒有）
         if (sp.biomes && biome) {
           if (sp.biomes.includes(biome)) w *= 4

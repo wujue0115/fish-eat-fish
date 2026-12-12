@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { SpatialHash } from '../spatialHash'
 import { SPECIES } from '../species'
 import { column, floorY, hasRoof, seabedY, SPAWN_POINT, waterSpan } from '../terrain'
+import { DAY_LENGTH } from '../daylight'
 import { growSize, sonarRange, touchesBody, World } from '../world'
 
 const sardine = SPECIES.findIndex((s) => s.key === 'sardine')
-const shark = SPECIES.findIndex((s) => s.key === 'shark')
+const shark = SPECIES.findIndex((s) => s.key === 'great-white')
 const key = (k: string) => SPECIES.findIndex((s) => s.key === k)
 
 /** 不自動補魚的空世界，方便控制場景。 */
@@ -277,9 +278,9 @@ describe('World', () => {
     expect(big.poison).toBe(0)
   })
 
-  it('電鰻被大魚靠近會放電，讓對方麻痺', () => {
+  it('電鰩被大魚靠近會放電，讓對方麻痺', () => {
     const w = emptyWorld()
-    const eel = SPECIES.findIndex((s) => s.key === 'glow-eel')
+    const eel = SPECIES.findIndex((s) => s.key === 'electric-ray')
     const p = w.addPlayer('p1', { x: 0, y: -20 })
     p.size = 3
     p.shield = 0
@@ -382,6 +383,77 @@ describe('World', () => {
       died = w.step(1 / 60).some((e) => e.type === 'playerDied')
     }
     expect(died).toBe(false)
+  })
+
+  it('生成的生物體型落在牠的體長範圍裡，而且大小不一', () => {
+    const w = new World(7)
+    w.addPlayer('p1')
+    w.step(1 / 60)
+    const sizes = new Map<number, number[]>()
+    for (const f of w.fish) {
+      if (f.playerId !== null) continue
+      const sp = SPECIES[f.species]!
+      expect(f.size).toBeGreaterThanOrEqual(sp.minSize - 1e-9)
+      expect(f.size).toBeLessThanOrEqual(sp.maxSize + 1e-9)
+      sizes.set(f.species, [...(sizes.get(f.species) ?? []), f.size])
+    }
+    const varied = [...sizes.values()].some((l) => new Set(l).size > 1)
+    expect(varied).toBe(true)
+  })
+
+  it('底棲的螃蟹會回到海床上', () => {
+    const w = emptyWorld()
+    const p = w.addPlayer('p1', { x: SPAWN_POINT.x, y: -5 })
+    p.shield = 1e9
+    const x = SPAWN_POINT.x + 30
+    const floor = floorY(x)
+    const crab = w.spawnFish(key('swimming-crab'), x, floor + 6, 0.5, 1)
+    for (let i = 0; i < 600; i++) w.step(1 / 60)
+    expect(crab.y - floorY(crab.x)).toBeLessThan(1.5)
+  })
+
+  it('咬到軟絲時牠會噴墨逃走，不會被吃掉', () => {
+    const w = emptyWorld()
+    const p = w.addPlayer('p1', { x: 0, y: -20 })
+    p.size = 1.5
+    p.shield = 0
+    const squid = w.spawnFish(key('reef-squid'), p.x + 0.6, p.y, 0.6, 1)
+    squid.vx = 0
+    let inked = false
+    for (let i = 0; i < 10 && !inked; i++) {
+      const ev = w.step(1 / 60, new Map([['p1', { x: 1, y: 0, boost: false }]]))
+      inked = ev.some((e) => e.type === 'ink')
+    }
+    expect(inked).toBe(true)
+    expect(squid.alive).toBe(true)
+  })
+
+  it('咬到螳螂蝦會被一拳打傷、體型縮小', () => {
+    const w = emptyWorld()
+    const p = w.addPlayer('p1', { x: 0, y: -20 })
+    p.size = 1
+    p.shield = 0
+    const mantis = w.spawnFish(key('mantis-shrimp'), p.x + 0.5, p.y, 0.4, 1)
+    mantis.vx = 0
+    const ev = w.step(1 / 60, new Map([['p1', { x: 1, y: 0, boost: false }]]))
+    expect(ev.some((e) => e.type === 'hurt' && e.kind === 'punch')).toBe(true)
+    expect(mantis.alive).toBe(true)
+    expect(p.size).toBeLessThan(1)
+  })
+
+  it('夜行性的生物晚上才醒著，會洄游的晚上浮到表層', () => {
+    const w = emptyWorld()
+    const reefShark = SPECIES[key('whitetip-reef')]!
+    const lantern = SPECIES[key('lanternfish')]!
+    // 開局是早上
+    expect(w.light).toBeGreaterThan(0.9)
+    expect(w.awake(reefShark)).toBe(false)
+    expect(w.depthRange(lantern)[0]).toBe(lantern.minDepth)
+    // 走到半夜
+    w.time = DAY_LENGTH * 0.7
+    expect(w.light).toBeLessThan(0.1)
+    expect(w.awake(reefShark)).toBe(true)
+    expect(w.depthRange(lantern)[0]).toBe(0)
   })
 
   it('離岸越遠海越深，最深處超過兩千公尺', () => {
