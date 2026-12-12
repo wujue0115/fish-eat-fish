@@ -17,6 +17,7 @@ import {
   type Biome,
   biomeAt,
   caveBiomeAt,
+  caveDarkness,
   caveForksIn,
   waterBiomeAt,
   column,
@@ -1866,7 +1867,7 @@ export class World {
     ] as const
     let species = -1
     if (!cave && this.rng() < lerp(0.02, 0.2, danger)) species = this.pickSpecies(...args, true)
-    if (species < 0) species = this.pickSpecies(...args)
+    if (species < 0) species = this.pickSpecies(...args, false, cave ? caveDarkness(x) : 0)
     if (species < 0) return 0
     const sp = SPECIES[species]!
     const group = groupSize(sp, this.rng)
@@ -1941,6 +1942,8 @@ export class World {
     sizeLimit = Infinity,
     /** 只挑吃得下玩家的掠食者（大洋性的也能出現在特化的生態域）。 */
     onlyThreats = false,
+    /** 離洞口多深（0..1）：越深處，沒有眼睛的洞穴生物越多，靠視覺的越少。 */
+    dark = 0,
   ): number {
     let total = 0
     const weights: number[] = []
@@ -1978,6 +1981,8 @@ export class World {
         if (rel < 0.9 && rel > 0.1) w *= 1 / smallScale(playerSize) ** 2
         // 洞窟裡以洞穴魚為主
         if (caveHeight > 0) w *= sp.habitat === 'cave' ? 4 : 0.35
+        // 洞口的微光區還有一般的洞穴魚；完全黑暗的深處幾乎只剩眼睛退化的生物
+        if (caveHeight > 0) w *= sp.body.eyeless ? lerp(0.15, 3, dark) : lerp(1, 0.3, dark)
         // 日夜（陽光照得到的兩百公尺內才分）：夜行性的白天幾乎看不到、晚上大量出來；
         // 日行性的相反。玩家想找某種生物，就得挑對時間
         const lit = smoothstep(260, 160, depth)
