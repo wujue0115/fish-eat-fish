@@ -1,7 +1,7 @@
 import { profileHalfHeight, snoutReach } from './bodyShape'
 import { dayPhase, daylight } from './daylight'
 import { bigEnoughToEat, dangerAt, eatsFish, growthCapAt, preyRatio, sizeLimitAt } from './threat'
-import { clamp, lerp, mulberry32, smoothstep } from './math'
+import { clamp, hash2, lerp, mulberry32, smoothstep } from './math'
 import { hasTrait, PACE, PLAYER_SPECIES, sizeAt, SPECIES, type Species } from './species'
 import { SpatialHash } from './spatialHash'
 import { ESCAPES } from './escape'
@@ -88,6 +88,9 @@ export interface Fish {
   rare: boolean
   /** 正在追的獵物 id，-1 表示沒有。 */
   targetId: number
+  /** 餓著的大魚在遠處（玩家雷達範圍內）盯上的玩家 id，-1 表示沒有；與已經盯了幾秒。 */
+  stalkId: number
+  stalkTime: number
   playerId: string | null
   stamina: number
   /** 體力用光了：要回到 TIRED_RECOVER 才能再衝刺。 */
@@ -294,6 +297,14 @@ export type WorldEvent =
 export type HurtKind = 'spike' | 'venom' | 'shock' | 'slime' | 'punch' | 'bump'
 
 const THINK_INTERVAL = 0.15
+/** 餓著的大魚每秒有多少機率注意到雷達範圍內的玩家，開始遠遠地盯著、慢慢游過去。 */
+const STALK_CHANCE = 0.04
+/** 同一位玩家最多同時被幾條魚遠遠盯著。 */
+const STALK_MAX = 2
+/** 盯太久還沒靠近就失去興趣（秒）。 */
+const STALK_GIVE_UP = 45
+/** 盯著玩家的路上，附近有別的獵物時每秒被引開的機率。 */
+const STALK_DISTRACT = 0.15
 /** 膨脹到這個程度以上就吃不下去，咬下去會被刺傷。 */
 export const PUFF_GUARD = 0.4
 /** 中毒時的速度倍率。 */
@@ -704,7 +715,11 @@ export class World {
     | { what: 'legend'; species: number; at: number; playerId: string }
     | null = null
 
+  /** 世界的亂數種子。 */
+  private readonly seed: number
+
   constructor(seed = 1, config: Partial<WorldConfig> = {}) {
+    this.seed = seed
     this.rng = mulberry32(seed)
     Object.assign(this.config, config)
   }
@@ -765,6 +780,8 @@ export class World {
       fleeing: false,
       rare: false,
       targetId: -1,
+      stalkId: -1,
+      stalkTime: 0,
       playerId: null,
       stamina: 1,
       tired: false,
@@ -892,6 +909,7 @@ export class World {
       f.dy = -f.dy
       f.wanderDir = f.vx < 0 ? -1 : 1
       f.targetId = -1
+      f.stalkId = -1
     }
 
     this.rebuildGrid()
@@ -1105,6 +1123,64 @@ export class World {
     }
   }
 
+  /**
+   * 每條魚、每個時刻固定的亂數 0..1（salt 區分用途）。不動共用的亂數序列，
+   * 加新的行為不會改變其他行為的隨機結果。
+   */
+  private roll(f: Fish, salt: number): number {
+    return hash2(f.id, Math.floor(this.time / THINK_INTERVAL), this.seed * 8 + salt)
+  }
+
+  /**
+   * 餓著的大魚遠遠盯著的玩家：已經盯著的就繼續（離開雷達範圍、吃不下了、盯太久就放棄），
+   * 還沒盯的偶爾注意到雷達範圍內最近、吃得下的玩家。able 是這條魚現在能不能獵食。
+   */
+  private stalkTarget(f: Fish, sp: Species, able: boolean): Fish | null {
+    if (!able || f.rare || sp.habitat === 'cave') {
+      f.stalkId = -1
+      return null
+    }
+    if (f.stalkId >= 0) {
+      const t = this.byId.get(f.stalkId)
+      f.stalkTime += THINK_INTERVAL
+      if (
+        t &&
+        t.alive &&
+        t.playerId !== null &&
+        canEat(f, t) &&
+        habitatAllows(sp, t.x, t.y) &&
+        Math.hypot(t.x - f.x, t.y - f.y) <= sonarRange(t.size) * 1.2 &&
+        f.stalkTime <= STALK_GIVE_UP
+      )
+        return t
+      // 跟丟了或沒耐心了：晃一陣子再說
+      if (f.stalkTime > STALK_GIVE_UP) f.restTime = 10 + this.roll(f, 2) * 10
+      f.stalkId = -1
+      return null
+    }
+    // 正在追別的魚就專心追，不會分心去盯玩家
+    if (f.targetId >= 0 && this.byId.get(f.targetId)?.playerId == null) return null
+    if (this.roll(f, 1) >= STALK_CHANCE * THINK_INTERVAL) return null
+    let best: Fish | null = null
+    let bestD = Infinity
+    for (const ps of this.players.values()) {
+      const p = ps.alive ? this.byId.get(ps.fishId) : undefined
+      if (!p || !p.alive || p.y >= 0 || !canEat(f, p) || !habitatAllows(sp, p.x, p.y)) continue
+      const d = Math.hypot(p.x - f.x, p.y - f.y)
+      if (d > sonarRange(p.size) || d >= bestD) continue
+      let watchers = 0
+      for (const o of this.fish) if (o.stalkId === p.id) watchers++
+      if (watchers >= STALK_MAX) continue
+      best = p
+      bestD = d
+    }
+    if (best) {
+      f.stalkId = best.id
+      f.stalkTime = 0
+    }
+    return best
+  }
+
   private think(f: Fish, sp: Species): void {
     const sense = senseRange(sp, f.size)
     const near = this.grid.query(f.x, f.y, sense, this.queryBuf)
@@ -1241,6 +1317,19 @@ export class World {
     }
     const fleeing = threat !== null && threatD < fleeD
     f.fleeing = fleeing
+    // 餓著的大魚會在遠處（玩家雷達看得到的範圍）盯上玩家，慢慢游過去，靠近了才加速追；
+    // 路上附近有別的獵物，就可能被吸引過去，不再盯著玩家
+    let stalk = fleeing ? null : this.stalkTarget(f, sp, canHunt && !ambush && !drifter)
+    if (
+      stalk &&
+      prey &&
+      prey !== stalk &&
+      prey.playerId === null &&
+      this.roll(f, 3) < STALK_DISTRACT * THINK_INTERVAL
+    ) {
+      f.stalkId = -1
+      stalk = null
+    }
     let hiding = false
     if (fleeing && threat) {
       dirX = f.x - threat.x
@@ -1260,6 +1349,34 @@ export class World {
         hiding = esc.hide && panic
       }
       f.targetId = -1
+    } else if (stalk) {
+      const d = Math.hypot(stalk.x - f.x, stalk.y - f.y)
+      const lead = Math.min(1, d / sp.speed)
+      const [hx, hy] = heading(f)
+      const tip = snoutReach(sp) * f.size * 0.8
+      dirX = stalk.x + stalk.vx * lead - (f.x + hx * tip)
+      dirY = stalk.y + stalk.vy * lead - (f.y + hy * tip)
+      // 遠處：用巡游速度慢慢游過去；游進玩家畫面附近才加速，到了攻擊距離全速撲上去
+      const near = d < screenHalfWidth(stalk.size) * 1.5
+      const attacking = d <= attackRange(f.size)
+      const cruise = (sp.speed * sp.cruise) / Math.max(sp.burst, 1e-3)
+      speed = attacking ? sp.speed : near ? Math.max(cruise, sp.speed * 0.55) : cruise
+      if (near) {
+        if (f.targetId !== stalk.id) f.chaseTime = 0
+        f.targetId = stalk.id
+        f.chaseTime += THINK_INTERVAL
+        if ((hasTrait(sp, 'dash') || ambush) && f.dashCooldown <= 0 && attacking) {
+          f.dash = 0.6
+          f.dashCooldown = 4
+        }
+        // 靠近後追太久還是會累，讓玩家有機會逃掉
+        if (f.chaseTime > 9) {
+          f.restTime = 6
+          f.chaseTime = 0
+          f.targetId = -1
+          f.stalkId = -1
+        }
+      } else f.targetId = -1
     } else if (prey) {
       const lead = Math.min(1, preyD / sp.speed)
       // 用嘴巴（吻端）去對準獵物，不是用身體中心，否則會繞著獵物打轉
@@ -1283,6 +1400,7 @@ export class World {
         f.restTime = 6
         f.chaseTime = 0
         f.targetId = -1
+        f.stalkId = -1
       }
     } else if (lure) {
       // 游向誘餌的光點
@@ -1335,8 +1453,8 @@ export class World {
       // 在洞窟裡：洞穴魚不出洞，其他魚不在意深度
       // 前方快到洞口（沒有岩頂了）就掉頭
       if (caveFish && !hasRoof(column(f.x + f.wanderDir * 25))) f.wanderDir = -f.wanderDir
-    } else if (f.targetId < 0) {
-      // 追獵物時不管偏好的深度
+    } else if (f.targetId < 0 && !stalk) {
+      // 追獵物（或盯著玩家）時不管偏好的深度
       const [minD, maxD] = this.depthRange(sp)
       if (f.y > -minD - 2) dirY -= 0.8
       else if (f.y < -maxD) dirY += 0.8

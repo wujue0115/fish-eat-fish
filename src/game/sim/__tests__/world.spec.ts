@@ -4,7 +4,17 @@ import { SPECIES } from '../species'
 import { column, floorY, hasRoof, inBlueHole, seabedY, SPAWN_POINT, waterSpan } from '../terrain'
 import { snoutReach } from '../bodyShape'
 import { DAY_LENGTH } from '../daylight'
-import { growSize, PLAYER_START_SIZE, playerSpeed, spawnRange, touchesBody, World } from '../world'
+import {
+  growSize,
+  PLAYER_START_SIZE,
+  playerSpeed,
+  screenHalfWidth,
+  senseRange,
+  sonarRange,
+  spawnRange,
+  touchesBody,
+  World,
+} from '../world'
 
 const sardine = SPECIES.findIndex((s) => s.key === 'sardine')
 const shark = SPECIES.findIndex((s) => s.key === 'great-white')
@@ -74,6 +84,49 @@ describe('World', () => {
     expect(attackSpeed).toBeGreaterThan(approachSpeed * 1.5)
     expect(died).toBe(true)
     expect(w.playerFish('p1')).toBeUndefined()
+  })
+
+  it('餓著的大魚會在雷達範圍內遠遠盯上玩家，慢慢游過去，靠近才加速', () => {
+    const w = emptyWorld()
+    const p = w.addPlayer('p1', { x: 2000, y: -30 })
+    p.shield = 0
+    // 大一點的玩家雷達看得比較遠，鯊魚在雷達內、但還在牠自己的視野外
+    p.size = 3
+    const far = sonarRange(p.size) * 0.95
+    const hunter = w.spawnFish(shark, p.x - far, p.y, 9, 1)
+    expect(far).toBeGreaterThan(senseRange(SPECIES[shark]!, hunter.size))
+    hunter.restTime = 0
+    const hold = (f: typeof p) => {
+      f.x = f.px
+      f.y = f.py
+      f.vx = f.vy = 0
+    }
+    // 先把鯊魚定在原地：遲早會注意到雷達範圍內的玩家
+    let noticed = false
+    for (let i = 0; i < 60 * 120 && !noticed; i++) {
+      w.step(1 / 60)
+      hold(p)
+      hold(hunter)
+      noticed = hunter.stalkId === p.id
+    }
+    expect(noticed).toBe(true)
+    // 放開之後朝玩家游過去：遠處慢，靠近了才加速
+    let farSpeed = 0
+    let nearSpeed = 0
+    let towards = true
+    for (let i = 0; i < 60 * 30 && !nearSpeed; i++) {
+      w.step(1 / 60)
+      hold(p)
+      const d = Math.hypot(p.x - hunter.x, p.y - hunter.y)
+      if (hunter.stalkId !== p.id) continue
+      if (d > screenHalfWidth(p.size) * 1.6) {
+        farSpeed ||= Math.hypot(hunter.dx, hunter.dy)
+        towards &&= hunter.dx > 0
+      } else if (hunter.targetId === p.id) nearSpeed = Math.hypot(hunter.dx, hunter.dy)
+    }
+    expect(farSpeed).toBeGreaterThan(0)
+    expect(towards).toBe(true)
+    expect(nearSpeed).toBeGreaterThan(farSpeed)
   })
 
   it('剛出生有保護，不會被吃', () => {
