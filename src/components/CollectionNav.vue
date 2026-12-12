@@ -87,11 +87,7 @@ h2 {
 .seg {
   flex: 1;
   display: flex;
-  gap: 4px;
-  padding: 4px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.06);
+  gap: 6px;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -105,7 +101,7 @@ h2 {
   padding: 0 14px;
   border: none;
   border-radius: 7px;
-  background: none;
+  background: rgba(255, 255, 255, 0.06);
   color: var(--ink-2);
   font: inherit;
   font-size: 14px;
@@ -156,8 +152,7 @@ h2 {
   }
   .seg {
     min-width: 0;
-    gap: 2px;
-    padding: 3px;
+    gap: 4px;
   }
   .seg button {
     flex: 1;

@@ -89,6 +89,8 @@ onBeforeUnmount(() => window.removeEventListener('pointerdown', onDown, true))
   top: calc(14px + var(--safe-t));
   right: calc(14px + var(--safe-r));
   z-index: 20;
+  display: flex;
+  gap: 8px;
 }
 .settings.beside {
   position: relative;
@@ -96,21 +98,16 @@ onBeforeUnmount(() => window.removeEventListener('pointerdown', onDown, true))
   right: auto;
   pointer-events: auto;
 }
-.map-btn {
-  position: absolute;
-  top: 0;
-  right: 48px;
-  width: 40px;
-  height: 40px;
-  border-radius: 9px;
+.map-btn,
+.gear {
+  width: 44px;
+  height: 44px;
+  background: var(--glass);
   box-shadow: none;
 }
-.gear {
-  width: 40px;
-  height: 40px;
-  border-radius: 9px;
-  box-shadow: none;
-  transition: transform 0.3s ease;
+.map-btn:hover,
+.gear:hover {
+  background: var(--glass-strong);
 }
 .gear.on {
   color: var(--accent-ink);
@@ -118,8 +115,9 @@ onBeforeUnmount(() => window.removeEventListener('pointerdown', onDown, true))
 }
 .menu {
   position: absolute;
-  top: 48px;
+  top: 52px;
   right: 0;
+  background: var(--glass-strong);
   min-width: 180px;
   padding: 6px;
   border-radius: 14px;
@@ -190,26 +188,7 @@ onBeforeUnmount(() => window.removeEventListener('pointerdown', onDown, true))
   transform: translateX(16px);
 }
 
-.settings {
-  display: flex;
-  padding: 3px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--glass-strong);
-  backdrop-filter: var(--blur);
-  gap: 2px;
-}
-.map-btn,
-.gear {
-  position: static;
-  border: none;
-  background: transparent;
-}
-.menu {
-  top: 52px;
-  background: var(--glass-strong);
-  backdrop-filter: var(--blur);
-}
+
 .row {
   min-height: 44px;
   box-sizing: border-box;
