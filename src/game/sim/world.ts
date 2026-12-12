@@ -477,25 +477,31 @@ const BIRD_DIVE_MAX = 6
 
 /** 小地圖（雷達）看得到的半徑：大約畫面寬度的三、四倍，只預告附近的動靜。 */
 export function sonarRange(size: number): number {
-  return (40 + size * 5) * smallScale(size)
+  return SONAR_SCREENS * screenHalfWidth(size)
+}
+
+/** 雷達的半徑是幾個（電腦畫面的）半寬。 */
+const SONAR_SCREENS = 3.5
+
+/** 電腦橫向畫面的半寬（遊戲單位），跟著鏡頭的縮放。 */
+export function screenHalfWidth(size: number): number {
+  return 5.25 * viewScale(size)
 }
 
 /**
- * 魚只在這個半徑外生成：剛好在畫面外一點（跟著鏡頭的縮放），
- * 生成的魚很快就會游進畫面，不會憑空出現在眼前，畫面也不會空蕩蕩的。
+ * 魚只在這個半徑外生成：在雷達範圍外，雷達上不會突然冒出點來；
+ * 魚游進雷達、再游進畫面，一路都看得到。
  */
 export function spawnRange(size: number): number {
-  return 8.4 * viewScale(size)
+  return sonarRange(size) + 0.3 * screenHalfWidth(size)
 }
 
 export interface WorldConfig {
-  /** 每位玩家周圍維持多少條魚。 */
+  /** 每位玩家周圍（到生成帶外緣）維持多少條魚，再乘上這片海養得起的比例。 */
   targetPopulation: number
-  /** 生成帶的內緣在雷達範圍外再多這麼遠。 */
-  spawnMargin: number
-  /** 生成帶的寬度。 */
+  /** 生成帶的寬度（幾個畫面半寬）。 */
   spawnBand: number
-  /** 超出生成帶再遠多少就回收。 */
+  /** 超出生成帶再遠多少就回收（幾個畫面半寬）。 */
   despawnExtra: number
 }
 
@@ -503,10 +509,9 @@ export class World {
   readonly fish: Fish[] = []
   readonly players = new Map<string, PlayerState>()
   readonly config: WorldConfig = {
-    targetPopulation: 85,
-    spawnMargin: 2,
-    spawnBand: 45,
-    despawnExtra: 20,
+    targetPopulation: 100,
+    spawnBand: 1.4,
+    despawnExtra: 1,
   }
   time = 0
 
@@ -645,10 +650,10 @@ export class World {
   /** 某體型玩家周圍的生成範圍：[內半徑, 外半徑, 回收半徑]。 */
   populationRadii(size: number): [number, number, number] {
     const c = this.config
-    const k = smallScale(size)
-    const min = spawnRange(size) + c.spawnMargin * k
-    const max = min + c.spawnBand * k
-    return [min, max, max + c.despawnExtra * k]
+    const hw = screenHalfWidth(size)
+    const min = spawnRange(size)
+    const max = min + c.spawnBand * hw
+    return [min, max, max + c.despawnExtra * hw]
   }
 
   step(dt: number, inputs: ReadonlyMap<string, PlayerInput> = new Map()): WorldEvent[] {
@@ -1472,9 +1477,9 @@ export class World {
       if (f.playerId !== null) continue
       let keep = false
       for (const a of anchors) {
-        const [, pop, des] = this.populationRadii(a.size)
-        const cx = a.x + this.lookAhead(a, pop)
-        if ((f.x - cx) ** 2 + (f.y - a.y) ** 2 <= des * des) {
+        // 以玩家為中心回收：一定在雷達範圍外才消失
+        const des = this.populationRadii(a.size)[2]
+        if ((f.x - a.x) ** 2 + (f.y - a.y) ** 2 <= des * des) {
           keep = true
           break
         }
@@ -1486,8 +1491,9 @@ export class World {
     const { targetPopulation } = this.config
     for (const a of anchors) {
       const pop = this.populationRadii(a.size)[1]
-      // 數魚群時的中心往玩家游的方向偏：身後被甩掉的魚不算，前方才會一直補魚
-      const cx = a.x + this.lookAhead(a, pop)
+      // 以玩家為中心數：身後還沒回收的魚也算，游得快時前方才不會越補越擠
+      // （補的魚仍偏向前方，見 spawnAround）
+      const cx = a.x
       let count = 0
       // 附近已經有哪些物種、幾群：同一種已經在附近的，就少放一點（真實的海裡不會每種都好幾群）
       const present = new Map<number, number>()
@@ -1528,7 +1534,8 @@ export class World {
       const sp = SPECIES[species]
       if (!sp || (eatsFish(sp) && sp.maxSize * preyRatio(sp) >= a.size)) continue
       const side = this.rng() < 0.5 ? -1 : 1
-      const x = a.x + side * sonarRange(a.size) * 0.8
+      // 放在雷達外，游進雷達時才看得到
+      const x = a.x + side * spawnRange(a.size)
       const [lo, hi] = waterSpan(x, a.y, span)
       if (hi < 0 || hi - lo < sp.size * 2) continue
       const y = clamp(
@@ -1559,11 +1566,6 @@ export class World {
     return false
   }
 
-  /** 玩家游動時，魚群範圍的中心往前偏多少。 */
-  private lookAhead(a: Fish, pop: number): number {
-    return clamp(a.vx * 8, -pop * 0.6, pop * 0.6)
-  }
-
   /** (x, y) 是不是離任何一位玩家太近（在生成半徑裡）。 */
   private nearAnyPlayer(x: number, y: number, anchors: readonly Fish[]): boolean {
     for (const a of anchors) {
@@ -1582,13 +1584,13 @@ export class World {
     const minR = anywhere ? (3 + anchor.size) * smallScale(anchor.size) : spawnMin
     const ahead = Math.abs(anchor.vx) > 1 ? Math.sign(anchor.vx) : 0
     const side = ahead !== 0 && this.rng() < 0.75 ? ahead : this.rng() < 0.5 ? -1 : 1
-    let x = anchor.x + side * (minR + this.rng() * (pop - minR))
+    const x = anchor.x + side * (minR + this.rng() * (pop - minR))
     // 上下不要散太開：大部分的魚在玩家附近的水層，畫面裡才看得到
     const wantY = anchor.y + (this.rng() * 2 - 1) * pop * 0.3
     const [lo, hi] = waterSpan(x, wantY, span)
     if (hi - lo < 3) return 0
     const cave = hi < 0
-    let y = clamp(wantY, lo + 1.5, hi - 1.5)
+    const y = clamp(wantY, lo + 1.5, hi - 1.5)
     // 靠近海面時偶爾換成一群海鳥（晚上少很多；真實的海鳥數量比魚少得多）
     if (!cave && anchor.y > -80 && this.rng() < 0.025 * (0.15 + 0.85 * this.light))
       return this.spawnBirds(anchor, x, anywhere, anchors)
@@ -1614,14 +1616,6 @@ export class World {
     if (species < 0) species = this.pickSpecies(...args)
     if (species < 0) return 0
     const sp = SPECIES[species]!
-    // 吃得下玩家的掠食者放得比一般的魚遠（約兩倍），玩家才有時間看到警告、逃開
-    // （底棲的伏擊型不追人，留在原地）
-    if (eatsFish(sp) && sp.maxSize * preyRatio(sp) >= anchor.size && !cave && !sp.bottom) {
-      x = anchor.x + side * (Math.max(minR, spawnMin) * 2 + this.rng() * pop * 0.4)
-      const [lo2, hi2] = waterSpan(x, y, span)
-      if (hi2 < 0 || hi2 - lo2 < 3) return 0
-      y = clamp(y, lo2 + 1.5, hi2 - 1.5)
-    }
     const group = groupSize(sp, this.rng)
     if (this.present) this.present.set(species, (this.present.get(species) ?? 0) + 1)
     const dir = this.rng() < 0.5 ? -1 : 1
@@ -1713,8 +1707,9 @@ export class World {
         // 3 m 剩兩成，10 m 的大鯨不到一成
         const rarity =
           Math.min(1, (1 / sp.size) ** 0.9) / (1 + (this.present?.get(weights.length) ?? 0) * 1.2)
+        // 比玩家小很多的（不到一成二長）幾乎不放：對玩家沒意義，只會讓畫面變雜
         w =
-          fits * rarity * sp.spawnWeight * (rel < 0.08 ? 0.4 : rel < 0.9 ? 1.6 : rel < 3 ? 1 : 0.6)
+          fits * rarity * sp.spawnWeight * (rel < 0.12 ? 0.03 : rel < 0.9 ? 1.6 : rel < 3 ? 1 : 0.6)
         // 越大的群游物種，成群出現的機會越少（50 公分以下照常，1 m 剩六成多，3 m 剩三成多）
         if (sp.school) w *= clamp((1 / sp.size) ** 0.6, 0.3, 1)
         // 難度：出生點附近（danger 低）吃得下你的掠食者較少、小魚多；
