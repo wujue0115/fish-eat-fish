@@ -83,46 +83,108 @@ function blob(detail: number, displace: (v: THREE.Vector3) => void): THREE.Buffe
 
 const c = (hex: number) => new THREE.Color(hex)
 
-/** 有葉片的海草：彎曲的莖＋交錯生長的葉子，從深綠漸層到亮綠。 */
+/**
+ * 一片柔軟的葉片（長 len、最寬 width，底部在原點、沿 +y 長）：兩端收尖、
+ * 往一側彎、邊緣有波浪皺褶。正反兩面都有，從背面看也不會只剩外框。
+ */
+function ribbon(len: number, width: number, bend: number, ruffle: number, seed: number) {
+  const g = new THREE.PlaneGeometry(1, 1, 2, 10).translate(0, 0.5, 0)
+  const pos = g.getAttribute('position')
+  for (let i = 0; i < pos.count; i++) {
+    const u = pos.getX(i) * 2
+    const v = pos.getY(i)
+    // 葉基窄、中段最寬、葉尖收成一點
+    const w = width * Math.pow(Math.sin(Math.PI * (0.1 + 0.9 * v)), 0.65) * 0.5
+    pos.setXYZ(
+      i,
+      u * w + bend * v * v * len,
+      v * len,
+      Math.sin(v * 13 + seed) * Math.abs(u) * w * ruffle,
+    )
+  }
+  g.computeVertexNormals()
+  return twoSided(g)
+}
+
+/** 單面的薄片補上反面（反過來的三角形、相反的法線）。 */
+function twoSided(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const front = g.index ? g.toNonIndexed() : g
+  front.deleteAttribute('uv')
+  const back = front.clone()
+  const pos = back.getAttribute('position')
+  const nor = back.getAttribute('normal')
+  for (let i = 0; i < pos.count; i += 3) {
+    for (const a of [pos, nor]) {
+      const x = a.getX(i + 1)
+      const y = a.getY(i + 1)
+      const z = a.getZ(i + 1)
+      a.setXYZ(i + 1, a.getX(i + 2), a.getY(i + 2), a.getZ(i + 2))
+      a.setXYZ(i + 2, x, y, z)
+    }
+  }
+  for (let i = 0; i < nor.count; i++) nor.setXYZ(i, -nor.getX(i), -nor.getY(i), -nor.getZ(i))
+  const g2 = mergeGeometries([front, back])
+  if (!g2) throw new Error('無法合併葉片')
+  return g2
+}
+
+/**
+ * 巨藻：細長柔軟的莖（橄欖褐色），沿途交錯長出又長又窄、邊緣起皺的葉片，
+ * 每片葉子基部有一顆小氣囊把它浮起來，頂端幾片葉子順著水流往旁邊拖。
+ */
 export function kelpGeometry(height: number, seed: number): THREE.BufferGeometry {
   const rand = mulberry32(seed)
-  const base = c(0x2b6a35)
-  const tip = c(0x9ad86e)
-  const leafBase = c(0x3f8a3c)
-  const gradient = (y: number) => base.clone().lerp(tip, Math.min(1, y / height))
+  const stipeBase = c(0x3f4419)
+  const stipeTop = c(0x6d6f27)
+  const bladeBase = c(0x5d6a22)
+  const bladeTip = c(0xb9b24a)
+  const bladder = c(0xc7a64a)
+  const lean = rand() < 0.5 ? -1 : 1
   const pts: THREE.Vector3[] = []
-  for (let i = 0; i <= 8; i++) {
-    const t = i / 8
+  for (let i = 0; i <= 10; i++) {
+    const t = i / 10
     pts.push(
       new THREE.Vector3(
-        Math.sin(t * 2.2 + seed) * 0.4 * t,
+        (Math.sin(t * Math.PI * 1.4 + seed) * 0.3 + lean * t * t * 0.5) * Math.min(1, t * 3),
         t * height,
-        Math.cos(t * 1.7 + seed) * 0.25 * t,
+        Math.sin(t * 2.3 + seed) * 0.12 * t,
       ),
     )
   }
   const curve = new THREE.CatmullRomCurve3(pts)
   const parts = [
     part(
-      new THREE.TubeGeometry(curve, Math.ceil(height * 1.5), 0.05 + height * 0.004, 5, false),
-      (_x, y) => gradient(y),
+      new THREE.TubeGeometry(curve, Math.ceil(height * 2), 0.03 + height * 0.0015, 5, false),
+      (_x, y) => stipeBase.clone().lerp(stipeTop, Math.min(1, y / height)),
     ),
+    // 抓住岩石的根（固著器）
+    part(new THREE.SphereGeometry(0.16, 7, 4).scale(1, 0.45, 1), stipeBase),
   ]
-  const scale = Math.pow(height / 12, 0.35)
+  const scale = Math.pow(height / 12, 0.3)
   let side = rand() < 0.5 ? 1 : -1
-  for (let y = 0.9; y < height - 0.4; y += 0.75 + rand() * 0.45) {
-    const t = y / height
+  const addBlade = (t: number, angle: number, lenK: number) => {
     const p = curve.getPointAt(t)
-    const len = (0.55 + Math.sin(Math.PI * Math.min(1, t * 1.15)) * 0.65) * scale
-    const leaf = new THREE.SphereGeometry(1, 6, 4)
-    leaf.scale(len * 0.3, len, 0.06)
-    leaf.translate(0, len * 0.85, 0)
-    leaf.rotateZ(side * (0.55 + rand() * 0.35))
-    leaf.rotateY(rand() * Math.PI)
-    leaf.translate(p.x, p.y, p.z)
-    const leafColor = leafBase.clone().lerp(tip, t)
-    parts.push(part(leaf, leafColor))
+    const len = (0.75 + rand() * 0.45) * lenK * scale
+    const blade = ribbon(len, len * (0.2 + rand() * 0.07), side * 0.15, 0.35, rand() * 9)
+    blade.rotateZ(-side * angle)
+    // 大致面向鏡頭（側視遊戲），只轉一點點有立體感
+    blade.rotateY((rand() - 0.5) * 0.9)
+    blade.translate(p.x, p.y, p.z)
+    const col = bladeBase.clone().lerp(bladeTip, Math.min(1, t * 0.8 + rand() * 0.2))
+    parts.push(
+      part(blade, (_x, y) => col.clone().lerp(bladeTip, Math.min(1, (y - p.y) / len) * 0.35)),
+    )
+    parts.push(part(ball(0.04 * scale + 0.02, p, 6, 4), bladder))
+  }
+  for (let y = 0.7; y < height - 0.6; y += 0.35 + rand() * 0.3) {
+    const t = y / height
+    addBlade(t, 0.35 + rand() * 0.35, 0.8 + Math.sin(Math.PI * Math.min(1, t * 1.1)) * 0.5)
     side = -side
+  }
+  // 頂端的葉冠：幾片長葉順著水流往同一邊拖
+  for (let i = 0; i < 4; i++) {
+    side = lean
+    addBlade(1 - i * 0.03, 0.9 + i * 0.25, 1.3)
   }
   return merge(parts)
 }
@@ -418,26 +480,28 @@ export function urchinGeometry(seed: number): THREE.BufferGeometry {
   return merge(parts)
 }
 
-/** 一叢海草：細長、會擺動的葉片。 */
+/** 一叢海草：細長柔軟、微微彎垂的帶狀葉片（正反兩面），從深綠到嫩綠。 */
 export function seagrassGeometry(seed: number): THREE.BufferGeometry {
   const rand = mulberry32(seed)
-  const base = c(0x3f8f3a)
-  const tip = c(0xb5e07a)
+  const base = c(0x2f6e33)
+  const tip = c(0x9fd06a)
   const parts: THREE.BufferGeometry[] = []
-  const n = 9 + Math.floor(rand() * 6)
+  const n = 10 + Math.floor(rand() * 6)
   for (let i = 0; i < n; i++) {
-    const h = 0.6 + rand() * 1.1
-    const blade = new THREE.PlaneGeometry(0.07, h, 1, 4).translate(0, h / 2, 0)
-    const pos = blade.getAttribute('position')
-    const bend = (rand() - 0.5) * 0.6
-    for (let j = 0; j < pos.count; j++) {
-      const y = pos.getY(j) / h
-      pos.setX(j, pos.getX(j) * (1 - y * 0.7) + bend * y * y)
-    }
-    blade.rotateY(rand() * Math.PI)
-    blade.translate((rand() - 0.5) * 0.6, 0, (rand() - 0.5) * 0.6)
-    blade.computeVertexNormals()
-    parts.push(part(blade, (_x, y) => base.clone().lerp(tip, Math.min(1, y / 1.5))))
+    const h = 0.5 + rand() * 1.1
+    const blade = ribbon(h, 0.05 + rand() * 0.025, (rand() - 0.5) * 0.5, 0.15, rand() * 9)
+    blade.rotateZ((rand() - 0.5) * 0.5)
+    blade.rotateY((rand() - 0.5) * 1.2)
+    blade.translate((rand() - 0.5) * 0.5, 0, (rand() - 0.5) * 0.5)
+    const shade = 0.85 + rand() * 0.15
+    parts.push(
+      part(blade, (_x, y) =>
+        base
+          .clone()
+          .lerp(tip, Math.min(1, y / 1.4))
+          .multiplyScalar(shade),
+      ),
+    )
   }
   return merge(parts)
 }

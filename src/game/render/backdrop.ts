@@ -82,14 +82,45 @@ function fillStrip(
   attr.needsUpdate = true
 }
 
-/** 剪影海草：細長、尖端收窄、帶一點彎度的葉片。 */
+/**
+ * 剪影海藻（單位寬 1、高 1，放上去時再拉長）：細細的、輕輕扭動的莖，
+ * 兩側交錯長著往上斜的長葉。
+ */
 function bladeGeometry(): THREE.BufferGeometry {
-  const g = new THREE.PlaneGeometry(1, 1, 1, 8).translate(0, 0.5, 0)
-  const pos = g.getAttribute('position')
-  for (let i = 0; i < pos.count; i++) {
-    const y = pos.getY(i)
-    pos.setX(i, pos.getX(i) * (1 - y * 0.85) + Math.sin(y * 2.5) * 0.6)
+  const pos: number[] = []
+  const stemX = (y: number) => Math.sin(y * 4.2) * 0.12 * y + y * y * 0.25
+  // 莖：一條往上收細的帶子
+  const N = 16
+  for (let i = 0; i < N; i++) {
+    const y0 = i / N
+    const y1 = (i + 1) / N
+    const w0 = 0.05 * (1 - y0 * 0.7)
+    const w1 = 0.05 * (1 - y1 * 0.7)
+    const x0 = stemX(y0)
+    const x1 = stemX(y1)
+    pos.push(x0 - w0, y0, 0, x0 + w0, y0, 0, x1 + w1, y1, 0)
+    pos.push(x0 - w0, y0, 0, x1 + w1, y1, 0, x1 - w1, y1, 0)
   }
+  // 葉子：從莖上往外上方斜長的細長菱形（拉長之後約 30 度）
+  let side = 1
+  let k = 0
+  for (let y = 0.12; y < 0.95; k++) {
+    // 間距、長短不規則，看起來才像長出來的
+    const r = Math.abs(Math.sin(k * 12.9898) * 43758.5453) % 1
+    const x = stemX(y)
+    const len = (0.22 + Math.sin(Math.PI * y) * 0.22) * (0.7 + r * 0.6)
+    const tx = x + side * len
+    const ty = y + 0.06 + len * 0.3
+    const mx = x + side * len * 0.45
+    const my = y + 0.03 + len * 0.15
+    const t = 0.012 + len * 0.02
+    pos.push(x, y, 0, mx, my + t, 0, tx, ty, 0)
+    pos.push(x, y, 0, tx, ty, 0, mx, my - t, 0)
+    side = -side
+    y += 0.07 + r * 0.08
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
   return g
 }
 
@@ -171,7 +202,7 @@ export class Backdrop {
         if (y < -150 || hash2(cx, L.def.seed, 401) > 0.55) continue
         const h = Math.min(lerp(5, 16, hash2(cx, L.def.seed, 402)) * L.def.kelpScale, -y - 2)
         if (h < 2) continue
-        const w = (0.9 + hash2(cx, L.def.seed, 403) * 0.8) * L.def.kelpScale
+        const w = (1.6 + hash2(cx, L.def.seed, 403) * 1.2) * L.def.kelpScale
         const flip = hash2(cx, L.def.seed, 404) < 0.5 ? -1 : 1
         m.compose(p.set(x, y - 0.5, L.def.z + 0.2), q, s.set(w * flip, h, 1))
         L.kelp.setMatrixAt(n++, m)
