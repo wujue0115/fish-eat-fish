@@ -31,6 +31,8 @@ export interface Def {
   active?: 'night' | 'day'
   /** 日夜垂直洄游：晚上從深處浮上表層覓食。 */
   migrate?: boolean
+  /** 傳說生物：平常不出現，條件對了才偶爾現身（見 sim/legends.ts）。 */
+  legend?: boolean
   color: number
   belly: number
   fin: number

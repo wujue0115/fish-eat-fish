@@ -8,6 +8,7 @@ import { DEEP_SEA } from './fauna/deep'
 import { DEEP_MORE } from './fauna/deepMore'
 import { INVERTEBRATES } from './fauna/invertebrates'
 import { ELASMO } from './fauna/elasmo'
+import { LEGENDS } from './fauna/legends'
 import { JELLIES } from './fauna/jellies'
 import { MAMMALS } from './fauna/mammals'
 import { MANGROVE } from './fauna/mangrove'
@@ -302,6 +303,8 @@ export interface Species {
   active?: 'night' | 'day'
   /** 日夜垂直洄游：晚上浮到表層。 */
   migrate: boolean
+  /** 傳說生物。 */
+  legend: boolean
 }
 
 export { DEEP }
@@ -362,6 +365,7 @@ function define(d: Def): Species {
     zone: d.zone,
     active: d.active,
     migrate: d.migrate ?? false,
+    legend: d.legend ?? false,
   }
 }
 
@@ -417,6 +421,8 @@ export const SPECIES: readonly Species[] = [
   ...DEEP_MORE,
   ...INVERTEBRATES,
   ...ELASMO,
+  // 傳說生物放在最後，原本的圖鑑編號都不變
+  ...LEGENDS,
 ].map(define)
 
 export function hasTrait(sp: Species, t: Trait): boolean {

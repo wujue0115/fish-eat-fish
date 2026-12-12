@@ -16,6 +16,7 @@ import {
 import {
   type Biome,
   biomeAt,
+  biomeHere,
   caveBiomeAt,
   caveDarkness,
   caveForksIn,
@@ -23,9 +24,14 @@ import {
   column,
   floorY,
   hasRoof,
+  inCave,
   SPAWN_POINT,
   waterSpan,
 } from './terrain'
+import { baseMods, formOf, formSpecies, type FormId, type Mods, type Skill } from './forms'
+import { relicsIn, type RelicSite } from './relics'
+import { LEGEND_RULES } from './legends'
+import type { PhenomenonKind } from './phenomena'
 
 /**
  * 稀有生物事件：隔幾分鐘，偶爾有一群平常難得一見的大型生物從玩家附近游過。
@@ -51,6 +57,12 @@ export const RARE_EVENTS: readonly { key: string; group: readonly [number, numbe
 ]
 /** 第一次稀有事件最快在開局多久後（秒）。 */
 const RARE_FIRST = 90
+/** 第一次自然奇景最快在開局多久後（秒）。 */
+const PHENOMENON_FIRST = 120
+/** 每隔多久檢查一次傳說生物會不會出現（秒）。 */
+const LEGEND_CHECK = 20
+/** 預兆之後幾秒才發生。 */
+const OMEN_LEAD = 6
 
 /** 所有魚都在 x-y 垂直平面上（側視角），多人同步時每條魚只需要傳 x、y。 */
 export interface Fish {
@@ -118,6 +130,8 @@ export interface Fish {
   /** 上一個模擬步的位置，畫面用來在兩步之間插值，讓移動平滑。 */
   px: number
   py: number
+  /** 玩家的能力倍率（形態加上演化天賦）；其他生物是 null。 */
+  mods: Mods | null
 }
 
 /** 玩家輸入：想前進的方向（長度 ≤ 1）與是否衝刺。多人時這就是要傳給伺服器的封包。 */
@@ -125,6 +139,8 @@ export interface PlayerInput {
   x: number
   y: number
   boost: boolean
+  /** 按下技能鍵（這一步按著就會在冷卻好的時候發動）。 */
+  skill?: boolean
 }
 
 export interface PlayerState {
@@ -132,6 +148,8 @@ export interface PlayerState {
   score: number
   kills: number
   alive: boolean
+  /** 這一局的形態。 */
+  form: FormId
 }
 
 export type WorldEvent =
@@ -205,6 +223,53 @@ export type WorldEvent =
       /** 玩家背著的空貝殼擋下了一次被咬。 */
       type: 'guard'
       playerId: string
+      x: number
+      y: number
+    }
+  | {
+      /** 玩家發動了技能。 */
+      type: 'skill'
+      playerId: string
+      skill: Skill
+      x: number
+      y: number
+    }
+  | {
+      /** 玩家閃過了一口（演化天賦「閃身」）。 */
+      type: 'dodge'
+      playerId: string
+      x: number
+      y: number
+    }
+  | {
+      /** 玩家碰到了一塊遠古遺跡。 */
+      type: 'relic'
+      playerId: string
+      id: number
+      site: RelicSite
+      x: number
+      y: number
+    }
+  | {
+      /** 自然奇景或傳說生物出現前的預兆。 */
+      type: 'omen'
+      playerId: string
+      phenomenon?: PhenomenonKind
+      legend?: number
+    }
+  | {
+      /** 自然奇景開始了。 */
+      type: 'phenomenon'
+      playerId: string
+      kind: PhenomenonKind
+      x: number
+      y: number
+    }
+  | {
+      /** 傳說生物現身。 */
+      type: 'legend'
+      playerId: string
+      species: number
       x: number
       y: number
     }
@@ -481,13 +546,19 @@ export function touchesBody(f: Fish, x: number, y: number, r: number): boolean {
 export function wouldEat(eater: Fish, prey: Fish): boolean {
   if (prey === eater || !prey.alive || !eater.alive) return false
   if (prey.shield > 0 || eater.stun > 0) return false
-  const ratio = eater.playerId !== null ? 0.9 : preyRatio(SPECIES[eater.species]!)
+  const ratio =
+    eater.playerId !== null ? (eater.mods?.mouth ?? 0.9) : preyRatio(SPECIES[eater.species]!)
   if (prey.size > eater.size * ratio) return false
   // 海鳥的嘴和食道有限，只吃得下比自己小很多的魚
   const maxPrey = SPECIES[eater.species]!.maxPreySize
   if (maxPrey !== undefined && prey.size > maxPrey) return false
   // 濾食性的魚只吃很小的東西
-  if (hasTrait(SPECIES[eater.species]!, 'filter') && prey.size > eater.size * 0.08) return false
+  if (
+    eater.playerId === null &&
+    hasTrait(SPECIES[eater.species]!, 'filter') &&
+    prey.size > eater.size * 0.08
+  )
+    return false
   // AI 不吃同類
   if (eater.playerId === null && prey.playerId === null && prey.species === eater.species)
     return false
@@ -587,6 +658,27 @@ export class World {
   private rareTimer = RARE_FIRST
   /** 這一步產生的事件（AI 思考時也會用到）。 */
   private events: WorldEvent[] = []
+  /** 這一局已經被碰過的遺跡（遺跡 id）。 */
+  readonly relicsTaken = new Set<number>()
+  /** 玩家讀完了全部遠古記憶（深淵之母才會出現）。 */
+  loreComplete = false
+  /** 這一局已經出現過的傳說生物（物種 key）。 */
+  readonly legendsMet = new Set<string>()
+  /** 下一次自然奇景的倒數（秒）與傳說生物的檢查倒數。 */
+  private phenomenonTimer = PHENOMENON_FIRST
+  private legendTimer = LEGEND_CHECK
+  /** 已經出現預兆、幾秒後才發生的事。 */
+  private pending:
+    | {
+        what: 'phenomenon'
+        kind: PhenomenonKind
+        x: number
+        y: number
+        at: number
+        playerId: string
+      }
+    | { what: 'legend'; species: number; at: number; playerId: string }
+    | null = null
 
   constructor(seed = 1, config: Partial<WorldConfig> = {}) {
     this.rng = mulberry32(seed)
@@ -671,6 +763,7 @@ export class World {
       leap: 0,
       px: x,
       py: y,
+      mods: null,
     }
     // 不是每隻掠食者都餓著：約一半剛吃飽，要過一陣子才會開始獵食
     if (sp.hunter && this.rng() < 0.5) f.restTime = this.rng() * 40
@@ -679,11 +772,20 @@ export class World {
     return f
   }
 
-  addPlayer(playerId: string, pos: { x: number; y: number } = SPAWN_POINT): Fish {
+  /**
+   * 放一位玩家進海裡。form 是這一局的形態（決定外表與技能），mods 是能力倍率
+   * （不給就是形態的基本值）。
+   */
+  addPlayer(
+    playerId: string,
+    pos: { x: number; y: number } = SPAWN_POINT,
+    form: FormId = 'classic',
+    mods?: Mods,
+  ): Fish {
     const existing = this.playerFish(playerId)
     if (existing) return existing
     const f = this.spawnFish(
-      PLAYER_SPECIES,
+      formSpecies(form) ?? PLAYER_SPECIES,
       pos.x + (this.rng() - 0.5) * 20,
       pos.y,
       PLAYER_START_SIZE,
@@ -692,13 +794,22 @@ export class World {
     f.vx = f.vy = 0
     f.playerId = playerId
     f.shield = SPAWN_SHIELD
-    this.players.set(playerId, { fishId: f.id, score: 0, kills: 0, alive: true })
+    f.restTime = 0
+    f.mods = mods ?? { ...baseMods(), ...formOf(form).mods }
+    this.players.set(playerId, { fishId: f.id, score: 0, kills: 0, alive: true, form })
     return f
   }
 
-  respawnPlayer(playerId: string): Fish {
+  respawnPlayer(playerId: string, form?: FormId, mods?: Mods): Fish {
+    const prev = this.players.get(playerId)?.form
     this.removePlayer(playerId)
-    return this.addPlayer(playerId)
+    return this.addPlayer(playerId, SPAWN_POINT, form ?? prev, mods)
+  }
+
+  /** 換掉玩家的能力倍率（選了新的演化天賦）。 */
+  setMods(playerId: string, mods: Mods): void {
+    const f = this.playerFish(playerId)
+    if (f) f.mods = mods
   }
 
   removePlayer(playerId: string): void {
@@ -751,6 +862,7 @@ export class World {
         // 每兩三分鐘到五分鐘一次；這次附近沒有合適的就晚一點再試
         this.rareTimer = this.rareEvent() ? 150 + this.rng() * 150 : 30
       }
+      this.updateWonders()
     }
     return events
   }
@@ -765,7 +877,7 @@ export class World {
     f.stun = Math.max(0, f.stun - dt)
     f.poison = Math.max(0, f.poison - dt)
     f.hurtTimer = Math.max(0, f.hurtTimer - dt)
-    if (!f.boosting) f.hp = Math.min(1, f.hp + dt * HP_REGEN)
+    if (!f.boosting) f.hp = Math.min(1, f.hp + dt * HP_REGEN * (f.mods?.regen ?? 1))
     f.dash = Math.max(0, f.dash - dt)
     f.dashCooldown = Math.max(0, f.dashCooldown - dt)
     f.cooldown = Math.max(0, f.cooldown - dt)
@@ -777,6 +889,13 @@ export class World {
   private updatePlayer(f: Fish, input: PlayerInput, dt: number): void {
     f.shield = Math.max(0, f.shield - dt)
     this.tickTimers(f, dt)
+    const mods = f.mods ?? baseMods()
+    // 河豚形態鼓起來之後慢慢消下去
+    if (f.puffTimer > 0 || f.puff > 0) {
+      f.puffTimer = Math.max(0, f.puffTimer - dt)
+      f.puff = clamp(f.puff + (f.puffTimer > 0 ? dt * 6 : -dt * 0.8), 0, 1)
+    }
+    if (input.skill && f.cooldown <= 0 && f.stun <= 0 && f.alive) this.useSkill(f)
     let ix = input.x
     let iy = input.y
     const len = Math.hypot(ix, iy)
@@ -791,13 +910,25 @@ export class World {
     if (f.tired && f.stamina >= TIRED_RECOVER) f.tired = false
     const boosting = input.boost && moving && !f.tired && !airborne && f.poison <= 0
     f.boosting = boosting
-    f.stamina = clamp(f.stamina + (boosting ? -dt / 2.5 : dt / 5), 0, 1)
+    f.stamina = clamp(
+      f.stamina + (boosting ? (-dt / 2.5) * mods.drain : (dt / 5) * mods.recover),
+      0,
+      1,
+    )
     if (f.stamina <= 0) f.tired = true
     if (airborne) {
-      // 在空中無法控制，只受重力影響
-      f.vy -= airGravity(f.size) * dt
+      // 在空中無法控制，只受重力影響；飛魚形態按住衝刺可以張開胸鰭滑翔一陣子
+      const gliding = mods.glide && input.boost && f.glide > 0 && f.vy < 0
+      if (gliding) {
+        f.glide = Math.max(0, f.glide - dt)
+        f.vy = Math.max(f.vy - airGravity(f.size) * 0.08 * dt, -1.5)
+        f.vx += (ix * playerSpeed(f.size) * 1.2 - f.vx) * Math.min(1, dt * 0.8)
+      } else {
+        f.vy -= airGravity(f.size) * dt
+      }
       return
     }
+    f.glide = mods.glide ? 3 : 0
     if (f.stun > 0) {
       // 麻痺：無法控制，慢慢停下來
       const k = Math.min(1, dt * 2)
@@ -807,9 +938,12 @@ export class World {
     }
     const speed =
       playerSpeed(f.size) *
+      mods.speed *
       (boosting ? BOOST_MULTIPLIER : 1) *
       (f.poison > 0 ? POISON_SLOW : 1) *
-      (f.haste > 0 ? HASTE_MULTIPLIER : 1)
+      (f.haste > 0 ? HASTE_MULTIPLIER : 1) *
+      (f.dash > 0 ? DASH_MULTIPLIER : 1) *
+      (1 - f.puff * 0.5)
     // 剛落水：順著慣性往下鑽，水的阻力慢慢把魚停下來，之後才恢復控制
     const k = Math.min(1, dt * (f.reentry > 0 ? 1.2 : 3))
     steer(f, ix * speed, iy * speed, k, PLAYER_TURN, dt)
@@ -866,15 +1000,46 @@ export class World {
     steer(f, f.dx * mul, f.dy * mul, k, sp.turnRadius, dt)
   }
 
+  /** 玩家發動形態的技能。 */
+  private useSkill(f: Fish): void {
+    const form = formOf(this.players.get(f.playerId!)?.form)
+    if (!form.skill) return
+    f.cooldown = form.cooldown * (f.mods?.cooldown ?? 1)
+    if (form.skill === 'puff') {
+      f.puffTimer = 3.5
+      this.events.push({ type: 'puff', x: f.x, y: f.y, size: f.size })
+    } else if (form.skill === 'ink') {
+      // 墨汁擋住視線：盯上你的全部跟丟、愣一下；自己往前爆衝
+      f.dash = 1
+      f.stamina = Math.min(1, f.stamina + 0.3)
+      f.tired = false
+      const r = 8 + f.size * 5
+      for (const o of this.grid.query(f.x, f.y, r, this.queryBuf)) {
+        if (o.playerId !== null || !o.alive) continue
+        if (o.targetId === f.id || (o.x - f.x) ** 2 + (o.y - f.y) ** 2 < (r * 0.5) ** 2) {
+          o.targetId = -1
+          o.restTime = Math.max(o.restTime, 3)
+          o.stun = Math.max(o.stun, 0.6)
+        }
+      }
+      this.events.push({ type: 'ink', x: f.x, y: f.y, size: f.size * 1.5, playerId: null })
+    } else {
+      // 放電：身邊體型不比你小太多的全部麻痺
+      this.discharge(f, 0.4, 2.2)
+      f.cooldown = form.cooldown * (f.mods?.cooldown ?? 1)
+    }
+    this.events.push({ type: 'skill', playerId: f.playerId!, skill: form.skill, x: f.x, y: f.y })
+  }
+
   /** 電鰻放電：附近比牠大的魚全部麻痺一陣子。 */
-  private discharge(f: Fish): void {
+  private discharge(f: Fish, minRatio = 0.8, stun = 1.6): void {
     const radius = 6 + f.size * 3
     f.cooldown = 6
     this.events.push({ type: 'shock', x: f.x, y: f.y, radius })
     for (const o of this.grid.query(f.x, f.y, radius, this.queryBuf)) {
-      if (o === f || !o.alive || o.size < f.size * 0.8 || o.shield > 0) continue
+      if (o === f || !o.alive || o.size < f.size * minRatio || o.shield > 0) continue
       if ((o.x - f.x) ** 2 + (o.y - f.y) ** 2 > radius * radius) continue
-      o.stun = 1.6
+      o.stun = stun
       o.targetId = -1
       if (o.playerId === null) o.restTime = 4
       this.events.push({
@@ -926,7 +1091,7 @@ export class World {
       const d = Math.hypot(ox, oy)
       const osp = SPECIES[o.species]!
       // 只怕真的吞得下自己的：體型差不多、嘴巴太小或濾食的大魚都不怕
-      const mouth = o.playerId !== null ? 0.9 : preyRatio(osp)
+      const mouth = o.playerId !== null ? (o.mods?.mouth ?? 0.9) : preyRatio(osp)
       const dangerous =
         f.size <= o.size * mouth &&
         (o.playerId !== null || osp.hunter) &&
@@ -1280,19 +1445,45 @@ export class World {
     return true
   }
 
+  /** 玩家（天賦「閃身」）閃過了這一口：短暫無敵，咬空的一方愣一下。回傳 true 表示沒被吃掉。 */
+  private dodged(e: Fish, o: Fish, events: WorldEvent[]): boolean {
+    const chance = o.mods?.dodge ?? 0
+    if (o.playerId === null || chance <= 0 || this.rng() >= chance) return false
+    o.shield = 1
+    e.stun = Math.max(e.stun, 0.5)
+    e.targetId = -1
+    if (e.playerId === null) e.restTime = Math.max(e.restTime, 3)
+    events.push({ type: 'dodge', playerId: o.playerId, x: o.x, y: o.y })
+    return true
+  }
+
   /** 玩家碰到道具就撿起來生效。 */
   private pickItems(events: WorldEvent[]): void {
-    if (this.items.length === 0) return
     for (const ps of this.players.values()) {
       const f = ps.alive ? this.byId.get(ps.fishId) : undefined
       if (!f || !f.alive) continue
-      const r = f.size * 0.6 + 0.5
+      const r = (f.size * 0.6 + 0.5) * (f.mods?.pickup ?? 1)
       for (const it of this.items) {
         if (!it.alive || (it.x - f.x) ** 2 + (it.y - f.y) ** 2 > r * r) continue
         it.alive = false
         this.applyItem(f, it.kind)
         ps.score += 5
         events.push({ type: 'item', kind: it.kind, playerId: f.playerId!, x: it.x, y: it.y })
+      }
+      // 遠古遺跡：游到石碑旁邊就讀到
+      const rr = f.size * 0.6 + 2
+      for (const relic of relicsIn(f.x - rr, f.x + rr)) {
+        if (this.relicsTaken.has(relic.id)) continue
+        if ((relic.x - f.x) ** 2 + (relic.y - f.y) ** 2 > rr * rr) continue
+        this.relicsTaken.add(relic.id)
+        events.push({
+          type: 'relic',
+          playerId: f.playerId!,
+          id: relic.id,
+          site: relic.site,
+          x: relic.x,
+          y: relic.y,
+        })
       }
     }
     this.removeDeadItems()
@@ -1308,12 +1499,12 @@ export class World {
       const over = Math.max(0, f.size / growthCapAt(f.x, Math.max(0, -f.y)) - 1)
       f.size += (grown - f.size) * Math.exp(-over * 10) * 0.5
     } else if (kind === 'bubbles') {
-      f.haste = HASTE_TIME
+      f.haste = HASTE_TIME * (f.mods?.pickup ?? 1)
       f.stamina = Math.max(f.stamina, 0.6)
     } else if (kind === 'shell') {
       f.guard = true
     } else {
-      f.glowTime = GLOW_TIME
+      f.glowTime = GLOW_TIME * (f.mods?.pickup ?? 1)
     }
   }
 
@@ -1532,6 +1723,7 @@ export class World {
         if (this.inked(e, o)) break
         if (this.punched(e, o, events)) break
         if (this.guarded(e, o, events)) break
+        if (this.dodged(e, o, events)) break
         this.eat(e, o, events)
         if (!isPlayer) break
       }
@@ -1575,7 +1767,7 @@ export class World {
 
   /** e 被 o 弄傷扣血；扣光就死掉（玩家的話算是被 o 殺死）。 */
   private damage(e: Fish, o: Fish, amount: number, events: WorldEvent[]): void {
-    e.hp -= amount
+    e.hp -= amount * (e.mods?.armor ?? 1)
     if (e.hp > 0 || !e.alive) return
     e.hp = 0
     e.alive = false
@@ -1666,7 +1858,7 @@ export class World {
       // 這一帶的食物養不起更大的魚：超過上限後長大的幅度急遽變小
       const grown = growSize(e.size, o.size)
       const over = Math.max(0, e.size / growthCapAt(e.x, Math.max(0, -e.y)) - 1)
-      e.size += (grown - e.size) * Math.exp(-over * 10)
+      e.size += (grown - e.size) * Math.exp(-over * 10) * (e.mods?.growth ?? 1)
     } else {
       // 吃飽了：好一陣子不再獵食（真的掠食者一天只獵幾次）
       e.targetId = -1
@@ -1813,6 +2005,202 @@ export class World {
       return true
     }
     return false
+  }
+
+  /** 第一位活著、在水裡的玩家（自然奇景、傳說生物以她為中心）。 */
+  private wonderAnchor(): { fish: Fish; playerId: string } | null {
+    for (const [id, ps] of this.players) {
+      const f = ps.alive ? this.byId.get(ps.fishId) : undefined
+      if (f && f.alive && f.y < -1) return { fish: f, playerId: id }
+    }
+    return null
+  }
+
+  /** 自然奇景與傳說生物：先有預兆，幾秒後才發生。每 0.25 秒呼叫一次。 */
+  private updateWonders(): void {
+    const p = this.pending
+    if (p) {
+      if (this.time < p.at) return
+      this.pending = null
+      if (p.what === 'phenomenon') this.startPhenomenon(p.kind, p.x, p.y, p.playerId)
+      else this.spawnLegend(p.species, p.playerId)
+      return
+    }
+    this.legendTimer -= 0.25
+    if (this.legendTimer <= 0) {
+      this.legendTimer = LEGEND_CHECK
+      if (this.omenLegend()) return
+    }
+    this.phenomenonTimer -= 0.25
+    if (this.phenomenonTimer <= 0)
+      this.phenomenonTimer = this.omenPhenomenon() ? 170 + this.rng() * 160 : 40
+  }
+
+  /** 看看玩家這裡現在可以發生哪些自然奇景，挑一個發出預兆。 */
+  private omenPhenomenon(): boolean {
+    const a = this.wonderAnchor()
+    if (!a) return false
+    const f = a.fish
+    if (inCave(f.x, f.y)) return false
+    const depth = -f.y
+    const night = this.light < 0.5
+    const floor = biomeAt(f.x)
+    const kinds: PhenomenonKind[] = []
+    if (depth < 250) kinds.push('baitball')
+    if (night && depth < 60 && ['reef', 'rocky', 'kelp', 'meadow'].includes(floor))
+      kinds.push('spawning')
+    if (night && depth < 200) kinds.push('bloom')
+    if (floor === 'vents' && depth > 400) kinds.push('eruption')
+    if (depth > 300) kinds.push('carcass')
+    if (!kinds.length) return false
+    const kind = kinds[Math.floor(this.rng() * kinds.length)]!
+    // 在玩家前方（還不在畫面上）發生
+    const dir = Math.abs(f.vx) > 0.5 ? Math.sign(f.vx) : this.rng() < 0.5 ? -1 : 1
+    const x = f.x + dir * screenHalfWidth(f.size) * 2.2
+    const [lo, hi] = waterSpan(x, f.y, span)
+    if (hi < 0 || hi - lo < 6) return false
+    const y = kind === 'eruption' || kind === 'carcass' ? lo + 4 : clamp(f.y, lo + 3, hi - 3)
+    this.pending = {
+      what: 'phenomenon',
+      kind,
+      x,
+      y,
+      at: this.time + OMEN_LEAD,
+      playerId: a.playerId,
+    }
+    this.events.push({ type: 'omen', playerId: a.playerId, phenomenon: kind })
+    return true
+  }
+
+  /** 在 (x, y) 附近撒一團道具。 */
+  private scatterItems(kind: ItemKind, n: number, x: number, y: number, r: number): void {
+    for (let i = 0; i < n; i++) {
+      const ix = x + (this.rng() - 0.5) * 2 * r
+      const [lo, hi] = waterSpan(ix, y, span)
+      if (hi - lo < 1.5) continue
+      const iy = clamp(y + (this.rng() - 0.5) * r, lo + 0.6, hi - 0.6)
+      this.items.push({ id: this.nextItemId++, kind, x: ix, y: iy, alive: true })
+    }
+  }
+
+  /** 挑一種體型相對玩家在 [lo, hi] 倍之間、這個深度住得下的生物。 */
+  private pickNear(
+    size: number,
+    lo: number,
+    hi: number,
+    depth: number,
+    filter: (sp: Species) => boolean,
+  ): number {
+    const list: number[] = []
+    SPECIES.forEach((sp, i) => {
+      if (i === PLAYER_SPECIES || sp.legend || sp.habitat === 'air' || sp.habitat === 'cave') return
+      if (sp.size < size * lo || sp.size > size * hi) return
+      if (depth < sp.minDepth || depth > sp.maxDepth || !filter(sp)) return
+      list.push(i)
+    })
+    return list.length ? list[Math.floor(this.rng() * list.length)]! : -1
+  }
+
+  /** 在 (x, y) 附近放一群某種生物。 */
+  private crowd(
+    species: number,
+    n: number,
+    x: number,
+    y: number,
+    spread: number,
+    size: number,
+  ): void {
+    const sp = SPECIES[species]!
+    for (let i = 0; i < n; i++) {
+      const fx = x + (this.rng() - 0.5) * spread * 2
+      const fy = y + (this.rng() - 0.5) * spread
+      const s = clamp(sizeAt(sp, this.rng()), sp.minSize, Math.max(sp.minSize, size))
+      if (this.fits(s, fx, fy) !== 1) continue
+      const f = this.spawnFish(species, fx, clamp(fy, span[0], span[1]), s)
+      f.restTime = 0
+    }
+  }
+
+  private startPhenomenon(kind: PhenomenonKind, x: number, y: number, playerId: string): void {
+    const ps = this.players.get(playerId)
+    const a = ps?.alive ? this.byId.get(ps.fishId) : undefined
+    if (!a) return
+    const depth = -y
+    const size = a.size
+    if (kind === 'baitball') {
+      // 一大團吃得下的小魚，再加幾隻圍上來的掠食者
+      const prey = this.pickNear(size, 0.2, 0.6, depth, (sp) => sp.school && !sp.hunter)
+      if (prey >= 0)
+        this.crowd(prey, 45 + Math.floor(this.rng() * 25), x, y, 3 + size * 3, size * 0.6)
+      const hunter = this.pickNear(size, 1.1, 2.5, depth, (sp) => sp.hunter && !sp.bottom)
+      if (hunter >= 0) this.crowd(hunter, 2 + Math.floor(this.rng() * 2), x + 8, y, 6, size * 2.5)
+    } else if (kind === 'spawning') {
+      this.scatterItems('nutrient', 22, x, y, 10 + size * 3)
+      const prey = this.pickNear(size, 0.15, 0.6, depth, (sp) => sp.school && !sp.hunter)
+      if (prey >= 0) this.crowd(prey, 20, x, y, 4 + size * 3, size * 0.6)
+    } else if (kind === 'bloom') {
+      this.scatterItems('glowalgae', 10, x, y, 12 + size * 3)
+      this.scatterItems('nutrient', 8, x, y, 12 + size * 3)
+    } else if (kind === 'eruption') {
+      this.scatterItems('bubbles', 14, x, y + 3, 8 + size * 2)
+      this.scatterItems('nutrient', 6, x, y + 3, 8 + size * 2)
+    } else {
+      this.scatterItems('nutrient', 16, x, y + 1, 8 + size * 2)
+      const scav = this.pickNear(
+        size,
+        0.1,
+        1.2,
+        Math.max(depth, 300),
+        (sp) => sp.biomes?.includes('whalefall') ?? false,
+      )
+      if (scav >= 0) this.crowd(scav, 14, x, y + 2, 6 + size * 2, size)
+    }
+    this.events.push({ type: 'phenomenon', playerId, kind, x, y })
+  }
+
+  /** 玩家所在的地方、時間、體型都對了，就有機會讓一隻傳說生物發出預兆。 */
+  private omenLegend(): boolean {
+    const a = this.wonderAnchor()
+    if (!a) return false
+    const f = a.fish
+    const here = biomeHere(f.x, f.y)
+    const len = f.size / 2
+    for (const rule of LEGEND_RULES) {
+      if (this.legendsMet.has(rule.key)) continue
+      if (rule.lore && !this.loreComplete) continue
+      if (!rule.biomes.includes(here) || -f.y < rule.minDepth || len < rule.minLength) continue
+      if (rule.night && this.light >= 0.5) continue
+      if (this.rng() >= rule.chance) continue
+      const species = SPECIES.findIndex((sp) => sp.key === rule.key)
+      if (species < 0) continue
+      this.legendsMet.add(rule.key)
+      this.pending = { what: 'legend', species, at: this.time + OMEN_LEAD, playerId: a.playerId }
+      this.events.push({ type: 'omen', playerId: a.playerId, legend: species })
+      return true
+    }
+    return false
+  }
+
+  /** 傳說生物從雷達外朝玩家游過來。 */
+  private spawnLegend(species: number, playerId: string): void {
+    const ps = this.players.get(playerId)
+    const a = ps?.alive ? this.byId.get(ps.fishId) : undefined
+    const sp = SPECIES[species]
+    if (!a || !sp) return
+    const size = sizeAt(sp, this.rng())
+    for (const side of this.rng() < 0.5 ? [-1, 1] : [1, -1]) {
+      const x = a.x + side * spawnRange(a.size)
+      const [lo, hi] = waterSpan(x, a.y, span)
+      if (hi - lo < size * 0.4) continue
+      const y = clamp(a.y, lo + size * 0.25, hi - size * 0.25)
+      const f = this.spawnFish(species, x, y, size, -side)
+      f.rare = true
+      f.restTime = sp.hunter ? 6 : 0
+      f.wanderDir = -side
+      f.vx = -side * topSpeed(sp, size) * 0.3
+      this.events.push({ type: 'legend', playerId, species, x, y })
+      return
+    }
   }
 
   /** (x, y) 是不是離任何一位玩家太近（在生成半徑裡）。 */

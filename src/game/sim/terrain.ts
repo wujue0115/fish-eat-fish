@@ -37,8 +37,22 @@ function fbm2(x: number, z: number, octaves: number, salt: number): number {
  * 世界是一個垂直切面：x 往左右無限延伸，y 往下為負。
  * 地形全由 x 決定（雜訊＋格子雜湊），所以不用存地圖，走多遠都能即時算出來，回頭看也一樣。
  */
-/** 出生點：陽光淺海，水深約 8 公尺。 */
+/**
+ * 出生點：預設是陽光淺海，水深約 8 公尺。選了別的出生地（紅樹林、海藻林……）時會搬過去，
+ * 難度與成長上限都以這裡為中心往外算（見 threat.ts）。
+ */
 export const SPAWN_POINT = { x: 0, y: -8 }
+
+/** 把出生點搬到 (x, y)。 */
+export function setSpawnPoint(x: number, y: number): void {
+  SPAWN_POINT.x = x
+  SPAWN_POINT.y = y
+}
+
+/** 地形以外也要跟著地圖種子變的隨機值（遺跡的位置等）：0..1。 */
+export function mapHash(ix: number, salt: number): number {
+  return hash2(ix, 0, salt)
+}
 
 /** 出生點附近一定是淺海，讓新手先在陽光淺海長大。 */
 const SAFE_HALF = 450
@@ -571,6 +585,13 @@ const THEME_BIOME: Readonly<Record<CaveTheme, CaveBiome>> = {
   ice: 'icecave',
   sea: 'seacave',
   glow: 'glowcave',
+}
+
+/** x 所在的洞窟的兩端（不在洞窟範圍裡就是 null）。 */
+export function caveBounds(x: number): { x0: number; x1: number } | null {
+  const cave = caveInCell(Math.floor(x / CAVE_CELL))
+  if (!cave || x <= cave.x0 || x >= cave.x1) return null
+  return { x0: cave.x0, x1: cave.x1 }
 }
 
 /** 洞窟裡的生態域：看洞窟的種類，洞室裡則是晶洞、大洞室或地底海。 */

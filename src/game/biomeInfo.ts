@@ -44,7 +44,8 @@ export const DEX_BIOME_NAMES: Readonly<Record<DexBiome, string>> = {
 export const BIOME_MEMBERS: ReadonlyMap<DexBiome, readonly string[]> = (() => {
   const map = new Map<DexBiome, string[]>()
   SPECIES.forEach((sp, i) => {
-    if (i === PLAYER_SPECIES) return
+    // 傳說生物不算在生態域的收集進度裡（另外有傳說的頁面）
+    if (i === PLAYER_SPECIES || sp.legend) return
     for (const b of sp.biomes?.length ? sp.biomes : (['any'] as const)) {
       const list = map.get(b) ?? []
       list.push(sp.key)
