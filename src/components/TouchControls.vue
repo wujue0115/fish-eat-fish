@@ -93,7 +93,6 @@ onBeforeUnmount(() => {
           :style="{ transform: `translate(${knob.x}px, ${knob.y}px)` }"
         />
       </div>
-      <div v-else class="joy-hint">按住拖曳來游動，拖出圈外就衝刺</div>
     </div>
   </div>
 </template>
