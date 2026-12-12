@@ -100,7 +100,7 @@ export class Game {
 
   /** 從選單進入遊戲。 */
   begin(): void {
-    this.sfx.resume()
+    void this.sfx.resume().then(() => this.sfx.open())
     const f = this.world.playerFish(LOCAL_ID)
     if (f) f.shield = SPAWN_SHIELD
     this.active = true
@@ -108,7 +108,7 @@ export class Game {
   }
 
   respawn(): void {
-    this.sfx.resume()
+    void this.sfx.resume().then(() => this.sfx.open())
     this.world.respawnPlayer(LOCAL_ID)
     this.active = true
     this.controls.enabled = true
