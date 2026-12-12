@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import type { Controls } from '@/game/input/controls'
 import { clamp } from '@/game/sim/math'
 
@@ -123,10 +123,42 @@ function onUp(e: PointerEvent): void {
   syncBoost()
 }
 
-onBeforeUnmount(() => {
+/** 放開所有觸控：搖桿歸零、不衝刺、不放技能。 */
+function releaseAll(): void {
+  joy.id = -1
+  joy.dx = joy.dy = 0
   props.controls.setJoystick(0, 0)
   props.controls.setTouchBoost(false)
   props.controls.setTouchSkill(false)
+}
+
+/**
+ * 保險：iOS Safari 有時候不送 pointerup / pointercancel（跳出拷貝選單、從邊緣滑出控制中心、
+ * 切到別的 App），搖桿就會卡在按著的狀態，魚一直往前游。
+ * 手指全部離開螢幕、頁面被切走或失去焦點時，一律當成放開。
+ */
+function onTouchEnd(e: TouchEvent): void {
+  if (e.touches.length === 0) releaseAll()
+}
+function onHidden(): void {
+  if (document.visibilityState === 'hidden') releaseAll()
+}
+
+onMounted(() => {
+  window.addEventListener('touchend', onTouchEnd, true)
+  window.addEventListener('touchcancel', onTouchEnd, true)
+  window.addEventListener('blur', releaseAll)
+  window.addEventListener('pagehide', releaseAll)
+  document.addEventListener('visibilitychange', onHidden)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('touchend', onTouchEnd, true)
+  window.removeEventListener('touchcancel', onTouchEnd, true)
+  window.removeEventListener('blur', releaseAll)
+  window.removeEventListener('pagehide', releaseAll)
+  document.removeEventListener('visibilitychange', onHidden)
+  releaseAll()
 })
 </script>
 

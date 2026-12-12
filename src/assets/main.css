@@ -43,6 +43,22 @@ body,
   -webkit-tap-highlight-color: transparent;
 }
 
+/*
+ * 遊戲畫面不能選取文字：iPhone 長按或連點時會跳出「拷貝」選單和放大鏡，
+ * 還會把正在按的觸控取消掉。只有輸入框可以選。
+ */
+* {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+input,
+textarea {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
 button {
   font: inherit;
   color: inherit;
