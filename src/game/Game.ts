@@ -4,7 +4,7 @@ import { GameRenderer } from './render/renderer'
 import { clamp } from './sim/math'
 import { PLAYER_SPECIES, realLength, SPECIES } from './sim/species'
 import { clockText } from './sim/daylight'
-import { threatOf, type Threat } from './sim/threat'
+import { threatOf } from './sim/threat'
 import { BIOME_NAMES, biomeHere, inCave, zoneIndexAt, type Biome } from './sim/terrain'
 import {
   PLAYER_START_SIZE,
@@ -129,15 +129,9 @@ function moodFor(biome: Biome, depth: number): MoodName {
 }
 
 /** 雷達上各種生物的顏色：只分兩種，紅色是吃得下你的，其他都是白色。 */
-const SONAR_COLORS: Record<Threat, string> = {
-  prey: 'rgba(255, 255, 255, 0.92)',
-  neutral: 'rgba(255, 255, 255, 0.92)',
-  hunter: 'rgba(255, 255, 255, 0.92)',
-  poison: 'rgba(255, 255, 255, 0.92)',
-  'eats-you': '#ff4a4a',
-}
-/** 畫的順序：無害的在下面，危險的蓋在上面。 */
-const SONAR_ORDER: readonly Threat[] = ['neutral', 'prey', 'poison', 'hunter', 'eats-you']
+/** 雷達上吃得下你的是紅點，其他都是白點。 */
+const SONAR_WHITE = 'rgba(255, 255, 255, 0.92)'
+const SONAR_RED = '#ff4a4a'
 const STEP = 1 / 60
 
 export class Game {
@@ -342,8 +336,9 @@ export class Game {
     if (this.hudTimer <= 0 && focus) {
       this.hudTimer = 0.1
       this.pushHud(focus)
-      this.drawSonar(focus)
     }
+    // 雷達每一幀都畫，點才會跟著魚順順地移動
+    if (focus) this.drawSonar(focus)
   }
 
   /** 依所在位置換背景音樂的氣氛；被盯上、開始衝刺、附近有海鳥時播提示音。 */
@@ -505,41 +500,30 @@ export class Game {
       ctx.arc(r, r, (r - 2) * k, 0, Math.PI * 2)
       ctx.stroke()
     }
-    // 轉動的掃描光
-    const sweep = (performance.now() / 1000) * 3.2
-    if (typeof ctx.createConicGradient === 'function') {
-      const g = ctx.createConicGradient(sweep, r, r)
-      g.addColorStop(0, 'rgba(94, 230, 216, 0.28)')
-      g.addColorStop(0.18, 'rgba(94, 230, 216, 0)')
-      g.addColorStop(1, 'rgba(94, 230, 216, 0)')
-      ctx.fillStyle = g
-      ctx.fillRect(0, 0, size, size)
-    }
-
     const range = sonarRange(me.size)
     const scale = (r - 4) / range
-    // 紅色是吃得下你的，其他都是白色；
-    // 點的大小照體型（看得出比你大多少），危險的畫在最上層
-    for (const pass of SONAR_ORDER) {
-      for (const f of this.world.fish) {
-        if (f === me) continue
-        const dx = f.x - me.x
-        const dy = f.y - me.y
-        if (dx * dx + dy * dy > range * range) continue
-        const t = threatOf(f, me)
-        if (t !== pass) continue
-        ctx.fillStyle = SONAR_COLORS[t]
-        ctx.beginPath()
-        ctx.arc(
-          r + dx * scale,
-          r - dy * scale,
-          clamp(f.size * scale * 0.55, 1.3, r * 0.3),
-          0,
-          Math.PI * 2,
-        )
-        ctx.fill()
-      }
+    // 紅色是吃得下你的，其他都是白色；點的大小照體型（看得出比你大多少）。
+    // 每隻魚只判斷一次，同色的點合成一條路徑一次畫完，危險的（紅）畫在最上層
+    const white = new Path2D()
+    const red = new Path2D()
+    const r2 = range * range
+    const maxDot = r * 0.3
+    for (const f of this.world.fish) {
+      if (f === me) continue
+      const dx = f.x - me.x
+      const dy = f.y - me.y
+      if (dx * dx + dy * dy > r2) continue
+      const x = r + dx * scale
+      const y = r - dy * scale
+      const rad = clamp(f.size * scale * 0.55, 1.3, maxDot)
+      const path = threatOf(f, me) === 'eats-you' ? red : white
+      path.moveTo(x + rad, y)
+      path.arc(x, y, rad, 0, Math.PI * 2)
     }
+    ctx.fillStyle = SONAR_WHITE
+    ctx.fill(white)
+    ctx.fillStyle = SONAR_RED
+    ctx.fill(red)
     // 海面
     ctx.strokeStyle = 'rgba(200, 240, 255, 0.5)'
     ctx.beginPath()
