@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
-import { PLAYER_SPECIES, SPECIES, type Species } from '@/game/sim/species'
-import { DEX_INFO, DEX_ZONES, TRAIT_INFO } from '@/game/dexInfo'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { type Group, PLAYER_SPECIES, SPECIES, type Species } from '@/game/sim/species'
+import { DEX_ZONES, dexZone, GROUP_NAMES, lengthText, TRAIT_INFO } from '@/game/dexInfo'
 import { speciesPortraits } from '@/game/render/portraits'
 import { useGameStore } from '@/stores/game'
 
@@ -26,19 +26,40 @@ const entries = computed<Entry[]>(() =>
       sp,
       seen: store.dex.seen.includes(sp.key),
       eaten: store.dex.eaten[sp.key] ?? 0,
-      zone: DEX_ZONES[DEX_INFO[sp.key]?.zone ?? 0]!,
+      zone: DEX_ZONES[dexZone(sp)]!,
     })),
 )
 const found = computed(() => entries.value.filter((e) => e.seen).length)
 
-// 肖像在下一個畫格才渲染，讓圖鑑先顯示出來
-const portraits = shallowRef<string[]>([])
+/** 分類頁籤：全部，或某一類生物。 */
+const groups = Object.keys(GROUP_NAMES) as Group[]
+const tab = ref<Group | 'all'>('all')
+const grid = useTemplateRef<HTMLElement>('grid')
+watch(tab, () => grid.value?.scrollTo({ top: 0 }))
+const shown = computed(() =>
+  tab.value === 'all' ? entries.value : entries.value.filter((e) => e.sp.group === tab.value),
+)
+function countOf(g: Group): [number, number] {
+  const list = entries.value.filter((e) => e.sp.group === g)
+  return [list.filter((e) => e.seen).length, list.length]
+}
+
+// 肖像分批渲染，讓圖鑑先顯示出來
+const portraits = shallowRef<readonly string[]>([])
 const selected = ref<Entry | null>(null)
+let stopPortraits: (() => void) | null = null
 
 function depthText(sp: Species): string {
   if (sp.habitat === 'cave') return '只在洞窟裡'
   if (sp.habitat === 'air') return '海面上空'
-  return sp.maxDepth >= 4000 ? `${sp.minDepth} m 以下` : `${sp.minDepth}–${sp.maxDepth} m`
+  return sp.maxDepth >= 10000 ? `${sp.minDepth} m 以下` : `${sp.minDepth}–${sp.maxDepth} m`
+}
+
+function activeText(sp: Species): string {
+  if (sp.migrate) return '白天在深處，晚上浮上來'
+  if (sp.active === 'night') return '夜行性'
+  if (sp.active === 'day') return '日行性'
+  return '日夜都活動'
 }
 
 function onKey(e: KeyboardEvent): void {
@@ -50,13 +71,16 @@ onMounted(() => {
   window.addEventListener('keydown', onKey)
   requestAnimationFrame(() => {
     try {
-      portraits.value = speciesPortraits()
+      stopPortraits = speciesPortraits((urls) => (portraits.value = urls))
     } catch {
       // 無法建立額外的 WebGL context 時就不顯示肖像
     }
   })
 })
-onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKey)
+  stopPortraits?.()
+})
 </script>
 
 <template>
@@ -64,7 +88,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     <section class="panel">
       <header>
         <div>
-          <h2>魚類圖鑑</h2>
+          <h2>海洋生物圖鑑</h2>
           <p class="progress">
             已收集 <b>{{ found }}</b> / {{ entries.length }}
             <span class="bar"><i :style="{ width: `${(found / entries.length) * 100}%` }" /></span>
@@ -72,16 +96,24 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         </div>
         <button class="close" aria-label="關閉" @click="emit('close')">✕</button>
       </header>
+      <nav class="tabs">
+        <button :class="{ on: tab === 'all' }" @click="tab = 'all'">
+          全部 <small>{{ found }}/{{ entries.length }}</small>
+        </button>
+        <button v-for="g in groups" :key="g" :class="{ on: tab === g }" @click="tab = g">
+          {{ GROUP_NAMES[g] }} <small>{{ countOf(g)[0] }}/{{ countOf(g)[1] }}</small>
+        </button>
+      </nav>
 
-      <ul class="grid">
-        <li v-for="e in entries" :key="e.sp.key">
+      <ul ref="grid" class="grid">
+        <li v-for="e in shown" :key="e.sp.key">
           <button
             class="card"
             :class="{ locked: !e.seen }"
             :disabled="!e.seen"
             @click="selected = e"
           >
-            <span class="no">No.{{ String(e.no).padStart(2, '0') }}</span>
+            <span class="no">No.{{ String(e.no).padStart(3, '0') }}</span>
             <span class="pic">
               <img v-if="portraits[e.index]" :src="portraits[e.index]" alt="" />
             </span>
@@ -90,18 +122,21 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           </button>
         </li>
       </ul>
-      <p class="foot">吃到一種魚才會把牠收進圖鑑。還沒收集的魚在海裡會發出彩色的光。</p>
+      <p class="foot">
+        吃到一種生物才會把牠收進圖鑑。海裡發紫光的有毒，發黃光的會攻擊，發紅光的吃得下你。
+      </p>
     </section>
 
     <div v-if="selected" class="detail" @click.self="selected = null">
       <article>
         <button class="close" aria-label="返回" @click="selected = null">✕</button>
-        <span class="no">No.{{ String(selected.no).padStart(2, '0') }}</span>
+        <span class="no">No.{{ String(selected.no).padStart(3, '0') }}</span>
         <div class="big-pic">
           <img v-if="portraits[selected.index]" :src="portraits[selected.index]" alt="" />
         </div>
         <h3>{{ selected.sp.name }}</h3>
         <p class="tags">
+          <span>{{ GROUP_NAMES[selected.sp.group] }}</span>
           <span>{{ selected.zone }}</span>
           <span>{{ selected.sp.school ? '成群活動' : '獨自行動' }}</span>
           <span v-if="selected.sp.hunter" class="hunter">掠食者</span>
@@ -109,23 +144,30 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         </p>
         <dl>
           <div>
-            <dt>體長</dt>
-            <dd>{{ selected.sp.size }} m</dd>
+            <dt>{{ selected.sp.group === 'jelly' ? '傘徑' : '體長' }}</dt>
+            <dd>{{ lengthText(selected.sp.length) }}</dd>
           </div>
           <div>
             <dt>出沒深度</dt>
             <dd>{{ depthText(selected.sp) }}</dd>
           </div>
           <div>
-            <dt>最高速度</dt>
-            <dd>{{ selected.sp.speed }} m/s</dd>
+            <dt>活動時段</dt>
+            <dd>{{ activeText(selected.sp) }}</dd>
           </div>
           <div>
             <dt>你吃掉過</dt>
-            <dd>{{ selected.eaten }} 條</dd>
+            <dd>{{ selected.eaten }} 隻</dd>
           </div>
         </dl>
-        <p class="desc">{{ DEX_INFO[selected.sp.key]?.desc }}</p>
+        <section class="desc">
+          <h4>外觀</h4>
+          <p>{{ selected.sp.look }}</p>
+          <h4>習性</h4>
+          <p>{{ selected.sp.habit }}</p>
+          <h4>棲地</h4>
+          <p>{{ selected.sp.home }}</p>
+        </section>
         <ul v-if="selected.sp.traits?.length" class="traits">
           <li v-for="t in selected.sp.traits" :key="t">
             <b>{{ TRAIT_INFO[t].name }}</b
@@ -405,6 +447,44 @@ dd {
   line-height: 1.7;
   text-align: left;
   opacity: 0.92;
+}
+.desc h4 {
+  margin: 10px 0 2px;
+  font-size: 12px;
+  letter-spacing: 0.2em;
+  color: #ffd08a;
+}
+.desc p {
+  margin: 0;
+}
+.tabs {
+  flex: none;
+  display: flex;
+  gap: 6px;
+  padding: 0 22px 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tabs button {
+  flex: none;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(160, 230, 255, 0.22);
+  background: rgba(255, 255, 255, 0.05);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.tabs button.on {
+  background: #ffd08a;
+  border-color: #ffd08a;
+  color: #0a1626;
+  font-weight: 700;
+}
+.tabs small {
+  margin-left: 2px;
+  opacity: 0.7;
 }
 @keyframes fade {
   from {

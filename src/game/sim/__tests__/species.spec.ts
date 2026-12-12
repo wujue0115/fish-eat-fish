@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest'
+import { buildSpeciesGeometry } from '../../render/fishGeometry'
+import { PLAYER_SPECIES, SPECIES, type Species } from '../species'
+
+const CREATURES = SPECIES.filter((_, i) => i !== PLAYER_SPECIES)
+
+/** 不符合條件的物種 key（測試失敗時直接看得到是哪幾種）。 */
+function failing(test: (sp: Species) => boolean): string[] {
+  return CREATURES.filter((sp) => !test(sp)).map((sp) => sp.key)
+}
+
+describe('物種資料', () => {
+  it('至少三百種，key 與名稱都不重複', () => {
+    expect(CREATURES.length).toBeGreaterThanOrEqual(300)
+    expect(new Set(SPECIES.map((s) => s.key)).size).toBe(SPECIES.length)
+    expect(new Set(SPECIES.map((s) => s.name)).size).toBe(SPECIES.length)
+  })
+
+  it('每一種都有體長範圍、深度範圍和圖鑑介紹', () => {
+    expect(failing((sp) => sp.length[0] > 0 && sp.length[1] >= sp.length[0])).toEqual([])
+    expect(failing((sp) => sp.minSize <= sp.size && sp.size <= sp.maxSize)).toEqual([])
+    expect(failing((sp) => sp.minDepth <= sp.maxDepth)).toEqual([])
+    expect(
+      failing((sp) => sp.look.length > 10 && sp.habit.length > 10 && sp.home.length > 4),
+    ).toEqual([])
+  })
+
+  it('每一種的模型都建得出來，沒有壞掉的頂點', () => {
+    const broken = SPECIES.filter((sp) => {
+      const g = buildSpeciesGeometry(sp)
+      const pos = g.getAttribute('position')
+      const attrsOk = ['color', 'aGlow', 'aOutline', 'aLimb'].every(
+        (n) => g.getAttribute(n)?.count === pos.count,
+      )
+      const finite = (pos.array as Float32Array).every(Number.isFinite)
+      g.computeBoundingSphere()
+      // 模型大致以體長 1 為準（觸手、長尾可以伸出去一些）
+      const sized = g.boundingSphere!.radius < 5
+      g.dispose()
+      return !(pos.count > 30 && attrsOk && finite && sized)
+    }).map((sp) => sp.key)
+    expect(broken).toEqual([])
+  })
+})

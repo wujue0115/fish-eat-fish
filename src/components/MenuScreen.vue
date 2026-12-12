@@ -42,7 +42,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         </button>
         <p v-if="!isTouch" class="hint">或按 <kbd>Enter</kbd></p>
         <button class="dex-btn" @click="emit('dex')">
-          魚類圖鑑 <span>{{ dexFound }} / {{ dexTotal }}</span>
+          生物圖鑑 <span>{{ dexFound }} / {{ dexTotal }}</span>
         </button>
         <p v-if="best > 0" class="best">
           最高分 <b>{{ best.toLocaleString() }}</b>

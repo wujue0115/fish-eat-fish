@@ -16,7 +16,7 @@ defineEmits<{ respawn: []; dex: [] }>()
       </div>
       <p class="best">{{ newBest ? '新紀錄！' : `最高分 ${best.toLocaleString()}` }}</p>
       <button class="again" @click="$emit('respawn')">再來一次</button>
-      <button class="dex" @click="$emit('dex')">魚類圖鑑</button>
+      <button class="dex" @click="$emit('dex')">生物圖鑑</button>
     </div>
   </div>
 </template>
