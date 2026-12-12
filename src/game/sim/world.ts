@@ -1,6 +1,6 @@
 import { profileHalfHeight, snoutReach } from './bodyShape'
 import { dayPhase, daylight } from './daylight'
-import { dangerAt, eatsFish, preyRatio, sizeLimitAt } from './threat'
+import { dangerAt, eatsFish, growthCapAt, preyRatio, sizeLimitAt } from './threat'
 import { clamp, lerp, mulberry32, smoothstep } from './math'
 import { hasTrait, PLAYER_SPECIES, sizeAt, SPECIES, type Species } from './species'
 import { SpatialHash } from './spatialHash'
@@ -875,6 +875,8 @@ export class World {
       fleeD = (0.2 + threat.size * 1.6 + f.size * 1.0) * (0.5 + coming * 0.5)
       if (f.fleeing) fleeD *= 1.3
       if (!awake) fleeD *= 0.6
+      // 掠食者多的危險海域，魚比較機警，早一點就避開
+      fleeD *= 1 + dangerAt(f.x, -f.y) * 0.5
       fleeD = Math.min(sense * 0.7, fleeD)
       // 快被咬到的距離（大約對方半個身長加上自己），或對方正全力衝過來而且已經不遠
       const bite = 0.3 + threat.size * 0.7 + f.size * 0.8
@@ -1364,7 +1366,10 @@ export class World {
         ps.score += Math.round(o.size ** 3 * 10 + 1)
         ps.kills++
       }
-      e.size = growSize(e.size, o.size)
+      // 這一帶的食物養不起更大的魚：超過上限後長大的幅度急遽變小
+      const grown = growSize(e.size, o.size)
+      const over = Math.max(0, e.size / growthCapAt(e.x, Math.max(0, -e.y)) - 1)
+      e.size += (grown - e.size) * Math.exp(-over * 10)
     } else {
       // 吃飽了：好一陣子不再獵食（真的掠食者一天只獵幾次）
       e.targetId = -1
@@ -1522,17 +1527,23 @@ export class World {
     // 游泳的看所在水層的生態域（深海上方的表層是外洋），底棲的看海床的
     const biome = cave ? caveBiomeAt(x) : waterBiomeAt(x, -y)
     const floorBiome = cave ? biome : biomeAt(x)
-    const species = this.pickSpecies(
+    // 危險的海域保證有一定比例是吃得下玩家的掠食者（出生點附近約 1%，遠方深海約一成），
+    // 不然玩家一長大，附近就只剩獵物，後面完全沒有挑戰
+    const danger = dangerAt(x, -y)
+    const args = [
       -y,
       anchor.size,
       cave ? hi - lo : 0,
       biome,
       hi - lo,
       -lo,
-      dangerAt(x, -y),
+      danger,
       floorBiome,
       sizeLimitAt(x, -y),
-    )
+    ] as const
+    let species = -1
+    if (!cave && this.rng() < lerp(0.01, 0.1, danger)) species = this.pickSpecies(...args, true)
+    if (species < 0) species = this.pickSpecies(...args)
     if (species < 0) return 0
     const sp = SPECIES[species]!
     // 吃得下玩家的掠食者放得比一般的魚遠（約兩倍），玩家才有時間看到警告、逃開
@@ -1610,6 +1621,8 @@ export class World {
     danger = 1,
     floorBiome = biome,
     sizeLimit = Infinity,
+    /** 只挑吃得下玩家的掠食者（大洋性的也能出現在特化的生態域）。 */
+    onlyThreats = false,
   ): number {
     let total = 0
     const weights: number[] = []
@@ -1630,15 +1643,15 @@ export class World {
         w = fits * sp.spawnWeight * (rel < 0.08 ? 0.4 : rel < 0.9 ? 1.6 : rel < 3 ? 1 : 0.6)
         // 難度：出生點附近（danger 低）吃得下你的掠食者較少、小魚多；
         // 離出生點越遠、越深，危險的生物越多
-        const threat = eatsFish(sp) && sp.minSize * 0.8 >= playerSize
-        if (threat) w *= lerp(0.1, 1.5, danger)
+        const threat = eatsFish(sp) && sp.size * preyRatio(sp) >= playerSize
+        if (onlyThreats && (!threat || sp.bottom)) w = 0
+        if (threat) w *= lerp(0.1, 2.4, danger)
         else if (rel > 3) w *= lerp(0.5, 1.2, danger)
-        else if (rel < 0.9) w *= lerp(1.4, 0.9, danger)
+        else if (rel < 0.9) w *= lerp(1.4, 0.6, danger)
         // 玩家還很小（30 公分以下）時，比牠小的生物種類本來就少，多放一些才有東西吃
         if (rel < 0.9 && rel > 0.1) w *= 1 / smallScale(playerSize) ** 2
         // 洞窟裡以洞穴魚為主
         if (caveHeight > 0) w *= sp.habitat === 'cave' ? 4 : 0.35
-        // 夜行性的晚上出來得多；日行性的晚上躲起來
         // 日夜（陽光照得到的兩百公尺內才分）：夜行性的白天幾乎看不到、晚上大量出來；
         // 日行性的相反。玩家想找某種生物，就得挑對時間
         const lit = smoothstep(260, 160, depth)
@@ -1651,7 +1664,7 @@ export class World {
         const here = sp.bottom ? floorBiome : biome
         if (here && caveHeight <= 0) {
           if (sp.biomes) w *= sp.biomes.includes(here) ? 4 : 0
-          else if (SPECIALIZED.has(here)) w *= 0.15
+          else if (SPECIALIZED.has(here) && !onlyThreats) w *= 0.15
         }
       }
       weights.push(w)

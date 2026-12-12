@@ -4,7 +4,7 @@ import { GameRenderer } from './render/renderer'
 import { clamp } from './sim/math'
 import { PLAYER_SPECIES, realLength, SPECIES } from './sim/species'
 import { clockText } from './sim/daylight'
-import { sizeLimitAt, threatOf } from './sim/threat'
+import { growthCapAt, threatOf } from './sim/threat'
 import {
   BIOME_NAMES,
   biomeHere,
@@ -406,20 +406,20 @@ export class Game {
   }
 
   /**
-   * 這一帶的生物對玩家來說已經太小（大的物種只在遠方、深海）：隔一陣子提示一次該往哪裡探索。
+   * 玩家已經長到這一帶養得起的上限（再吃也幾乎長不大）：隔一陣子提示一次該往哪裡探索。
    * 附近有更深的海就叫玩家往下，否則往離出生點更遠的地方。
    */
   private exploreTip(me: Fish, dt: number): void {
     this.exploreTipIn -= dt
     if (this.exploreTipIn > 0 || inCave(me.x, me.y)) return
     const depth = Math.max(0, -me.y)
-    if (me.size * 0.7 <= sizeLimitAt(me.x, depth)) return
-    this.exploreTipIn = 75
+    if (me.size < growthCapAt(me.x, depth)) return
+    this.exploreTipIn = 60
     const deeper = -floorY(me.x) > depth + 60
     this.hooks.onTip?.(
       deeper
-        ? '這一帶的魚對你來說太小了，往更深的海裡找更大的獵物吧'
-        : '這一帶的魚對你來說太小了，往離出生點更遠的海域游，那裡有更大的生物',
+        ? '這片海的食物已經不夠你長大了，往更深的海裡去，那裡的獵物更大'
+        : '這片海的食物已經不夠你長大了，往離出生點更遠的海域游，那裡的獵物更大',
     )
   }
 
