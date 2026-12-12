@@ -15,6 +15,7 @@ import { DEX_ZONES, dexZone, GROUP_NAMES, lengthText, TRAIT_INFO } from '@/game/
 import { cachedPortraits, onPortraits, requestPortraits } from '@/game/render/portraits'
 import { type Biome, BIOME_NAMES } from '@/game/sim/terrain'
 import { biomeProgress, DEX_BIOMES, DEX_BIOME_NAMES, type DexBiome } from '@/game/biomeInfo'
+import { ESCAPES, ESCAPE_TEXT } from '@/game/sim/escape'
 import { useGameStore } from '@/stores/game'
 
 const emit = defineEmits<{ close: [] }>()
@@ -286,6 +287,10 @@ onBeforeUnmount(() => {
           <div v-if="selected.sp.habitat !== 'air'">
             <dt>轉彎</dt>
             <dd>{{ turnText(selected.sp) }}</dd>
+          </div>
+          <div v-if="selected.sp.habitat !== 'air'">
+            <dt>逃跑</dt>
+            <dd>{{ ESCAPE_TEXT[ESCAPES[selected.index]!.style] }}</dd>
           </div>
           <div>
             <dt>活動時段</dt>

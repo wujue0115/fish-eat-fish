@@ -4,6 +4,7 @@ import { dangerAt, eatsFish, growthCapAt, preyRatio, sizeLimitAt } from './threa
 import { clamp, lerp, mulberry32, smoothstep } from './math'
 import { hasTrait, PACE, PLAYER_SPECIES, sizeAt, SPECIES, type Species } from './species'
 import { SpatialHash } from './spatialHash'
+import { ESCAPES } from './escape'
 import {
   type Biome,
   biomeAt,
@@ -948,16 +949,23 @@ export class World {
     }
     const fleeing = threat !== null && threatD < fleeD
     f.fleeing = fleeing
+    let hiding = false
     if (fleeing && threat) {
       dirX = f.x - threat.x
       dirY = f.y - threat.y
-      if (panic) {
+      // 每種生物逃命的方式不同（見 escape.ts）：能全速衝多久、衝完還剩多快、會不會躲起來
+      const esc = ESCAPES[f.species]!
+      if (panic && f.dashCooldown <= 0) f.dashCooldown = esc.burst + esc.rest
+      if (panic && f.dashCooldown > esc.rest) {
         speed = sp.speed
       } else {
-        // 警戒：往旁邊斜斜地避開，不是一直線背對著跑；速度比對方逼近得快一點就好
+        // 警戒（或衝完沒力了）：往旁邊斜斜地避開，不是一直線背對著跑；
+        // 速度比對方逼近得快一點就好，但不超過這種魚撐得住的速度
         const cruise = (sp.speed * sp.cruise) / Math.max(sp.burst, 1e-3)
         dirX += f.wanderDir * 0.4
-        speed = clamp(Math.max(cruise * 0.7, closing * 1.2), 0, sp.speed)
+        speed = clamp(Math.max(cruise * 0.7, closing * 1.2), 0, sp.speed * esc.tired)
+        // 礁石魚、底棲的魚衝完就往海底、礁石躲
+        hiding = esc.hide && panic
       }
       f.targetId = -1
     } else if (prey) {
@@ -1051,6 +1059,7 @@ export class World {
       }
     } else if (f.y < lo + 2 + f.size) dirY += 1.5
     if (f.y > hi - 1 - f.size * 0.4) dirY -= 1.5
+    if (hiding) dirY += clamp((lo + f.size * 0.6 - f.y) * 0.4, -1.5, 0)
     if (f.blocked) {
       // 撞到岩壁或洞口太窄：掉頭
       f.wanderDir = f.vx > 0 ? -1 : 1
