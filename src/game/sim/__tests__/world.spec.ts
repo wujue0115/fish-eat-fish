@@ -6,6 +6,7 @@ import { snoutReach } from '../bodyShape'
 import { DAY_LENGTH } from '../daylight'
 import {
   growSize,
+  leapHeight,
   PLAYER_START_SIZE,
   playerSpeed,
   screenHalfWidth,
@@ -729,5 +730,72 @@ describe('體力', () => {
     for (let i = 0; i < 60 * 2 && me.tired; i++) w.step(1 / 60, hold)
     expect(me.tired).toBe(false)
     expect(me.boosting).toBe(true)
+  })
+})
+
+describe('撿道具、追玩家、跳出水面', () => {
+  it('道具要碰到魚身才撿得到，不會隔一段距離就被吃掉', () => {
+    const w = emptyWorld()
+    const p = w.addPlayer('p1', { x: 2000, y: -30 })
+    p.shield = 1e9
+    p.size = PLAYER_START_SIZE
+    // 在魚身前方 0.4 公尺（畫面上明顯還沒碰到）放一個營養團
+    const far = { id: 1, kind: 'nutrient' as const, x: 0, y: 0, alive: true }
+    const near = { id: 2, kind: 'nutrient' as const, x: 0, y: 0, alive: true }
+    w.items.push(far, near)
+    for (let i = 0; i < 30; i++) {
+      p.x = p.px = 2000
+      p.y = p.py = -30
+      p.vx = 0.01
+      p.vy = 0
+      far.x = 2000.4
+      far.y = -30
+      near.x = 2000.05
+      near.y = -30
+      w.step(1 / 60)
+    }
+    expect(far.alive).toBe(true)
+    expect(near.alive).toBe(false)
+  })
+
+  it('追玩家的大魚不會比玩家衝刺快太多', () => {
+    const w = emptyWorld()
+    const p = w.addPlayer('p1', { x: 2000, y: -30 })
+    p.shield = 0
+    p.size = 0.6
+    const hunter = w.spawnFish(shark, p.x - 30, p.y, 10, 1)
+    hunter.restTime = 0
+    let fastest = 0
+    let locked = 0
+    for (let i = 0; i < 300; i++) {
+      p.x = p.px = 2000
+      p.y = p.py = -30
+      w.step(1 / 60)
+      // 剛鎖定時還帶著原本的游速，過一下才算
+      if (hunter.targetId === p.id && ++locked > 60)
+        fastest = Math.max(fastest, Math.hypot(hunter.vx, hunter.vy))
+    }
+    expect(fastest).toBeGreaterThan(0)
+    expect(fastest).toBeLessThan(playerSpeed(p.size) * 1.6 * 1.2)
+  })
+
+  it('跳出水面的魚不會飛得不合理地高', () => {
+    const w = emptyWorld()
+    const p = w.addPlayer('p1', { x: 2000, y: -60 })
+    p.shield = 1e9
+    p.size = 3
+    const ff = w.spawnFish(key('flyingfish'), p.x + 20, -1.5, 0.45, 1)
+    const big = w.spawnFish(shark, p.x - 20, -2, 10, 1)
+    big.leap = 1.2
+    let ffTop = -Infinity
+    let bigTop = -Infinity
+    for (let i = 0; i < 1800; i++) {
+      w.step(1 / 60)
+      if (ff.alive) ffTop = Math.max(ffTop, ff.y)
+      if (big.alive) bigTop = Math.max(bigTop, big.y)
+    }
+    expect(ffTop).toBeGreaterThan(0.5)
+    expect(ffTop).toBeLessThan(leapHeight(0.45) + 1)
+    expect(bigTop).toBeLessThan(leapHeight(10) + 1)
   })
 })

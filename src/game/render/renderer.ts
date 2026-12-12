@@ -3,7 +3,15 @@ import { clamp, smoothstep } from '../sim/math'
 import { hasTrait, PLAYER_SPECIES, SPECIES, type Species } from '../sim/species'
 import { caveDarkness, floorY, inCave } from '../sim/terrain'
 import { threatOf } from '../sim/threat'
-import { isAirborne, viewScale, type Fish, type HurtKind, type World } from '../sim/world'
+import {
+  isAirborne,
+  itemScale,
+  landmarkScale,
+  viewScale,
+  type Fish,
+  type HurtKind,
+  type World,
+} from '../sim/world'
 import { Environment, type Focus } from './environment'
 import { Effects } from './effects'
 import { ItemView } from './items'
@@ -455,18 +463,18 @@ export class GameRenderer {
     }
     this.splashes.update(dt)
     this.effects.update(dt)
-    this.items.update(world.items, this.uniforms.uTime.value, viewScale(this.lastFocus.size) * 0.6)
+    this.items.update(world.items, this.uniforms.uTime.value, itemScale(this.lastFocus.size))
     this.vitals.update(
       vitalsIn(this.view.x - halfW * 1.6, this.view.x + halfW * 1.6),
       world.vitalsTaken,
       this.uniforms.uTime.value,
-      Math.max(1, viewScale(this.lastFocus.size) * 0.45),
+      landmarkScale(this.lastFocus.size),
     )
     this.relics.update(
       relicsIn(this.view.x - halfW * 1.6, this.view.x + halfW * 1.6),
       world.relicsTaken,
       this.uniforms.uTime.value,
-      Math.max(1, viewScale(this.lastFocus.size) * 0.45),
+      landmarkScale(this.lastFocus.size),
     )
     this.outline.render(this.renderer, this.scene, this.camera)
   }

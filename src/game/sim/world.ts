@@ -333,6 +333,12 @@ export const PUFF_GUARD = 0.4
 const POISON_SLOW = 0.55
 /** 爆發衝刺的速度倍率。 */
 const DASH_MULTIPLIER = 1.35
+/**
+ * 追玩家的魚最快是玩家衝刺速度的幾倍：平常追 0.8 倍（不衝刺會被慢慢追上，衝刺甩得掉），
+ * 撲咬的那一下 1.15 倍。
+ */
+const PURSUIT_CHASE = 0.8
+const PURSUIT_LUNGE = 1.15
 /** 共用的暫存，避免每條魚每步都配置陣列。 */
 const span: [number, number] = [0, 0]
 /** 衝刺是平常游速的 1.6 倍（就是真實魚的衝刺速度）。 */
@@ -419,8 +425,7 @@ export function richnessAt(x: number, y: number): number {
 function groupSize(sp: Species, rng: () => number): number {
   if (!sp.school) return 1
   if (sp.size > 2 && rng() < Math.min(0.6, (sp.size - 2) * 0.15)) return 1
-  const [lo, hi] =
-    sp.size <= 0.3 ? [10, 24] : sp.size <= 1 ? [5, 12] : sp.size <= 3 ? [2, 6] : [2, 3]
+  const [lo, hi] = sp.size <= 0.3 ? [7, 17] : sp.size <= 1 ? [4, 8] : sp.size <= 3 ? [2, 4] : [2, 3]
   return lo + Math.floor(rng() * (hi - lo + 1))
 }
 
@@ -453,6 +458,22 @@ export const SPAWN_SHIELD = 3
 export function viewScale(size: number): number {
   return Math.pow(Math.max(size, 0.02) / 0.6, 0.8)
 }
+
+/**
+ * 道具在畫面上的倍率：跟著玩家的鏡頭縮放，玩家長大了道具也畫大一點才看得到。
+ * 撿道具的碰撞用同一個大小，看起來碰到了才撿得到。
+ */
+export function itemScale(size: number): number {
+  return viewScale(size) * 0.6
+}
+
+/** 遠古石碑、永久道具這些大東西的畫面倍率（最小是原本的大小）。 */
+export function landmarkScale(size: number): number {
+  return Math.max(1, viewScale(size) * 0.45)
+}
+
+/** 道具本體的半徑（倍率 1 的時候，公尺）。 */
+export const ITEM_RADIUS = 0.42
 
 /**
  * 玩家平常的游速（遊戲單位/秒）。照真實的魚：衝刺速度約 6 × 體長^0.6 公尺/秒
@@ -529,6 +550,19 @@ export function isAirborne(f: Fish): boolean {
 export function airGravity(size: number): number {
   // 游速整體放慢後重力也跟著調小，跳出水面的高度不變，只是在空中停留久一點
   return (12 + 10 * size) * AIR_FLOAT * PACE ** 2
+}
+
+/**
+ * 魚跳出水面最高跳多高：大約一到兩個體長（海豚、旗魚跳得最高也就幾公尺），
+ * 再大的魚也不超過 5 公尺。
+ */
+export function leapHeight(size: number): number {
+  return Math.min(1 + size * 1.2, 5)
+}
+
+/** 跳到 leapHeight 需要的出水速度。 */
+function leapSpeed(size: number): number {
+  return Math.sqrt(2 * airGravity(size) * leapHeight(size))
 }
 
 /**
@@ -693,7 +727,7 @@ export class World {
   private nextItemId = 1
   readonly players = new Map<string, PlayerState>()
   readonly config: WorldConfig = {
-    targetPopulation: 30,
+    targetPopulation: 23,
     spawnBand: 1.4,
     despawnExtra: 1,
     targetItems: 2,
@@ -1076,9 +1110,9 @@ export class World {
       f.leap -= dt
       const sp = SPECIES[f.species]!
       const k = Math.min(1, dt * 6)
-      const top = topSpeed(sp, f.size)
-      f.vx += ((f.vx < 0 ? -1 : 1) * top * 0.6 - f.vx) * k
-      f.vy += (top * 1.1 - f.vy) * k
+      const up = Math.min(topSpeed(sp, f.size) * 1.1, leapSpeed(f.size))
+      f.vx += ((f.vx < 0 ? -1 : 1) * up * 0.55 - f.vx) * k
+      f.vy += (up - f.vy) * k
       return
     }
     f.thinkTimer -= dt
@@ -1090,6 +1124,16 @@ export class World {
     if (f.poison > 0) mul *= POISON_SLOW
     if (f.puff > 0) mul *= 1 - f.puff * 0.8
     if (f.dash > 0) mul *= DASH_MULTIPLIER
+    // 追玩家的魚有速度上限：再大的魚，玩家衝刺都逃得掉；只有撲上來那一下比玩家衝刺快一點
+    const chasedId = f.targetId >= 0 ? f.targetId : f.stalkId
+    const chased = chasedId >= 0 ? this.byId.get(chasedId) : undefined
+    if (chased && chased.playerId !== null) {
+      const run = playerSpeed(chased.size) * (chased.mods?.speed ?? 1) * BOOST_MULTIPLIER
+      const lunge = Math.hypot(chased.x - f.x, chased.y - f.y) <= attackRange(f.size)
+      const cap = run * (lunge ? PURSUIT_LUNGE : PURSUIT_CHASE)
+      const v = Math.hypot(f.dx, f.dy) * mul
+      if (v > cap) mul *= cap / v
+    }
     // 水有阻力也有慣性：轉向、加速都要一點時間，不會一瞬間掉頭
     const k = Math.min(
       1,
@@ -1512,7 +1556,14 @@ export class World {
     f.dy = (dirY / len) * speed
 
     // 會跳的魚：靠近水面時偶爾（被追時更常）往上衝出水面
-    if (hasTrait(sp, 'leap') && f.cooldown <= 0 && f.y > surfaceTop(f.size) - 8 - f.size * 2) {
+    // 只在貼近水面時跳；在水裡追獵物時專心追，不會突然往上跳（追的是水面上的鳥才跳）
+    const huntingBelow = f.targetId >= 0 && (this.byId.get(f.targetId)?.y ?? 0) < -2
+    if (
+      hasTrait(sp, 'leap') &&
+      f.cooldown <= 0 &&
+      !huntingBelow &&
+      f.y > surfaceTop(f.size) - 3 - f.size * 0.5
+    ) {
       if ((fleeing && panic) || this.rng() < 0.03) {
         f.leap = 1.2
         f.cooldown = 4 + this.rng() * 4
@@ -1666,19 +1717,24 @@ export class World {
     for (const ps of this.players.values()) {
       const f = ps.alive ? this.byId.get(ps.fishId) : undefined
       if (!f || !f.alive) continue
-      const r = (f.size * 0.6 + 0.5) * (f.mods?.pickup ?? 1)
+      // 魚身的輪廓碰到道具畫出來的大小才撿得到（覓食升級會放大一點撿取範圍）
+      const r = ITEM_RADIUS * itemScale(f.size) * (f.mods?.pickup ?? 1)
+      const reach = f.size * 1.5 + r
       for (const it of this.items) {
-        if (!it.alive || (it.x - f.x) ** 2 + (it.y - f.y) ** 2 > r * r) continue
+        if (!it.alive || Math.abs(it.x - f.x) > reach || Math.abs(it.y - f.y) > reach) continue
+        if (!touchesBody(f, it.x, it.y, r)) continue
         it.alive = false
         this.applyItem(f, it.kind)
         ps.score += 5
         events.push({ type: 'item', kind: it.kind, playerId: f.playerId!, x: it.x, y: it.y })
       }
       // 遠古遺跡：游到石碑旁邊就讀到
-      const rr = f.size * 0.6 + 2
+      // 大東西：一樣用畫面上的大小判斷碰到了沒（中心是造型的中間，不是放置點）
+      const L = landmarkScale(f.size)
+      const rr = f.size * 1.5 + 2 * L
       for (const relic of relicsIn(f.x - rr, f.x + rr)) {
         if (this.relicsTaken.has(relic.id)) continue
-        if ((relic.x - f.x) ** 2 + (relic.y - f.y) ** 2 > rr * rr) continue
+        if (!touchesBody(f, relic.x, relic.y - 1.2 + 1.2 * L, 0.9 * L)) continue
         this.relicsTaken.add(relic.id)
         events.push({
           type: 'relic',
@@ -1692,7 +1748,7 @@ export class World {
       // 永久道具：游到旁邊就撿起來
       for (const v of vitalsIn(f.x - rr, f.x + rr)) {
         if (this.vitalsTaken.has(v.id) || this.vitalFull.has(v.kind)) continue
-        if ((v.x - f.x) ** 2 + (v.y - f.y) ** 2 > rr * rr) continue
+        if (!touchesBody(f, v.x, v.y - 0.9 + 0.75 * L, 0.7 * L)) continue
         this.vitalsTaken.add(v.id)
         ps.score += 500
         events.push({
@@ -1708,7 +1764,7 @@ export class World {
       for (const w of wrecksIn(f.x - rr, f.x + rr)) {
         if (this.chestsTaken.has(w.seed)) continue
         const c = wreckChest(w)
-        if ((c.x - f.x) ** 2 + (c.y - f.y) ** 2 > rr * rr) continue
+        if (!touchesBody(f, c.x, c.y, 0.85)) continue
         this.chestsTaken.add(w.seed)
         ps.score += 300
         this.scatterItems('nutrient', 3, c.x, c.y + 1, 2)
@@ -1922,9 +1978,15 @@ export class World {
       const top = span[1]
       const wasAir = f.py > top
       const need =
-        f.playerId !== null ? playerSpeed(f.size) * BREACH_FACTOR : topSpeed(sp, f.size) * 0.7
+        f.playerId !== null
+          ? playerSpeed(f.size) * BREACH_FACTOR
+          : Math.min(topSpeed(sp, f.size) * 0.7, leapSpeed(f.size) * 0.8)
       if (f.y > top && (wasAir || f.vy >= need)) {
-        if (!wasAir) events.push({ type: 'splash', x: f.x, size: f.size, speed: f.vy })
+        if (!wasAir) {
+          // 出水的那一刻限制往上的速度，不會飛得不合理地高（玩家照原本的手感）
+          if (f.playerId === null) f.vy = Math.min(f.vy, leapSpeed(f.size))
+          events.push({ type: 'splash', x: f.x, size: f.size, speed: f.vy })
+        }
         span[1] = Infinity
       } else if (wasAir && f.y <= top) {
         events.push({ type: 'splash', x: f.x, size: f.size, speed: -f.vy })
