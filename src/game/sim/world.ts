@@ -1,6 +1,6 @@
 import { profileHalfHeight, snoutReach } from './bodyShape'
 import { dayPhase, daylight } from './daylight'
-import { dangerAt, eatsFish, growthCapAt, preyRatio, sizeLimitAt } from './threat'
+import { bigEnoughToEat, dangerAt, eatsFish, growthCapAt, preyRatio, sizeLimitAt } from './threat'
 import { clamp, lerp, mulberry32, smoothstep } from './math'
 import { hasTrait, PACE, PLAYER_SPECIES, sizeAt, SPECIES, type Species } from './species'
 import { SpatialHash } from './spatialHash'
@@ -508,6 +508,11 @@ export function growSize(size: number, preySize: number): number {
   return Math.cbrt(size ** 3 + preySize ** 3 * eff)
 }
 
+/** 盯上玩家後，進入這個距離才全速追咬。 */
+export function attackRange(size: number): number {
+  return 2 + size * 1.5
+}
+
 /** 這種魚看得到多遠（公尺）：掠食者看得比較遠，獵物才會被盯上。 */
 export function senseRange(sp: Species, size: number): number {
   return Math.min(90, (sp.hunter ? 14 : 10) + size * (sp.hunter ? 5 : 4))
@@ -644,7 +649,7 @@ export class World {
   private nextItemId = 1
   readonly players = new Map<string, PlayerState>()
   readonly config: WorldConfig = {
-    targetPopulation: 100,
+    targetPopulation: 30,
     spawnBand: 1.4,
     despawnExtra: 1,
     targetItems: 2,
@@ -1094,6 +1099,7 @@ export class World {
     let threatD = Infinity
     let prey: Fish | null = null
     let preyD = Infinity
+    let preyPriority = -1
     let n = 0
     let cx = 0,
       cy = 0
@@ -1147,15 +1153,20 @@ export class World {
         }
       } else if (
         canHunt &&
-        o.size > f.size * 0.05 &&
+        (o.playerId !== null || o.size > f.size * 0.05) &&
         // 天上的鳥只有會跳的魚追得到
         (o.y < 0 || hasTrait(sp, 'leap')) &&
         canEat(f, o) &&
-        d < preyD &&
+        d <= sense &&
         (!ambush || d < strike || f.targetId === o.id)
       ) {
-        preyD = d
-        prey = o
+        // 已鎖定或游到嘴邊的玩家，不會被路過的小魚引開。
+        const priority = o.playerId !== null && (f.targetId === o.id || d <= strike) ? 1 : 0
+        if (priority > preyPriority || (priority === preyPriority && d < preyD)) {
+          preyPriority = priority
+          preyD = d
+          prey = o
+        }
       }
       if (sp.school && o.species === f.species && d < schoolR) {
         n++
@@ -1229,19 +1240,19 @@ export class World {
       const tip = snoutReach(sp) * f.size * 0.8
       dirX = prey.x + prey.vx * lead - (f.x + hx * tip)
       dirY = prey.y + prey.vy * lead - (f.y + hy * tip)
-      // 盯上玩家的掠食者會拚命追
-      // 追獵物用八成的力氣，快追到時再爆發衝刺
-      speed = sp.speed * 0.75
+      const playerTarget = prey.playerId !== null
+      const attacking = preyD <= attackRange(f.size)
+      speed = sp.speed * (playerTarget ? (attacking ? 1 : 0.42) : 0.75)
+      if (f.targetId !== prey.id) f.chaseTime = 0
       f.targetId = prey.id
       f.chaseTime += THINK_INTERVAL
-      // 距離夠近就爆發衝刺；伏擊型的魚一出擊就是全力突襲
       const burst = hasTrait(sp, 'dash') || ambush
-      if (burst && f.dashCooldown <= 0 && preyD < strike) {
+      if (burst && f.dashCooldown <= 0 && (playerTarget ? attacking : preyD < strike)) {
         f.dash = 0.6
         f.dashCooldown = ambush ? 3 : 4
       }
       // 追太久會累，休息一陣子，讓玩家有機會逃掉
-      if (f.chaseTime > 5) {
+      if (f.chaseTime > (playerTarget ? 9 : 5)) {
         f.restTime = 6
         f.chaseTime = 0
         f.targetId = -1
@@ -1726,8 +1737,8 @@ export class World {
     for (const e of this.fish) {
       if (!e.alive) continue
       const isPlayer = e.playerId !== null
-      // 玩家碰到就吃；AI 只有掠食者會吃，而且不在休息
-      if (!isPlayer && (!SPECIES[e.species]!.hunter || e.restTime > 0)) continue
+      // 休息中的掠食者即使嘴碰到獵物也不吞食。
+      if (!isPlayer && (e.restTime > 0 || !SPECIES[e.species]!.hunter)) continue
       const near = this.grid.query(e.x, e.y, e.size * 1.5, this.queryBuf)
       for (const o of near) {
         if (!wouldEat(e, o)) continue
@@ -1806,7 +1817,7 @@ export class World {
   }
 
   /**
-   * 玩家碰到別的生物但沒被吃、也沒吃掉對方時：碰到身體只會輕輕彈開，不受傷；
+   * 玩家碰到紅魚身體會受傷，其他魚只會彈開；
    * 碰到有毒的生物（自己吞不下牠）會被螫、中毒扣血。
    */
   private resolveContacts(events: WorldEvent[]): void {
@@ -1821,7 +1832,10 @@ export class World {
           this.prick(p, o, events, 'venom')
           break
         }
-        // 碰到吃不下的魚的身體：不受傷，依體型互相撞開
+        if (bigEnoughToEat(o, p.size) && p.shield <= 0 && p.hurtTimer <= 0 && o.stun <= 0) {
+          this.prick(p, o, events, 'bump')
+          break
+        }
         this.nudge(p, o)
       }
     }

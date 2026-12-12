@@ -14,7 +14,7 @@ defineProps<{ isTouch: boolean }>()
       </li>
       <li>
         <span class="ico warn"><UiIcon name="heart" :size="18" fill /></span>
-        <p><b>比你大的魚</b>，被牠的嘴咬到會受傷。碰到身體只會被撞開。</p>
+        <p><b>紅圈大魚</b>捕獵時會靠近再加速追咬。休息時不會追你或吞掉你，但撞到牠仍會扣血。</p>
       </li>
       <li>
         <span class="ico dots"><i class="r" /><i class="y" /><i class="p" /></span>

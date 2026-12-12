@@ -57,11 +57,21 @@ describe('World', () => {
     p.shield = 0
     p.size = 0.6
     // 餓著的掠食者
-    w.spawnFish(shark, p.x - 25, p.y, 10, 1).restTime = 0
+    const hunter = w.spawnFish(shark, p.x - 25, p.y, 10, 1)
+    hunter.restTime = 0
+    let approachSpeed = 0
+    let attackSpeed = 0
     let died = false
     for (let i = 0; i < 600 && !died; i++) {
       died = w.step(1 / 60).some((e) => e.type === 'playerDied' && e.playerId === 'p1')
+      if (hunter.targetId === p.id) {
+        const speed = Math.hypot(hunter.dx, hunter.dy)
+        if (!approachSpeed) approachSpeed = speed
+        attackSpeed = Math.max(attackSpeed, speed)
+      }
     }
+    expect(approachSpeed).toBeGreaterThan(0)
+    expect(attackSpeed).toBeGreaterThan(approachSpeed * 1.5)
     expect(died).toBe(true)
     expect(w.playerFish('p1')).toBeUndefined()
   })
@@ -469,7 +479,7 @@ describe('World', () => {
     expect(w.depthRange(lantern)[0]).toBe(0)
   })
 
-  it('大魚要用嘴咬到才會吃掉玩家，碰到牠的身體只會輕輕彈開、不受傷', () => {
+  it('撞到休息中的紅魚尾巴會扣血並彈開，短時間不重複扣血', () => {
     const w = emptyWorld()
     const p = w.addPlayer('p1', { x: 2000, y: -30 })
     p.shield = 0
@@ -481,13 +491,15 @@ describe('World', () => {
     const ev = w.step(1 / 60, new Map([['p1', { x: 0, y: 0, boost: false }]]))
     expect(ev.some((e) => e.type === 'playerDied')).toBe(false)
     expect(p.alive).toBe(true)
-    expect(p.hp).toBe(1)
-    expect(ev.some((e) => e.type === 'hurt')).toBe(false)
+    expect(p.hp).toBeCloseTo(0.8)
+    expect(ev.some((e) => e.type === 'hurt' && e.kind === 'bump')).toBe(true)
+    w.step(1 / 60)
+    expect(p.hp).toBeCloseTo(0.8)
     // 鯊魚在右邊：玩家被輕輕往左推開
     expect(p.vx).toBeLessThan(0)
   })
 
-  it('掠食者的嘴碰到玩家就直接吃掉', () => {
+  it.each([0, 30])('只有捕獵中的掠食者會吞掉嘴邊的玩家，休息秒數 %i', (rest) => {
     const w = emptyWorld()
     const p = w.addPlayer('p1', { x: 2000, y: -30 })
     p.shield = 0
@@ -495,14 +507,18 @@ describe('World', () => {
     // 鯊魚頭朝右，嘴巴正對著玩家
     const reach = snoutReach(SPECIES[key('great-white')]!) * 5
     const shark = w.spawnFish(key('great-white'), p.x - reach - 0.3, p.y, 5, 1)
-    shark.restTime = 0
+    shark.restTime = rest
     shark.vx = 3
     let died = false
     for (let i = 0; i < 30 && !died; i++) {
       const ev = w.step(1 / 60, new Map([['p1', { x: 0, y: 0, boost: false }]]))
       died = ev.some((e) => e.type === 'playerDied')
     }
-    expect(died).toBe(true)
+    expect(died).toBe(rest === 0)
+    if (rest > 0) {
+      expect(shark.targetId).not.toBe(p.id)
+      expect(p.alive).toBe(true)
+    }
   })
 
   it('碰到有毒又吞不下的生物會被螫，扣血加中毒', () => {
@@ -603,7 +619,10 @@ describe('道具', () => {
     p.shield = 0
     p.size = 0.6
     p.guard = true
-    w.spawnFish(shark, p.x - 25, p.y, 10, 1).restTime = 0
+    const hunter = w.spawnFish(shark, p.x - 25, p.y, 10, 1)
+    hunter.restTime = 0
+    let approachSpeed = 0
+    let attackSpeed = 0
     let guarded = false
     for (let i = 0; i < 600 && !guarded; i++)
       guarded = w.step(1 / 60).some((e) => e.type === 'guard' && e.playerId === 'p1')

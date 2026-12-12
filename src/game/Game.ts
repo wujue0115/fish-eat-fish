@@ -20,9 +20,8 @@ import {
 } from './sim/terrain'
 import {
   PLAYER_START_SIZE,
-  heading,
+  attackRange,
   screenHalfWidth,
-  senseRange,
   sonarRange,
   SPAWN_SHIELD,
   World,
@@ -54,9 +53,6 @@ const ITEM_SONAR: Readonly<Record<ItemKind, string>> = {
 
 /** 第一次抵達一個生態域的獎勵分數。 */
 const FIRST_VISIT_SCORE = 100
-
-/** 掠食者的頭和你的方向夾角在這個餘弦值以上，才算正看著你（約 70 度以內）。 */
-const WATCH_COS = 0.35
 
 export interface HudState {
   /** 在圖鑑集滿的生態域裡（專精加成）。 */
@@ -951,28 +947,24 @@ export class Game {
     })
   }
 
-  /**
-   * 最需要注意的大魚：已經盯上你、正在追的優先；否則是正在注視你的——
-   * 吃得下你、醒著沒在休息、你在牠看得到的範圍內，而且牠的頭正朝著你。
-   * 只是經過、背對你或還沒看到你的掠食者不示警。同樣情況下挑最近的。
-   */
+  /** 只提示真的鎖定玩家的掠食者，優先顯示已進入攻擊距離的。 */
   private danger(me: Fish): { fish: Fish; chasing: boolean } | null {
     let best: Fish | null = null
     let bestD = Infinity
     let chasing = false
     for (const f of this.world.fish) {
       if (f === me || !f.alive) continue
-      const sp = SPECIES[f.species]!
-      const dx = me.x - f.x
-      const dy = me.y - f.y
-      const d = Math.hypot(dx, dy)
-      const hunting = f.targetId === me.id
-      if (!hunting) {
-        if (chasing || f.restTime > 0 || !this.world.awake(sp)) continue
-        if (threatOf(f, me) !== 'eats-you' || d > senseRange(sp, f.size)) continue
-        const [hx, hy] = heading(f)
-        if ((hx * dx + hy * dy) / Math.max(d, 1e-6) < WATCH_COS) continue
-      }
+      if (
+        f.targetId !== me.id ||
+        f.restTime > 0 ||
+        f.stun > 0 ||
+        me.shield > 0 ||
+        threatOf(f, me) !== 'eats-you'
+      )
+        continue
+      const d = Math.hypot(me.x - f.x, me.y - f.y)
+      const hunting = d <= attackRange(f.size)
+      if (chasing && !hunting) continue
       if (hunting && !chasing) {
         chasing = true
         best = f
