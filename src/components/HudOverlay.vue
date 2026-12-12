@@ -207,7 +207,9 @@ onBeforeUnmount(() => clearTimeout(achievementTimer))
         <UiIcon name="trophy" :size="16" />{{ achievement.text }}
       </div>
       <div v-if="store.hud.threat" class="pill danger">
-        <UiIcon name="warn" :size="16" />{{ store.hud.chased ? '掠食者正在追你' : '有掠食者靠近' }}
+        <UiIcon name="warn" :size="16" />{{
+          store.hud.chased ? '掠食者正在追你' : '有大魚在盯著你'
+        }}
       </div>
       <div v-if="notice" :key="notice.id" class="pill">{{ notice.text }}</div>
       <div v-if="tip" :key="'tip' + tip.id" class="pill tip">

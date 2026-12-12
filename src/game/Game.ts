@@ -18,9 +18,10 @@ import {
 } from './sim/terrain'
 import {
   PLAYER_START_SIZE,
+  heading,
+  senseRange,
   sonarRange,
   SPAWN_SHIELD,
-  topSpeed,
   World,
   type Fish,
   type PlayerInput,
@@ -44,8 +45,8 @@ const ITEM_SONAR: Readonly<Record<ItemKind, string>> = {
 /** 第一次抵達一個生態域的獎勵分數。 */
 const FIRST_VISIT_SCORE = 100
 
-/** 掠食者幾秒內就游得到你時開始示警。 */
-const WARN_SECONDS = 4
+/** 掠食者的頭和你的方向夾角在這個餘弦值以上，才算正看著你（約 70 度以內）。 */
+const WATCH_COS = 0.35
 
 export interface HudState {
   size: number
@@ -65,7 +66,7 @@ export interface HudState {
   tired: boolean
   /** 血量 0..1。 */
   hp: number
-  /** 有吃得下你的掠食者靠近（幾秒內就游得到）。 */
+  /** 有吃得下你的大魚正在注視你（你在牠看得到的範圍內，牠正面朝著你）。 */
   threat: boolean
   /** 牠已經盯上你、正在追。 */
   chased: boolean
@@ -620,26 +621,34 @@ export class Game {
   }
 
   /**
-   * 最需要注意的掠食者：已經盯上你的優先；否則是吃得下你、肚子餓、
-   * 照牠追獵的速度幾秒內就游得到的。真的鯊魚衝過來很快，要在牠還在畫面外時就示警。
+   * 最需要注意的大魚：已經盯上你、正在追的優先；否則是正在注視你的——
+   * 吃得下你、醒著沒在休息、你在牠看得到的範圍內，而且牠的頭正朝著你。
+   * 只是經過、背對你或還沒看到你的掠食者不示警。同樣情況下挑最近的。
    */
   private danger(me: Fish): { fish: Fish; chasing: boolean } | null {
     let best: Fish | null = null
-    let bestT = WARN_SECONDS
+    let bestD = Infinity
     let chasing = false
     for (const f of this.world.fish) {
       if (f === me || !f.alive) continue
+      const sp = SPECIES[f.species]!
+      const dx = me.x - f.x
+      const dy = me.y - f.y
+      const d = Math.hypot(dx, dy)
       const hunting = f.targetId === me.id
-      if (!hunting && (chasing || f.restTime > 0 || threatOf(f, me) !== 'eats-you')) continue
-      const d = Math.max(0, Math.hypot(f.x - me.x, f.y - me.y) - f.size / 2)
-      const t = d / Math.max(topSpeed(SPECIES[f.species]!, f.size) * 0.75, 0.1)
+      if (!hunting) {
+        if (chasing || f.restTime > 0 || !this.world.awake(sp)) continue
+        if (threatOf(f, me) !== 'eats-you' || d > senseRange(sp, f.size)) continue
+        const [hx, hy] = heading(f)
+        if ((hx * dx + hy * dy) / Math.max(d, 1e-6) < WATCH_COS) continue
+      }
       if (hunting && !chasing) {
         chasing = true
         best = f
-        bestT = t
-      } else if (t < bestT) {
+        bestD = d
+      } else if (d < bestD) {
         best = f
-        bestT = t
+        bestD = d
       }
     }
     return best ? { fish: best, chasing } : null

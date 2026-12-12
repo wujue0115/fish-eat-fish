@@ -431,6 +431,11 @@ export function growSize(size: number, preySize: number): number {
   return Math.cbrt(size ** 3 + preySize ** 3 * eff)
 }
 
+/** 這種魚看得到多遠（公尺）：掠食者看得比較遠，獵物才會被盯上。 */
+export function senseRange(sp: Species, size: number): number {
+  return Math.min(90, (sp.hunter ? 14 : 10) + size * (sp.hunter ? 5 : 4))
+}
+
 /**
  * 魚頭朝向的單位向量，和畫面上魚的姿勢一致：左右看水平速度，上下的傾角有上限。
  */
@@ -881,8 +886,7 @@ export class World {
   }
 
   private think(f: Fish, sp: Species): void {
-    // 掠食者看得比較遠，獵物才會被盯上
-    const sense = Math.min(90, (sp.hunter ? 14 : 10) + f.size * (sp.hunter ? 5 : 4))
+    const sense = senseRange(sp, f.size)
     const near = this.grid.query(f.x, f.y, sense, this.queryBuf)
     const awake = this.awake(sp)
     const canHunt = sp.hunter && f.restTime <= 0 && awake
