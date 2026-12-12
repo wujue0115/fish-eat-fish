@@ -34,6 +34,8 @@ export interface Fish {
   wanderPitch: number
   chaseTime: number
   restTime: number
+  /** 正在逃（逃的時候要拉開到比較遠才停）。 */
+  fleeing: boolean
   /** 正在追的獵物 id，-1 表示沒有。 */
   targetId: number
   playerId: string | null
@@ -470,6 +472,7 @@ export class World {
       wanderPitch: 0,
       chaseTime: 0,
       restTime: 0,
+      fleeing: false,
       targetId: -1,
       playerId: null,
       stamina: 1,
@@ -792,10 +795,24 @@ export class World {
     let dirY: number
     let speed: number
 
-    // 掠食者靠近到牠的幾個身長內才逃（真的魚不會遠遠一看到就跑光；
-    // 照雙方體型算，小小的玩家靠近時，小魚要到快碰到才閃開）
-    const fleeD = threat ? Math.min(sense * 0.7, 0.3 + threat.size * 3.5 + f.size * 3) : 0
+    // 真的魚要等掠食者靠近到大約牠一個多身長才逃；對方朝自己游過來才會早一點跑，
+    // 只是經過或停著不動就讓牠靠得更近。逃跑的魚會一直跑到拉開距離為止
+    let fleeD = 0
+    if (threat) {
+      const rx = f.x - threat.x
+      const ry = f.y - threat.y
+      const closing = (threat.vx * rx + threat.vy * ry) / (Math.hypot(rx, ry) || 1)
+      const pace =
+        threat.playerId !== null
+          ? playerSpeed(threat.size) * 0.5
+          : topSpeed(SPECIES[threat.species]!, threat.size) * 0.3
+      const coming = clamp(closing / Math.max(0.1, pace), 0, 1)
+      fleeD = (0.2 + threat.size * 1.8 + f.size * 1.0) * (0.55 + coming * 0.45)
+      if (f.fleeing) fleeD *= 1.6
+      fleeD = Math.min(sense * 0.7, fleeD)
+    }
     const fleeing = threat !== null && threatD < fleeD
+    f.fleeing = fleeing
     if (fleeing && threat) {
       dirX = f.x - threat.x
       dirY = f.y - threat.y
