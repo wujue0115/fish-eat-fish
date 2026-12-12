@@ -32,7 +32,7 @@ export const SUPPLIES: readonly Supply[] = [
   {
     id: 'shell',
     name: '背殼出發',
-    desc: '出生時背著一個空貝殼，擋下第一次被咬',
+    desc: '出生時背著一個空貝殼，60 秒內擋下第一次被咬',
     icon: 'shield',
     cost: 30,
   },

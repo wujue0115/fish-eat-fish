@@ -200,7 +200,10 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
         <span v-if="store.hud.mastery" class="fx mastery" title="這個生態域的圖鑑已經集滿"
           ><UiIcon name="trophy" :size="11" />專精</span
         >
-        <span v-if="store.hud.guard" class="fx guard"><UiIcon name="shield" :size="11" />貝殼</span>
+        <span v-if="store.hud.guard" class="fx guard"
+          ><UiIcon name="shield" :size="11" />貝殼
+          <span class="num">{{ store.hud.guard }}</span></span
+        >
         <span v-if="store.hud.haste" class="fx haste"
           ><UiIcon name="bolt" :size="11" />加速
           <span class="num">{{ store.hud.haste }}</span></span
@@ -209,7 +212,9 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
           ><UiIcon name="sparkle" :size="11" />發光
           <span class="num">{{ store.hud.glow }}</span></span
         >
-        <span v-if="store.hud.poison" class="fx poison">中毒</span>
+        <span v-if="store.hud.poison" class="fx poison"
+          >中毒 <span class="num">{{ store.hud.poisonTime }}</span></span
+        >
         <span v-if="store.hud.stun" class="fx stun">麻痺</span>
       </div>
       <div

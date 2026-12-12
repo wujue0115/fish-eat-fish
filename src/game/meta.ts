@@ -73,7 +73,7 @@ export const RESEARCH_LEVELS: readonly ResearchLevel[] = [
   { level: 2, species: 75, reward: '重抽', desc: '每一局可以重抽一次天賦的選項' },
   { level: 3, species: 150, reward: '四選一', desc: '演化天賦從三選一變成四選一' },
   { level: 4, species: 250, reward: '灰鯖鮫', desc: '解鎖新形態：海裡最快的鯊魚' },
-  { level: 5, species: 400, reward: '背殼出發', desc: '每一局出生時背著一個空貝殼' },
+  { level: 5, species: 400, reward: '背殼出發', desc: '每一局出生時背著一個空貝殼（60 秒）' },
 ]
 
 /** 研究員等級帶來的能力（遊戲每一局開始時用）。 */

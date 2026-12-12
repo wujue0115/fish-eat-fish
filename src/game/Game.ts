@@ -28,6 +28,7 @@ import {
   screenHalfWidth,
   sonarRange,
   SPAWN_SHIELD,
+  giveGuard,
   World,
   type Fish,
   type PlayerInput,
@@ -48,7 +49,7 @@ import { LEGEND_RULES } from './sim/legends'
 const ITEM_NOTICE: Readonly<Record<ItemKind, string>> = {
   nutrient: '吃到營養團：體力回滿',
   bubbles: '順著氣泡串加速！',
-  shell: '背上空貝殼：可以擋下一次被咬',
+  shell: '背上空貝殼：60 秒內可以擋下一次被咬',
   glowalgae: '沾上發光藻：身邊亮起來了',
 }
 /** 道具在雷達上的顏色。 */
@@ -97,13 +98,15 @@ export interface HudState {
   /** 掠食者在畫面外時，畫面邊緣的警示箭頭（0..1 的畫面位置與指向角度）；在畫面內就是 null。 */
   threatArrow: { x: number; y: number; angle: number } | null
   shield: boolean
-  /** 道具效果：氣泡串加速剩幾秒、背著空貝殼、發光藻剩幾秒。 */
+  /** 道具效果：氣泡串加速、背著的空貝殼、發光藻各剩幾秒（0 是沒有）。 */
   haste: number
-  guard: boolean
+  guard: number
   glow: number
   /** 中毒中（變慢、不能衝刺），與中毒還剩幾成（0..1，畫面邊緣的紫色跟著慢慢淡掉）。 */
   poison: boolean
   poisonLeft: number
+  /** 中毒還剩幾秒。 */
+  poisonTime: number
   /** 麻痺中（無法控制）。 */
   stun: boolean
   /** 每秒畫面數（開發模式顯示，用來判斷卡頓是不是效能不足）。 */
@@ -433,10 +436,10 @@ export class Game {
     const f = this.world.playerFish(LOCAL_ID)!
     f.shield = SPAWN_SHIELD
     // 研究員等級：背著空貝殼出發、出發前先挑一個天賦
-    if (this.research.startShell) f.guard = true
+    if (this.research.startShell) giveGuard(f)
     this.rerolls = this.research.rerolls
     // 商店的補給
-    if (supplies.includes('shell')) f.guard = true
+    if (supplies.includes('shell')) giveGuard(f)
     if (supplies.includes('glow')) f.glowTime = GLOW_TIME
     if (supplies.includes('reroll')) this.rerolls++
     if (supplies.includes('headstart')) f.size = HEADSTART_SIZE
@@ -1046,10 +1049,11 @@ export class Game {
       threatArrow,
       shield: me.shield > 0,
       haste: Math.ceil(me.haste),
-      guard: me.guard,
+      guard: me.guard ? Math.ceil(me.guardTime) : 0,
       glow: Math.ceil(me.glowTime),
       poison: me.poison > 0,
       poisonLeft: clamp(me.poison / POISON_FULL, 0, 1),
+      poisonTime: Math.ceil(me.poison),
       stun: me.stun > 0,
       fps: Math.round(this.fps),
     })

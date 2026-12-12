@@ -132,6 +132,8 @@ export interface Fish {
   haste: number
   /** 背著空貝殼：下一次被咬會擋下來。 */
   guard: boolean
+  /** 背著的貝殼還能用幾秒（時間到就掉了）。 */
+  guardTime: number
   /** 發光藻的光還剩幾秒。 */
   glowTime: number
   /** 上一個模擬步的位置，畫面用來在兩步之間插值，讓移動平滑。 */
@@ -455,6 +457,15 @@ export const SPAWN_SHIELD = 3
  * 跟著體長的 0.8 次方變大。你的魚在畫面上一直慢慢變大（體長每長三倍、畫面上約大 1.25 倍），
  * 不會過了某個大小突然長得特別快。
  */
+/** 背上空貝殼能撐多久（秒）。 */
+export const GUARD_TIME = 60
+
+/** 背上一個空貝殼：不能疊加，再撿一個只是把時間重新算回滿的。 */
+export function giveGuard(f: Fish): void {
+  f.guard = true
+  f.guardTime = GUARD_TIME
+}
+
 export function viewScale(size: number): number {
   return Math.pow(Math.max(size, 0.02) / 0.6, 0.8)
 }
@@ -730,7 +741,7 @@ export class World {
     targetPopulation: 23,
     spawnBand: 1.4,
     despawnExtra: 1,
-    targetItems: 2,
+    targetItems: 1,
   }
   time = 0
 
@@ -864,6 +875,7 @@ export class World {
       reentry: 0,
       haste: 0,
       guard: false,
+      guardTime: 0,
       glowTime: 0,
       glide: 0,
       leap: 0,
@@ -1013,6 +1025,8 @@ export class World {
     f.cooldown = Math.max(0, f.cooldown - dt)
     f.reentry = Math.max(0, f.reentry - dt)
     f.haste = Math.max(0, f.haste - dt)
+    f.guardTime = Math.max(0, f.guardTime - dt)
+    if (f.guard && f.guardTime <= 0) f.guard = false
     f.glowTime = Math.max(0, f.glowTime - dt)
   }
 
@@ -1692,6 +1706,7 @@ export class World {
   private guarded(e: Fish, o: Fish, events: WorldEvent[]): boolean {
     if (!o.guard || o.playerId === null) return false
     o.guard = false
+    o.guardTime = 0
     o.shield = GUARD_SHIELD
     e.stun = Math.max(e.stun, 0.8)
     e.targetId = -1
@@ -1767,7 +1782,7 @@ export class World {
         if (!touchesBody(f, c.x, c.y, 0.85)) continue
         this.chestsTaken.add(w.seed)
         ps.score += 300
-        this.scatterItems('nutrient', 3, c.x, c.y + 1, 2)
+        this.scatterItems('nutrient', 2, c.x, c.y + 1, 2)
         this.scatterItems('glowalgae', 1, c.x, c.y + 1, 1)
         events.push({
           type: 'chest',
@@ -1795,7 +1810,7 @@ export class World {
       f.haste = HASTE_TIME * (f.mods?.pickup ?? 1)
       f.stamina = Math.max(f.stamina, 0.6)
     } else if (kind === 'shell') {
-      f.guard = true
+      giveGuard(f)
     } else {
       f.glowTime = GLOW_TIME * (f.mods?.pickup ?? 1)
     }
@@ -1836,7 +1851,8 @@ export class World {
       for (const it of this.items) if ((it.x - a.x) ** 2 + (it.y - a.y) ** 2 < pop * pop) count++
       const base = this.config.targetItems
       const bonus = this.players.get(a.playerId!)?.mastery ? MASTERY_ITEMS : 0
-      const target = base > 0 ? Math.round(base + richnessAt(a.x, a.y) * 2) + bonus : 0
+      // 平常周圍一兩個，熱鬧的海兩三個
+      const target = base > 0 ? Math.round(base + richnessAt(a.x, a.y) * 1.2) + bonus : 0
       for (let tries = 0; count < target && tries < 4; tries++) {
         if (this.spawnItem(a, spawnMin, pop)) count++
       }
@@ -1854,7 +1870,7 @@ export class World {
       if (!c.isle) continue
       const y = (c.floor + c.isleBottom) / 2
       if (this.items.some((it) => Math.abs(it.x - x) < 15 && Math.abs(it.y - y) < 6)) continue
-      const kind: ItemKind = this.rng() < 0.6 ? 'glowalgae' : 'nutrient'
+      const kind: ItemKind = this.rng() < 0.75 ? 'glowalgae' : 'nutrient'
       this.items.push({ id: this.nextItemId++, kind, x, y, alive: true })
     }
   }
@@ -1871,7 +1887,8 @@ export class World {
     const biome = cave ? caveBiomeAt(x) : biomeAt(x)
     // 依環境挑道具：氣泡在淺海或熱泉、貝殼躺在淺海的海底、發光藻在洞窟和深海
     const w: Record<ItemKind, number> = {
-      nutrient: 1,
+      // 營養團回滿體力，太常見就不用管體力了：比例壓低
+      nutrient: 0.45,
       bubbles: !cave && (depth < 30 || biome === 'vents') ? 0.5 : 0,
       shell: !cave && depth < 200 ? 0.35 : 0,
       glowalgae: cave || depth > 200 ? 0.7 : 0,
@@ -2484,17 +2501,17 @@ export class World {
       const hunter = this.pickNear(size, 1.1, 2.5, x + 8, depth, (sp) => sp.hunter && !sp.bottom)
       if (hunter >= 0) this.crowd(hunter, 2 + Math.floor(this.rng() * 2), x + 8, y, 6, size * 2.5)
     } else if (kind === 'spawning') {
-      this.scatterItems('nutrient', 22, x, y, 10 + size * 3)
+      this.scatterItems('nutrient', 12, x, y, 10 + size * 3)
       const prey = this.pickNear(size, 0.15, 0.6, x, depth, (sp) => sp.school && !sp.hunter)
       if (prey >= 0) this.crowd(prey, 20, x, y, 4 + size * 3, size * 0.6)
     } else if (kind === 'bloom') {
       this.scatterItems('glowalgae', 10, x, y, 12 + size * 3)
-      this.scatterItems('nutrient', 8, x, y, 12 + size * 3)
+      this.scatterItems('nutrient', 4, x, y, 12 + size * 3)
     } else if (kind === 'eruption') {
       this.scatterItems('bubbles', 14, x, y + 3, 8 + size * 2)
-      this.scatterItems('nutrient', 6, x, y + 3, 8 + size * 2)
+      this.scatterItems('nutrient', 3, x, y + 3, 8 + size * 2)
     } else {
-      this.scatterItems('nutrient', 16, x, y + 1, 8 + size * 2)
+      this.scatterItems('nutrient', 8, x, y + 1, 8 + size * 2)
       const scav = this.pickNear(
         size,
         0.1,

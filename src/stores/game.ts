@@ -189,10 +189,11 @@ export const useGameStore = defineStore('game', () => {
     threatArrow: null,
     shield: false,
     haste: 0,
-    guard: false,
+    guard: 0,
     glow: 0,
     poison: false,
     poisonLeft: 0,
+    poisonTime: 0,
     stun: false,
     fps: 60,
   })

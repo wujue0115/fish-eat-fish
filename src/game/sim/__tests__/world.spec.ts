@@ -5,6 +5,8 @@ import { column, floorY, hasRoof, inBlueHole, seabedY, SPAWN_POINT, waterSpan } 
 import { snoutReach } from '../bodyShape'
 import { DAY_LENGTH } from '../daylight'
 import {
+  giveGuard,
+  GUARD_TIME,
   growSize,
   leapHeight,
   PLAYER_START_SIZE,
@@ -672,7 +674,7 @@ describe('道具', () => {
     p.y = Math.max(-300, floorY(p.x) + 20)
     p.shield = 0
     p.size = 0.6
-    p.guard = true
+    giveGuard(p)
     const hunter = w.spawnFish(shark, p.x - 25, p.y, 10, 1)
     hunter.restTime = 0
     let approachSpeed = 0
@@ -797,5 +799,31 @@ describe('撿道具、追玩家、跳出水面', () => {
     expect(ffTop).toBeGreaterThan(0.5)
     expect(ffTop).toBeLessThan(leapHeight(0.45) + 1)
     expect(bigTop).toBeLessThan(leapHeight(10) + 1)
+  })
+})
+
+describe('空貝殼', () => {
+  it('背 60 秒就掉了，再撿一個只會重新計時、不會疊加', () => {
+    const w = emptyWorld()
+    const p = w.addPlayer('p1', { x: 2000, y: -30 })
+    p.shield = 1e9
+    giveGuard(p)
+    const pin = () => {
+      p.x = p.px = 2000
+      p.y = p.py = -30
+    }
+    for (let i = 0; i < 30 * 60; i++) {
+      pin()
+      w.step(1 / 60)
+    }
+    expect(p.guard).toBe(true)
+    // 背到一半再撿一個：回到 60 秒，不是 90 秒
+    giveGuard(p)
+    expect(p.guardTime).toBe(GUARD_TIME)
+    for (let i = 0; i < (GUARD_TIME + 1) * 60; i++) {
+      pin()
+      w.step(1 / 60)
+    }
+    expect(p.guard).toBe(false)
   })
 })

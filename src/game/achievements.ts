@@ -18,7 +18,7 @@ export const ITEM_INFO: Readonly<
   },
   shell: {
     name: '空貝殼',
-    effect: '背在身上，擋下一次被咬',
+    effect: '背在身上 60 秒，擋下一次被咬；不能疊加',
     where: '兩百公尺內的海底，躺在沙地或岩石上',
     note: '貝類死後留下的殼。寄居蟹、章魚都會借用空殼躲藏，你也可以。',
   },
