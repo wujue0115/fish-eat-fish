@@ -39,7 +39,7 @@ export function threatOf(f: Fish, me: Fish | undefined): Threat {
  * 出生點附近幾乎沒有吃得下新手的掠食者，往外游、往下潛才慢慢變多。
  */
 export function dangerAt(x: number, depth: number): number {
-  const far = smoothstep(350, 6000, Math.abs(x - SPAWN_POINT.x))
-  const deep = smoothstep(40, 1500, depth)
+  const far = smoothstep(150, 3000, Math.abs(x - SPAWN_POINT.x))
+  const deep = smoothstep(20, 800, depth)
   return 1 - (1 - far) * (1 - deep)
 }

@@ -160,14 +160,14 @@ const DASH_MULTIPLIER = 2.2
 /** 共用的暫存，避免每條魚每步都配置陣列。 */
 const span: [number, number] = [0, 0]
 const BOOST_MULTIPLIER = 1.7
-/** 沒在衝刺時每秒回復的血量（約 20 秒回滿）。 */
-const HP_REGEN = 0.05
+/** 沒在衝刺時每秒回復的血量（約 35 秒回滿）。 */
+const HP_REGEN = 0.03
 /** 各種傷害扣的血量。 */
 const DAMAGE: Record<HurtKind, number> = {
-  bump: 0.2,
-  spike: 0.25,
-  punch: 0.25,
-  venom: 0.25,
+  bump: 0.3,
+  spike: 0.35,
+  punch: 0.35,
+  venom: 0.3,
   shock: 0.1,
   slime: 0,
 }
@@ -627,7 +627,8 @@ export class World {
   }
 
   private think(f: Fish, sp: Species): void {
-    const sense = Math.min(70, 10 + f.size * 4)
+    // 掠食者看得比較遠，獵物才會被盯上
+    const sense = Math.min(90, (sp.hunter ? 14 : 10) + f.size * (sp.hunter ? 5 : 4))
     const near = this.grid.query(f.x, f.y, sense, this.queryBuf)
     const awake = this.awake(sp)
     const canHunt = sp.hunter && f.restTime <= 0 && awake
@@ -733,7 +734,8 @@ export class World {
       const tip = snoutReach(sp) * f.size * 0.8
       dirX = prey.x + prey.vx * lead - (f.x + hx * tip)
       dirY = prey.y + prey.vy * lead - (f.y + hy * tip)
-      speed = sp.speed * 0.95
+      // 盯上玩家的掠食者會拚命追
+      speed = sp.speed * (prey.playerId !== null ? 1.2 : 0.95)
       f.targetId = prey.id
       f.chaseTime += THINK_INTERVAL
       // 距離夠近就爆發衝刺；伏擊型的魚一出擊就是全力突襲
@@ -743,8 +745,8 @@ export class World {
         f.dashCooldown = ambush ? 3 : 4
       }
       // 追太久會累，休息一陣子，讓玩家有機會逃掉
-      if (f.chaseTime > 5) {
-        f.restTime = 6
+      if (f.chaseTime > 7) {
+        f.restTime = 4
         f.chaseTime = 0
         f.targetId = -1
       }
@@ -1350,12 +1352,12 @@ export class World {
       if (sp.spawnWeight > 0 && habitatOk && sp.habitat !== 'air') {
         const rel = sp.size / playerSize
         w = sp.spawnWeight * (rel < 0.08 ? 0.4 : rel < 0.9 ? 1.6 : rel < 3 ? 1 : 0.6)
-        // 難度：出生點附近（danger 低）幾乎沒有吃得下你的掠食者、大型生物也少，小魚多；
+        // 難度：出生點附近（danger 低）吃得下你的掠食者較少、小魚多；
         // 離出生點越遠、越深，危險的生物越多
         const threat = eatsFish(sp) && sp.minSize * 0.8 >= playerSize
-        if (threat) w *= lerp(0.04, 1.3, danger)
-        else if (rel > 3) w *= lerp(0.3, 1, danger)
-        else if (rel < 0.9) w *= lerp(1.8, 1, danger)
+        if (threat) w *= lerp(0.18, 1.8, danger)
+        else if (rel > 3) w *= lerp(0.5, 1.2, danger)
+        else if (rel < 0.9) w *= lerp(1.4, 0.9, danger)
         // 洞窟裡以洞穴魚為主
         if (caveHeight > 0) w *= sp.habitat === 'cave' ? 4 : 0.35
         // 夜行性的晚上出來得多；日行性的晚上躲起來
