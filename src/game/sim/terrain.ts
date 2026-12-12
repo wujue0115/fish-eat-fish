@@ -130,13 +130,19 @@ export function inBlueHole(x: number): boolean {
 }
 
 /**
+ * 生態域的疏密：所有決定生態域（含紅樹林、冰海與冷暖）的雜訊頻率都乘上它。
+ * 越大每一片生態域越窄，游一下就換到下一區。
+ */
+const BIOME_K = 1.25
+
+/**
  * 紅樹林的程度 0..1：只看 x 的雜訊，不看海床（海床高度反過來要用它）。
  * 離出生點至少三百五十公尺，一段大約綿延一兩百公尺。
  */
 export function mangroveAt(x: number): number {
   // 第二層較密的雜訊把太長的紅樹林切成幾段
-  const big = smoothstep(0.4, 0.55, valueNoise2(x * 0.0024, 6.1, 850))
-  const cut = smoothstep(-0.25, 0.05, valueNoise2(x * 0.008, 6.3, 853))
+  const big = smoothstep(0.4, 0.55, valueNoise2(x * 0.0024 * BIOME_K, 6.1, 850))
+  const cut = smoothstep(-0.25, 0.05, valueNoise2(x * 0.008 * BIOME_K, 6.3, 853))
   // 紅樹林只長在熱帶
   const warm = smoothstep(TROPICAL_TEMP - 2, TROPICAL_TEMP + 2, surfaceTemp(x))
   return big * cut * smoothstep(350, 550, Math.abs(x)) * warm
@@ -727,7 +733,7 @@ export const BIOME_NAMES: Readonly<Record<Biome, string>> = {
  * 冷暖跟冰海用同一層雜訊，越靠近冰海越冷；遠方也有幾段暖流經過的溫暖海域。
  */
 export function surfaceTemp(x: number): number {
-  const n = valueNoise2(x * 0.0004, 4.2, 830)
+  const n = valueNoise2(x * 0.0004 * BIOME_K, 4.2, 830)
   const cold = smoothstep(500, 3500, Math.abs(x)) * smoothstep(-0.2, 0.3, n)
   return 28 - 27 * cold
 }
@@ -754,7 +760,7 @@ export function waterTemp(x: number, y: number): number {
 /** 極地海域：遠方的一大片冷水區，海面漂著冰山。 */
 export function isIcy(x: number): boolean {
   // 冰海離出生的熱帶珊瑚礁很遠，中間隔著大片溫帶海域
-  return Math.abs(x) > 3500 && valueNoise2(x * 0.0004, 4.2, 830) > 0.3
+  return Math.abs(x) > 3500 && valueNoise2(x * 0.0004 * BIOME_K, 4.2, 830) > 0.3
 }
 
 const WHALE_CELL = 1500
@@ -777,21 +783,23 @@ export function biomeAt(x: number): Biome {
     if (mangroveAt(x) > 0.5 && depth < 60) return 'mangrove'
     // 熱帶是珊瑚礁和沉船礁，溫帶的冷水裡是海藻林；岩礁、沙地、海草床哪裡都有
     const warm = surfaceTemp(x) >= TROPICAL_TEMP
-    if (warm && Math.abs(x) > 400 && valueNoise2(x * 0.006, 7.3, 851) > 0.35) return 'wreck'
-    const n = valueNoise2(x * 0.003, 0.5, 801) + valueNoise2(x * 0.009, 1.5, 802) * 0.35
+    if (warm && Math.abs(x) > 400 && valueNoise2(x * 0.006 * BIOME_K, 7.3, 851) > 0.35)
+      return 'wreck'
+    const n =
+      valueNoise2(x * 0.003 * BIOME_K, 0.5, 801) + valueNoise2(x * 0.009 * BIOME_K, 1.5, 802) * 0.35
     if (n < -0.55) return 'sand'
     if (n < -0.3) return 'meadow'
     if (warm) return n < 0.25 ? 'reef' : 'rocky'
     return n < 0.2 ? 'kelp' : 'rocky'
   }
   if (depth < 700) {
-    const n = valueNoise2(x * 0.007, 2.5, 803)
+    const n = valueNoise2(x * 0.007 * BIOME_K, 2.5, 803)
     return n > 0.25 ? 'sponge' : n < -0.3 ? 'coldcoral' : 'slope'
   }
   if (depth > 3000) return 'hadal'
   const wf = whaleFallAt(x)
   if (wf !== null && Math.abs(x - wf) < 70) return 'whalefall'
-  const n = valueNoise2(x * 0.006, 3.5, 804)
+  const n = valueNoise2(x * 0.006 * BIOME_K, 3.5, 804)
   return n > 0.3 ? 'vents' : n < -0.35 ? 'seep' : 'plain'
 }
 
@@ -803,7 +811,7 @@ export function waterBiomeAt(x: number, depth: number): Biome {
   const floor = biomeAt(x)
   if (floor === 'ice' || floor === 'bluehole' || depth > 200 || -seabedY(x) < 300) return floor
   // 馬尾藻只漂在溫暖的海面
-  return surfaceTemp(x) >= TROPICAL_TEMP - 2 && valueNoise2(x * 0.005, 8.7, 852) > 0.2
+  return surfaceTemp(x) >= TROPICAL_TEMP - 2 && valueNoise2(x * 0.005 * BIOME_K, 8.7, 852) > 0.2
     ? 'sargassum'
     : 'ocean'
 }
