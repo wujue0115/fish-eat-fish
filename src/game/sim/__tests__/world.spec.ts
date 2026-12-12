@@ -213,7 +213,7 @@ describe('World', () => {
 
   it('還沒碰到獵物就不會吃掉牠', () => {
     const w = emptyWorld()
-    const p = w.addPlayer('p1', { x: 0, y: -20 })
+    const p = w.addPlayer('p1', { x: 2000, y: -20 })
     p.size = 2
     p.shield = 1e9
     // 獵物在玩家前方，頭尾之間隔了一個身長，不應該被吃
@@ -233,7 +233,7 @@ describe('World', () => {
   it('河豚被大魚逼近會膨脹，膨脹後咬下去會被刺傷扣血', () => {
     const w = emptyWorld()
     const puffer = SPECIES.findIndex((s) => s.key === 'puffer')
-    const p = w.addPlayer('p1', { x: 0, y: -20 })
+    const p = w.addPlayer('p1', { x: 2000, y: -20 })
     p.size = 3
     p.shield = 0
     const pf = w.spawnFish(puffer, p.x + 6, p.y, 0.8, 1)
@@ -256,7 +256,7 @@ describe('World', () => {
   it('吃下有毒的魚會中毒變慢；大上三倍以上就沒事', () => {
     const w = emptyWorld()
     const lionfish = SPECIES.findIndex((s) => s.key === 'lionfish')
-    const p = w.addPlayer('p1', { x: 0, y: -20 })
+    const p = w.addPlayer('p1', { x: 2000, y: -20 })
     p.size = 1.2
     p.shield = 0
     const lf = w.spawnFish(lionfish, p.x + 0.9, p.y, 0.9, 1)
@@ -270,7 +270,7 @@ describe('World', () => {
     expect(p.poison).toBeGreaterThan(0)
 
     const w2 = emptyWorld()
-    const big = w2.addPlayer('p1', { x: 0, y: -20 })
+    const big = w2.addPlayer('p1', { x: 2000, y: -20 })
     big.size = 4
     big.shield = 0
     const lf2 = w2.spawnFish(lionfish, big.x + 2.5, big.y, 0.9, 1)
@@ -287,7 +287,7 @@ describe('World', () => {
   it('電鰩被大魚靠近會放電，讓對方麻痺', () => {
     const w = emptyWorld()
     const eel = SPECIES.findIndex((s) => s.key === 'electric-ray')
-    const p = w.addPlayer('p1', { x: 0, y: -20 })
+    const p = w.addPlayer('p1', { x: 2000, y: -20 })
     p.size = 3
     p.shield = 0
     w.spawnFish(eel, p.x + 5, p.y, 1.3, 1)
@@ -302,7 +302,7 @@ describe('World', () => {
 
   it('身體任何部位碰到就能吃，不一定要用嘴', () => {
     const w = emptyWorld()
-    const p = w.addPlayer('p1', { x: 0, y: -20 })
+    const p = w.addPlayer('p1', { x: 2000, y: -20 })
     p.size = 2
     p.shield = 1e9
     p.vx = 1
@@ -368,7 +368,7 @@ describe('World', () => {
 
   it('咬盲鰻會被黏液噎住麻痺，盲鰻趁機溜走', () => {
     const w = emptyWorld()
-    const p = w.addPlayer('p1', { x: 0, y: -20 })
+    const p = w.addPlayer('p1', { x: 2000, y: -20 })
     p.size = 2
     p.shield = 0
     const hf = w.spawnFish(key('hagfish'), p.x + 1.6, p.y, 0.8, 1)
@@ -385,7 +385,7 @@ describe('World', () => {
 
   it('鯨鯊是濾食性的，碰到玩家也不會吃掉', () => {
     const w = emptyWorld()
-    const p = w.addPlayer('p1', { x: 0, y: -20 })
+    const p = w.addPlayer('p1', { x: 2000, y: -20 })
     p.size = 2
     p.shield = 0
     w.spawnFish(key('whaleshark'), p.x + 6, p.y, 16, -1)
@@ -427,7 +427,7 @@ describe('World', () => {
 
   it('咬到軟絲時牠會噴墨逃走，不會被吃掉', () => {
     const w = emptyWorld()
-    const p = w.addPlayer('p1', { x: 0, y: -20 })
+    const p = w.addPlayer('p1', { x: 2000, y: -20 })
     p.size = 1.5
     p.shield = 0
     const squid = w.spawnFish(key('reef-squid'), p.x + 0.6, p.y, 0.6, 1)
@@ -443,7 +443,7 @@ describe('World', () => {
 
   it('咬到螳螂蝦會被一拳打傷扣血', () => {
     const w = emptyWorld()
-    const p = w.addPlayer('p1', { x: 0, y: -20 })
+    const p = w.addPlayer('p1', { x: 2000, y: -20 })
     p.size = 1
     p.shield = 0
     const mantis = w.spawnFish(key('mantis-shrimp'), p.x + 0.5, p.y, 0.4, 1)
@@ -471,7 +471,7 @@ describe('World', () => {
 
   it('大魚要用嘴咬到才會吃掉玩家，碰到牠的身體只會輕輕彈開、不受傷', () => {
     const w = emptyWorld()
-    const p = w.addPlayer('p1', { x: 0, y: -30 })
+    const p = w.addPlayer('p1', { x: 2000, y: -30 })
     p.shield = 0
     p.vx = p.vy = 0
     // 鯊魚頭朝右，玩家貼在牠的尾巴上
@@ -489,7 +489,7 @@ describe('World', () => {
 
   it('掠食者的嘴碰到玩家就直接吃掉', () => {
     const w = emptyWorld()
-    const p = w.addPlayer('p1', { x: 0, y: -30 })
+    const p = w.addPlayer('p1', { x: 2000, y: -30 })
     p.shield = 0
     p.vx = p.vy = 0
     // 鯊魚頭朝右，嘴巴正對著玩家
@@ -507,7 +507,7 @@ describe('World', () => {
 
   it('碰到有毒又吞不下的生物會被螫，扣血加中毒', () => {
     const w = emptyWorld()
-    const p = w.addPlayer('p1', { x: 0, y: -20 })
+    const p = w.addPlayer('p1', { x: 2000, y: -20 })
     p.size = 0.5
     p.shield = 0
     p.vx = p.vy = 0
@@ -520,7 +520,7 @@ describe('World', () => {
 
   it('血量扣光就死掉；沒在衝刺時會慢慢回血，衝刺時不會', () => {
     const w = emptyWorld()
-    const p = w.addPlayer('p1', { x: 0, y: -20 })
+    const p = w.addPlayer('p1', { x: 2000, y: -20 })
     p.shield = 0
     p.hp = 0.5
     for (let i = 0; i < 60; i++) w.step(1 / 60, new Map([['p1', { x: 1, y: 0, boost: true }]]))

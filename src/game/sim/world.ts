@@ -1533,6 +1533,8 @@ export class World {
       const species = SPECIES.findIndex((sp) => sp.key === e.key)
       const sp = SPECIES[species]
       if (!sp || (eatsFish(sp) && sp.maxSize * preyRatio(sp) >= a.size)) continue
+      // 稀有的大傢伙也要離開出生點一段距離才會出現，不會一開局就看到鯨鯊
+      if (sp.size > sizeLimitAt(a.x, Math.max(0, -a.y)) * 3) continue
       const side = this.rng() < 0.5 ? -1 : 1
       // 放在雷達外，游進雷達時才看得到
       const x = a.x + side * spawnRange(a.size)
@@ -1617,6 +1619,8 @@ export class World {
     if (species < 0) return 0
     const sp = SPECIES[species]!
     const group = groupSize(sp, this.rng)
+    // 每一隻也不超過這裡的上限：靠近出生點連一般的魚都不會長得特別大
+    const maxHere = Math.max(sp.minSize, sizeLimitAt(x, -y) * 1.25)
     if (this.present) this.present.set(species, (this.present.get(species) ?? 0) + 1)
     const dir = this.rng() < 0.5 ? -1 : 1
     const spread = Math.min(1 + sp.size * 2, cave ? (hi - lo) * 0.4 : Infinity)
@@ -1626,7 +1630,7 @@ export class World {
     for (let i = 0; i < group; i++) {
       const fx = x + (this.rng() - 0.5) * spread * 2
       const fy = baseY + (sp.bottom ? this.rng() * 0.5 : (this.rng() - 0.5) * spread)
-      const size = sizeAt(sp, this.rng())
+      const size = Math.min(sizeAt(sp, this.rng()), maxHere)
       // 散開後落在岩層另一側、擠不下，或跑進玩家的雷達範圍就不要
       if (this.fits(size, fx, fy) !== (cave ? 2 : 1)) continue
       const sy = clamp(fy, span[0], span[1])
@@ -1700,9 +1704,9 @@ export class World {
           : sp.habitat !== 'cave' && d >= minD && d <= maxD && sp.minSize * 1.2 < room
       if (sp.spawnWeight > 0 && habitatOk && sp.habitat !== 'air') {
         const rel = sp.size / playerSize
-        // 太大的生物只在遠方和深海出現：超過這裡的上限就越來越少，到 1.5 倍就沒有
+        // 太大的生物只在遠方和深海出現：超過這裡的上限就越來越少，到 1.25 倍就沒有
         const over = sp.size / sizeLimit
-        const fits = over > 1 ? Math.max(0, 1 - (over - 1) / 0.5) : 1
+        const fits = over > 1 ? Math.max(0, 1 - (over - 1) / 0.25) : 1
         // 越大的物種越稀有（大型動物本來數量就少）：50 公分以下照常，1 m 剩一半多，
         // 3 m 剩兩成，10 m 的大鯨不到一成
         const rarity =

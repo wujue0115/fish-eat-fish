@@ -53,10 +53,13 @@ export function seabedY(x: number): number {
   const t = smoothstep(-0.2, 0.6, n) * smoothstep(SAFE_HALF, SAFE_HALF + 2400, Math.abs(x))
   // 離出生點越遠，深海平原越深
   const far = smoothstep(3500, 14000, Math.abs(x))
+  // 淺海陸棚越靠近出生點越淺：出生點一帶只有十幾公尺深，一兩公里外才到三四十公尺
+  const shelf = lerp(16, 38, smoothstep(200, 1800, Math.abs(x)))
   // 紅樹林那幾段淺海陸棚抬高成十幾公尺深的淺水區
   const mangrove = mangroveAt(x) * (1 - t)
-  const base = lerp(-34 + mangrove * 20, lerp(-680, -2600, far), t)
-  const hills = fbm2(x * 0.006, 1.7, 4, 23) * lerp(12, 60 + far * 90, t) * (1 - mangrove * 0.6)
+  const base = lerp(-shelf * (1 - mangrove * 0.55), lerp(-680, -2600, far), t)
+  const hills =
+    fbm2(x * 0.006, 1.7, 4, 23) * lerp(shelf * 0.3, 60 + far * 90, t) * (1 - mangrove * 0.6)
   const ripples = valueNoise2(x * 0.08, 2.3, 37) * 0.8
   return base + hills + ripples - trench(x, far) * smoothstep(0.55, 0.85, t)
 }

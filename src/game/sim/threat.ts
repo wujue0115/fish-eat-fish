@@ -53,17 +53,18 @@ export function dangerAt(x: number, depth: number): number {
 /**
  * 這個地方出現的生物最大大概多大（物種的代表體型，遊戲單位）：出生點附近只有中小型的魚，
  * 離出生點越遠、越深，越大的生物才會出現。玩家長大後得往外、往下探索才找得到夠大的獵物。
- * 出生點約 1.2（60 公分）、一公里外約 5（2.5 公尺）、四五公里外或深海才有大鯨。
+ * 出生點約 0.8（40 公分）、一公里外約 4.7（2.3 公尺）、四五公里外或深海才有大鯨。
+ * 每一隻的實際體型也不會超過這裡上限的 1.25 倍。
  */
 export function sizeLimitAt(x: number, depth: number): number {
   const d = Math.max(0, Math.abs(x - SPAWN_POINT.x) - 150)
-  return 1.2 + d / 220 + Math.max(0, depth - 20) / 30
+  return 0.8 + d / 220 + Math.max(0, depth - 20) / 30
 }
 
 /**
  * 玩家在這裡最大長得到多大（遊戲單位）：這一帶的食物只養得起這麼大的魚，
- * 超過以後吃再多也幾乎長不大，得往更遠、更深的海去。出生點附近約 0.6（30 公分）。
+ * 超過以後吃再多也幾乎長不大，得往更遠、更深的海去。出生點附近約 0.52（26 公分）。
  */
 export function growthCapAt(x: number, depth: number): number {
-  return sizeLimitAt(x, depth) * 0.5
+  return sizeLimitAt(x, depth) * 0.65
 }
