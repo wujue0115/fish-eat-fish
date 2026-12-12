@@ -97,6 +97,16 @@ export const DEFORMS = {
   float paddleO = max(abs(position.x) - 0.08, 0.0);
   transformed.y += step(0.5, aLimb) * sin(aPhase * 0.7) * paddleO * 0.9;
   transformed.y += sin(aPhase * 0.35 - position.z * 3.0) * 0.008;`,
+  /**
+   * 海龜：鰭狀肢以肩膀（身體兩側 |x| = 0.2，藏在甲殼裡）為軸上下拍，
+   * 離肩膀越遠擺得越大，肩膀本身不動，所以鰭肢永遠接在身上；前後肢相位錯開。
+   */
+  flipper: `
+  float flipO = step(0.5, aLimb) * max(abs(position.x) - 0.2, 0.0);
+  float flipFront = step(0.0, position.z);
+  transformed.y += sin(aPhase * 0.7 + (1.0 - flipFront) * 1.6) * flipO * (0.25 + flipFront * 0.3);
+  transformed.z -= (1.0 - cos(aPhase * 0.7)) * flipO * flipFront * 0.12;
+  transformed.y += sin(aPhase * 0.35 - position.z * 3.0) * 0.006;`,
   /** 海獺、北極熊：四隻腳前後划。 */
   walk: `
   transformed.z += step(0.5, aLimb) * sin(aPhase * 1.1 + sign(position.x) * 1.57 + step(0.0, position.z) * 3.14) * 0.07 * max(-position.y, 0.0) * 5.0;`,

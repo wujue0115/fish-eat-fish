@@ -13,8 +13,9 @@ export function deformOf(sp: Species): Deform {
     case 'ray':
       return 'ray'
     case 'penguin':
-    case 'turtle':
       return 'paddle'
+    case 'turtle':
+      return 'flipper'
     case 'mammal':
       return 'walk'
     case 'squid':
@@ -54,6 +55,8 @@ export function poseOf(sp: Species): PoseStyle {
   const kind = b.kind ?? 'fish'
   s = SWIM
   if (kind === 'ray') s = { maxPitch: 0.5, roll: 0.75, front: false }
+  // 海龜背稍微朝鏡頭側過來，看得到像翅膀一樣張開的鰭肢
+  else if (kind === 'turtle') s = { maxPitch: 0.7, roll: 0.4, front: false }
   else if (kind === 'flat') s = { maxPitch: 0.4, roll: 0.9, front: false }
   else if (kind === 'jelly' || (kind === 'seahorse' && b.variant !== 'pipefish'))
     s = { maxPitch: 0, roll: 0, front: false }

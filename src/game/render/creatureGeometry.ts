@@ -616,29 +616,23 @@ function turtle(sp: Species, parts: Parts): void {
   parts.push(finalize(ellipsoid(H * 0.42, H * 0.38, H * 0.5, 0, -H * 0.05, L - 0.02), skin, 0, 1))
   parts.push(finalize(ellipsoid(H * 0.55, H * 0.5, H * 0.7 + (b.snout ?? 0), 0, 0, hz), skin, 0, 1))
   parts.push(...eyes(H * 0.42, H * 0.12, hz + H * 0.2, 0.015 + H * 0.06, 0x1a1a1a))
-  // 鰭狀肢：前大後小
+  // 鰭狀肢：前肢又長又大、像翅膀往後掠；後肢小、像舵。
+  // 從甲殼裡的肩膀伸出一段手臂，再接上扁平的鰭，接合處重疊，不會看起來斷開
   const limb = b.limb ?? 0.3
+  const arm = H * 0.16
   for (const s of [1, -1]) {
-    const fr = v3(s * W * 0.7, -H * 0.1, L * 0.55)
-    parts.push(
-      paddle(
-        fr,
-        v3(s * (W * 0.7 + limb * 0.75), -H * 0.35, L * 0.55 - limb * 0.55),
-        limb * 0.26,
-        0.016,
-        skin,
-      ),
-    )
-    const br = v3(s * W * 0.55, -H * 0.1, -L * 0.7)
-    parts.push(
-      paddle(
-        br,
-        v3(s * (W * 0.55 + limb * 0.3), -H * 0.2, -L * 0.7 - limb * 0.3),
-        limb * 0.16,
-        0.014,
-        skin,
-      ),
-    )
+    const shoulder = v3(s * W * 0.3, -H * 0.12, L * 0.5)
+    const elbow = v3(s * (W * 0.92 + limb * 0.08), -H * 0.28, L * 0.46)
+    parts.push(finalize(rod(shoulder, elbow, arm, arm * 0.75, 7), skin, 0, 1, LIMB.limb))
+    const frontTip = v3(s * (W * 0.92 + limb * 0.75), -H * 0.5, L * 0.46 - limb * 0.85)
+    // 鰭從手肘再往內一點開始，蓋住接縫
+    const frontRoot = elbow.clone().lerp(frontTip, -0.12)
+    parts.push(paddle(frontRoot, frontTip, limb * 0.38, 0.02, skin))
+    const hip = v3(s * W * 0.25, -H * 0.12, -L * 0.62)
+    const knee = v3(s * (W * 0.78), -H * 0.24, -L * 0.74)
+    parts.push(finalize(rod(hip, knee, arm * 0.8, arm * 0.6, 7), skin, 0, 1, LIMB.limb))
+    const backTip = v3(s * (W * 0.78 + limb * 0.3), -H * 0.3, -L * 0.74 - limb * 0.38)
+    parts.push(paddle(knee.clone().lerp(backTip, -0.15), backTip, limb * 0.2, 0.016, skin))
   }
   parts.push(
     finalize(rod(v3(0, 0, -L * 0.9), v3(0, -H * 0.1, -L - 0.06), H * 0.18, 0.004, 5), skin, 0, 1),
