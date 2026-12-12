@@ -34,28 +34,28 @@ export const SUPPLIES: readonly Supply[] = [
     name: '背殼出發',
     desc: '出生時背著一個空貝殼，60 秒內擋下第一次被咬',
     icon: 'shield',
-    cost: 30,
+    cost: 8,
   },
   {
     id: 'glow',
     name: '發光藻',
     desc: '出生時身上沾著發光藻，照亮周圍 30 秒',
     icon: 'sparkle',
-    cost: 15,
+    cost: 4,
   },
   {
     id: 'reroll',
     name: '多一次重抽',
     desc: '這一局的演化天賦可以多重抽一次',
     icon: 'refresh',
-    cost: 25,
+    cost: 6,
   },
   {
     id: 'headstart',
     name: '大一號出生',
     desc: '出生時體長 15 公分（平常是 10 公分）',
     icon: 'ruler',
-    cost: 40,
+    cost: 10,
   },
 ]
 
@@ -65,11 +65,11 @@ export const UPGRADES: readonly Upgrade[] = [
     name: '拾荒本能',
     desc: '撿道具的範圍、道具效果的時間 +10%',
     icon: 'compass',
-    costs: [60, 140, 260],
+    costs: [15, 35, 60],
   },
-  { id: 'regen', name: '強健體質', desc: '回血速度 +10%', icon: 'heart', costs: [60, 140, 260] },
-  { id: 'stamina', name: '耐力訓練', desc: '衝刺耗體力 -6%', icon: 'bolt', costs: [60, 140, 260] },
-  { id: 'armor', name: '厚實鱗片', desc: '受到的傷害 -5%', icon: 'shield', costs: [80, 180, 320] },
+  { id: 'regen', name: '強健體質', desc: '回血速度 +10%', icon: 'heart', costs: [15, 35, 60] },
+  { id: 'stamina', name: '耐力訓練', desc: '衝刺耗體力 -6%', icon: 'bolt', costs: [15, 35, 60] },
+  { id: 'armor', name: '厚實鱗片', desc: '受到的傷害 -5%', icon: 'shield', costs: [20, 45, 80] },
 ]
 
 export const SUPPLY_BY_ID = new Map(SUPPLIES.map((s) => [s.id, s]))
@@ -94,22 +94,9 @@ export function nextCost(u: Upgrade, level: number): number | null {
   return u.costs[level] ?? null
 }
 
-/** 這一局的分數換成幾顆珍珠。 */
-export function pearlsForScore(score: number): number {
-  return Math.floor(Math.max(0, score) / 40)
-}
-
-/** 局內各種發現給的珍珠。 */
+/** 珍珠只有兩個來源，每次都只給一點點：完成成就、打開沉船寶箱（古帆船的多一點）。 */
 export const PEARL_REWARD = {
-  /** 收集到新的生物。 */
-  species: 2,
-  /** 第一次抵達一個生態域。 */
-  biome: 3,
-  /** 讀到一段遠古記憶。 */
-  lore: 5,
-  /** 完成一個成就。 */
-  achievement: 15,
-  /** 打開沉船寶箱（古帆船的比較多）。 */
-  freighter: 25,
-  galleon: 40,
+  achievement: 3,
+  freighter: 2,
+  galleon: 4,
 } as const

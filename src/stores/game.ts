@@ -23,7 +23,6 @@ import {
 } from '@/game/meta'
 import {
   PEARL_REWARD,
-  pearlsForScore,
   SUPPLY_BY_ID,
   UPGRADE_BY_ID,
   nextCost,
@@ -435,7 +434,6 @@ export const useGameStore = defineStore('game', () => {
       return
     }
     record.lore.push(fragmentId(site, i))
-    earn(PEARL_REWARD.lore)
     memory.value = {
       title: ch.title,
       text: ch.fragments[i]!,
@@ -508,7 +506,6 @@ export const useGameStore = defineStore('game', () => {
     dex.seen.push(sp.key)
     if (sighted) dex.sighted.push(sp.key)
     saveDex()
-    earn(PEARL_REWARD.species)
     // 傳說生物：游近看清楚才算遇到
     if (sp.legend) recordLegend(species)
     discovery.value = { species, id: ++discoveryId }
@@ -539,7 +536,6 @@ export const useGameStore = defineStore('game', () => {
     if (first) {
       dex.visited.push(biome)
       saveDex()
-      earn(PEARL_REWARD.biome)
     }
     biomeBanner.value = { biome, first, id: ++bannerId }
     if (first) checkAchievements()
@@ -578,7 +574,6 @@ export const useGameStore = defineStore('game', () => {
   }
 
   function die(info: DeathInfo): void {
-    earn(pearlsForScore(info.score))
     death.value = info
     phase.value = 'dead'
     newBest.value = info.score > best.value

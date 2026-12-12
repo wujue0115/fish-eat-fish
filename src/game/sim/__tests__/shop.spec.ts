@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyUpgrades, nextCost, pearlsForScore, UPGRADE_BY_ID, UPGRADES } from '../../shop'
+import { applyUpgrades, nextCost, UPGRADE_BY_ID, UPGRADES } from '../../shop'
 import { baseMods } from '../forms'
 
 describe('商店', () => {
@@ -17,12 +17,6 @@ describe('商店', () => {
       for (let i = 1; i < u.costs.length; i++) expect(u.costs[i]!).toBeGreaterThan(u.costs[i - 1]!)
       expect(nextCost(u, u.costs.length)).toBeNull()
     }
-    expect(nextCost(UPGRADE_BY_ID.get('regen')!, 0)).toBe(60)
-  })
-
-  it('分數換珍珠：每 40 分一顆', () => {
-    expect(pearlsForScore(0)).toBe(0)
-    expect(pearlsForScore(39)).toBe(0)
-    expect(pearlsForScore(1234)).toBe(30)
+    expect(nextCost(UPGRADE_BY_ID.get('regen')!, 0)).toBe(15)
   })
 })

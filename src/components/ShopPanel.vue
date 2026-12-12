@@ -84,9 +84,9 @@ const upgrades = computed(() =>
     </div>
 
     <p class="hint">
-      每一局結束時，每 40 分換一顆珍珠。收集到新生物 +{{ PEARL_REWARD.species }}、
-      第一次抵達新的生態域 +{{ PEARL_REWARD.biome }}、讀到遠古記憶 +{{ PEARL_REWARD.lore }}、
-      完成成就 +{{ PEARL_REWARD.achievement }}。
+      珍珠只有兩種拿法：完成成就 +{{ PEARL_REWARD.achievement }}，打開沉船寶箱 +{{
+        PEARL_REWARD.freighter
+      }}～{{ PEARL_REWARD.galleon }}。
     </p>
   </section>
 </template>
