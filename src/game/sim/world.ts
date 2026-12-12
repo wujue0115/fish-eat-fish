@@ -328,8 +328,8 @@ export function airGravity(size: number): number {
  * 獵物比自己小越多，吸收率越低（一成長的小魚只剩一成），大魚吞再多小魚也長得很慢。
  */
 export function growSize(size: number, preySize: number): number {
-  // 體型越大越難長：30 公分以下照常，之後吸收率隨體長遞減（1 m 剩一半、3 m 剩四分之一）
-  const big = Math.min(1, (0.6 / size) ** 0.6)
+  // 體型越大越難長：30 公分以下照常，之後吸收率隨體長急遽遞減（1 m 剩三分之一、3 m 剩一成多）
+  const big = Math.min(1, (0.6 / size) ** 0.9)
   const eff = 0.4 * big * Math.min(1, preySize / (size * 0.4))
   return Math.cbrt(size ** 3 + preySize ** 3 * eff)
 }
