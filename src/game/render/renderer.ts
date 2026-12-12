@@ -7,6 +7,8 @@ import { isAirborne, viewScale, type Fish, type HurtKind, type World } from '../
 import { Environment, type Focus } from './environment'
 import { Effects } from './effects'
 import { ItemView } from './items'
+import { RelicView } from './relics'
+import { relicsIn } from '../sim/relics'
 import type { ItemKind } from '../sim/items'
 import { Splashes } from './splash'
 import { buildSpeciesGeometry, type FishBuildOptions } from './fishGeometry'
@@ -178,6 +180,9 @@ export class GameRenderer {
   private readonly meshes: (SpeciesMesh | undefined)[] = []
   /** 會膨脹的魚種另外一組膨脹後的模型。 */
   private readonly puffed = new Map<number, SpeciesMesh>()
+  /** 玩家用的模型（外框顏色不同，和同種的魚分得出來），依形態的物種與是否鼓起來分開。 */
+  private readonly playerMeshes = new Map<string, SpeciesMesh>()
+  private readonly relics: RelicView
   private readonly effects: Effects
   private readonly items: ItemView
   private readonly allMeshes: SpeciesMesh[] = []
@@ -258,6 +263,7 @@ export class GameRenderer {
     this.splashes = new Splashes(this.scene)
     this.effects = new Effects(this.scene)
     this.items = new ItemView(this.scene)
+    this.relics = new RelicView(this.scene)
   }
 
   /** 這個物種的模型，第一次用到時才建立。 */
@@ -277,6 +283,22 @@ export class GameRenderer {
     return sm
   }
 
+  /** 玩家的模型：形態用的物種，外框是玩家的顏色。 */
+  private playerMeshFor(species: number, inflated = false): SpeciesMesh | undefined {
+    if (species === PLAYER_SPECIES && !inflated) return this.meshFor(species)
+    const key = `${species}:${inflated ? 1 : 0}`
+    let sm = this.playerMeshes.get(key)
+    if (sm) return sm
+    const sp = SPECIES[species]
+    if (!sp || (inflated && !hasTrait(sp, 'puff'))) return undefined
+    sm = createSpeciesMesh(sp, 4, this.uniforms, true, { inflated })
+    this.playerMeshes.set(key, sm)
+    this.allMeshes.push(sm)
+    this.scene.add(sm.mesh)
+    this.outline.maskScene.add(sm.mask)
+    return sm
+  }
+
   /** 噴墨。 */
   ink(x: number, y: number, size: number): void {
     this.effects.ink(x, y, size)
@@ -284,10 +306,11 @@ export class GameRenderer {
 
   /** 電鰻放電的電光。 */
   /** 撿到道具：一圈道具顏色的光擴散開來。 */
-  pickup(x: number, y: number, kind: ItemKind): void {
-    const r = 1.5 * viewScale(this.lastFocus.size)
-    this.effects.ring(x, y, r, ItemView.color(kind), 0.6)
-    this.effects.ring(x, y, r * 0.6, 0xffffff, 0.35)
+  pickup(x: number, y: number, kind: ItemKind | 'relic'): void {
+    const big = kind === 'relic' ? 3 : 1
+    const r = 1.5 * big * viewScale(this.lastFocus.size)
+    this.effects.ring(x, y, r, kind === 'relic' ? 0xffd76a : ItemView.color(kind), 0.6 * big)
+    this.effects.ring(x, y, r * 0.6, 0xffffff, 0.35 * big)
   }
 
   shock(x: number, y: number, radius: number): void {
@@ -377,7 +400,7 @@ export class GameRenderer {
       this.lastFocus.size = focusFish.size
       this.lastFocus.vx = focusFish.vx
       // 發光藻的光慢慢亮起、快用完時慢慢暗下
-      const glow = Math.min(1, focusFish.glowTime / 3)
+      const glow = Math.max(Math.min(1, focusFish.glowTime / 3), focusFish.mods?.lamp ?? 0)
       this.lastFocus.glow =
         (this.lastFocus.glow ?? 0) + (glow - (this.lastFocus.glow ?? 0)) * Math.min(1, dt * 3)
     }
@@ -428,6 +451,12 @@ export class GameRenderer {
     this.splashes.update(dt)
     this.effects.update(dt)
     this.items.update(world.items, this.uniforms.uTime.value, viewScale(this.lastFocus.size) * 0.6)
+    this.relics.update(
+      relicsIn(this.view.x - halfW * 1.6, this.view.x + halfW * 1.6),
+      world.relicsTaken,
+      this.uniforms.uTime.value,
+      Math.max(1, viewScale(this.lastFocus.size) * 0.45),
+    )
     this.outline.render(this.renderer, this.scene, this.camera)
   }
 
@@ -440,8 +469,14 @@ export class GameRenderer {
     for (const f of world.fish) {
       // 河豚鼓到一半以上就換成刺球的模型
       if (f === hidden) continue
-      const ball = f.puff >= 0.5 ? this.meshFor(f.species, true) : undefined
-      const sm = ball ?? this.meshFor(f.species)
+      const mine = f.playerId !== null
+      const ball =
+        f.puff >= 0.5
+          ? mine
+            ? this.playerMeshFor(f.species, true)
+            : this.meshFor(f.species, true)
+          : undefined
+      const sm = ball ?? (mine ? this.playerMeshFor(f.species) : this.meshFor(f.species))
       if (!sm || sm.count >= sm.capacity) continue
       const i = sm.count++
       const style = poseOf(SPECIES[f.species]!)
@@ -499,7 +534,8 @@ export class GameRenderer {
         lockN++
       }
       // 沾上發光藻的玩家在淺海也發出一圈綠光
-      const algae = f.playerId !== null ? Math.min(1, f.glowTime / 3) : 0
+      const algae =
+        f.playerId !== null ? Math.max(Math.min(1, f.glowTime / 3), f.mods?.lamp ?? 0) : 0
       const strength = sm.haloStrength * deep + algae * 0.5
       if (strength > 0.02 && haloN < HALO_CAP) {
         const r = f.size * (f.playerId !== null ? 3.2 + algae * 2 : 2.4)

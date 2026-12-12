@@ -13,12 +13,15 @@ import {
   getMapSeed,
   inCave,
   setMapSeed,
+  setSpawnPoint,
+  SPAWN_POINT,
   zoneIndexAt,
   type Biome,
 } from './sim/terrain'
 import {
   PLAYER_START_SIZE,
   heading,
+  screenHalfWidth,
   senseRange,
   sonarRange,
   SPAWN_SHIELD,
@@ -26,6 +29,12 @@ import {
   type Fish,
   type PlayerInput,
 } from './sim/world'
+import { formOf, SKILL_INFO, type FormId, type Skill } from './sim/forms'
+import { computeMods, offerPerks, PERK_LENGTHS, type PerkId } from './sim/perks'
+import { findOrigin, type OriginId } from './sim/origins'
+import { relicsIn, type RelicSite } from './sim/relics'
+import { PHENOMENON_INFO, type PhenomenonKind } from './sim/phenomena'
+import { LEGEND_RULES } from './sim/legends'
 
 /** 撿到道具時的提示。 */
 const ITEM_NOTICE: Readonly<Record<ItemKind, string>> = {
@@ -49,6 +58,9 @@ const FIRST_VISIT_SCORE = 100
 const WATCH_COS = 0.35
 
 export interface HudState {
+  /** 這一局的形態與技能：技能名稱（沒有技能是空字串）、冷卻剩幾成（0 是好了）。 */
+  skill: string
+  skillCd: number
   size: number
   score: number
   kills: number
@@ -90,6 +102,37 @@ export interface DeathInfo {
   score: number
   kills: number
   size: number
+  /** 這一局的形態、選過的演化天賦、讀到的遠古記憶數。 */
+  form: FormId
+  perks: PerkId[]
+  relics: number
+}
+
+/** 出發前的準備：這一局的形態與出生地。 */
+export interface Loadout {
+  form: FormId
+  origin: OriginId
+}
+
+/** 遠古遺跡在地圖上的標記。 */
+export interface MapRelic {
+  id: number
+  x: number
+  y: number
+  site: RelicSite
+  taken: boolean
+}
+
+/** 探索地圖需要的資料。 */
+export interface MapData {
+  /** 探索過的格子（每格 EXPLORE_CELL 公尺）。 */
+  explored: ReadonlySet<number>
+  cell: number
+  player: { x: number; y: number }
+  home: { x: number; y: number }
+  relics: readonly MapRelic[]
+  /** 這一局看過自然奇景的地方。 */
+  wonders: readonly { x: number; y: number; kind: PhenomenonKind }[]
 }
 
 export interface GameHooks {
@@ -111,6 +154,14 @@ export interface GameHooks {
   onTip?(text: string): void
   /** 每隔幾秒存一次進度（死掉時傳 null，清掉存檔）。 */
   onSave?(save: RunSave | null): void
+  /** 長到門檻了：從這幾個演化天賦裡選一個（遊戲暫停，選完呼叫 choosePerk）。 */
+  onPerkOffer?(offer: PerkId[], length: number): void
+  /** 碰到遠古遺跡：回傳畫面上的提示。 */
+  onRelic?(site: RelicSite): void
+  /** 自然奇景開始了。 */
+  onPhenomenon?(kind: PhenomenonKind): void
+  /** 傳說生物現身。 */
+  onLegend?(species: number): void
 }
 
 /** 一局遊戲的存檔：重新整理頁面後可以從這裡繼續。 */
@@ -125,6 +176,37 @@ export interface RunSave {
   time: number
   /** 這一局的地圖種子（舊存檔沒有，就是原本的地圖 0）。 */
   mapSeed?: number
+  /** 形態、演化天賦、出生點（舊存檔沒有就是小橘魚、沒有天賦、珊瑚礁）。 */
+  form?: FormId
+  perks?: PerkId[]
+  home?: { x: number; y: number }
+  /** 探索過的格子，存成 [起, 迄, 起, 迄……] 的區段。 */
+  explored?: number[]
+  /** 這一局碰過的遺跡、看過的遺跡、出現過的傳說生物。 */
+  relicsTaken?: number[]
+  relicsSeen?: MapRelic[]
+  legends?: string[]
+  wonders?: { x: number; y: number; kind: PhenomenonKind }[]
+}
+
+/** 探索地圖的格子寬度（公尺）。 */
+export const EXPLORE_CELL = 20
+
+/** 把探索過的格子壓成區段。 */
+function packCells(cells: ReadonlySet<number>): number[] {
+  const sorted = [...cells].sort((a, b) => a - b)
+  const out: number[] = []
+  for (const c of sorted) {
+    if (out.length && out[out.length - 1] === c - 1) out[out.length - 1] = c
+    else out.push(c, c)
+  }
+  return out
+}
+
+function unpackCells(ranges: readonly number[] | undefined, into: Set<number>): void {
+  if (!ranges) return
+  for (let i = 0; i + 1 < ranges.length; i += 2)
+    for (let c = ranges[i]!; c <= ranges[i + 1]! && c - ranges[i]! < 100000; c++) into.add(c)
 }
 
 /** 新的一局用的地圖種子。 */
@@ -146,6 +228,15 @@ const HURT_TEXT = {
 } as const
 
 const LOCAL_ID = 'local'
+
+const DEFAULT_LOADOUT: Loadout = { form: 'classic', origin: 'reef' }
+
+/** 發動技能時的提示。 */
+const SKILL_NOTICE: Readonly<Record<Skill, string>> = {
+  puff: '鼓起來了！咬你的會被刺傷',
+  ink: '噴墨！掠食者看不到你了',
+  shock: '放電！附近的生物都麻了',
+}
 
 /** 每個生態域的背景音樂；深海生態域的上層還是暮光層的音樂。 */
 const BIOME_MOOD: Record<Biome, MoodName> = {
@@ -221,6 +312,20 @@ export class Game {
   private lastFish: Fish | undefined
   private readonly inputs = new Map<string, PlayerInput>()
   private saveTimer = SAVE_EVERY
+  /** 暫停（選演化天賦、看地圖時）：海不動，畫面照畫。 */
+  private paused = false
+  private pauseReasons = new Set<string>()
+  private loadout: Loadout = DEFAULT_LOADOUT
+  /** 這一局選過的演化天賦，與正在等玩家選的。 */
+  private perks: PerkId[] = []
+  private offer: PerkId[] | null = null
+  /** 探索過的格子、看過的遺跡、看過的自然奇景。 */
+  private readonly explored = new Set<number>()
+  private readonly relicsSeen = new Map<number, MapRelic>()
+  private wonders: { x: number; y: number; kind: PhenomenonKind }[] = []
+  private loreComplete = false
+  /** 遺跡進到雷達範圍時提示一次。 */
+  private relicTipFor = -1
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -238,32 +343,45 @@ export class Game {
   }
 
   /** 從選單進入遊戲。 */
-  begin(): void {
+  begin(loadout: Loadout = this.loadout): void {
     void this.sfx.resume().then(() => this.sfx.open())
-    // 重新開始：換一片新的海（新的地形、新的一群生物），放一條小魚
-    this.freshSea(randomMapSeed())
+    // 重新開始：換一片新的海（新的地形、新的一群生物），在選好的出生地放一條小魚
+    this.freshSea(randomMapSeed(), loadout)
     const f = this.world.playerFish(LOCAL_ID)!
     f.shield = SPAWN_SHIELD
     this.active = true
     this.controls.enabled = true
   }
 
-  respawn(): void {
-    void this.sfx.resume().then(() => this.sfx.open())
-    // 死掉後再來一局也是一片新的海
-    this.freshSea(randomMapSeed())
-    this.active = true
-    this.controls.enabled = true
+  respawn(loadout: Loadout = this.loadout): void {
+    this.begin(loadout)
   }
 
   /** 從存檔繼續：回到存檔時的位置、體型、血量、分數和時刻。 */
   resume(save: RunSave): void {
     void this.sfx.resume().then(() => this.sfx.open())
     // 回到存檔那一局的海
-    if ((save.mapSeed ?? 0) !== getMapSeed()) this.freshSea(save.mapSeed ?? 0)
+    const loadout: Loadout = { form: save.form ?? 'classic', origin: 'reef' }
+    if ((save.mapSeed ?? 0) !== getMapSeed()) this.freshSea(save.mapSeed ?? 0, loadout)
     this.resetJourney()
+    this.loadout = loadout
+    const home = save.home ?? { x: 0, y: -8 }
+    setSpawnPoint(home.x, home.y)
+    this.perks = [...(save.perks ?? [])]
+    this.offer = null
+    this.explored.clear()
+    unpackCells(save.explored, this.explored)
+    this.relicsSeen.clear()
+    for (const r of save.relicsSeen ?? []) this.relicsSeen.set(r.id, { ...r })
+    this.wonders = [...(save.wonders ?? [])]
     this.world.time = save.time
-    const f = this.world.respawnPlayer(LOCAL_ID)
+    for (const id of save.relicsTaken ?? []) this.world.relicsTaken.add(id)
+    for (const k of save.legends ?? []) this.world.legendsMet.add(k)
+    const f = this.world.respawnPlayer(
+      LOCAL_ID,
+      loadout.form,
+      computeMods(loadout.form, this.perks),
+    )
     f.x = f.px = save.x
     f.y = f.py = save.y
     f.size = save.size
@@ -294,14 +412,35 @@ export class Game {
       kills: ps.kills,
       time: this.world.time,
       mapSeed: getMapSeed(),
+      form: this.loadout.form,
+      perks: [...this.perks],
+      home: { x: SPAWN_POINT.x, y: SPAWN_POINT.y },
+      explored: packCells(this.explored),
+      relicsTaken: [...this.world.relicsTaken],
+      relicsSeen: [...this.relicsSeen.values()],
+      legends: [...this.world.legendsMet],
+      wonders: this.wonders,
     }
   }
 
   /** 換一片新的海：照種子產生地形，海裡的生物全部重新生成，畫面上的地形也重建。 */
-  private freshSea(seed: number): void {
+  private freshSea(seed: number, loadout: Loadout = DEFAULT_LOADOUT): void {
     setMapSeed(seed)
+    // 出生地跟著地圖種子找（找不到就在珊瑚礁）
+    const home = findOrigin(loadout.origin) ?? { x: 0, y: -8 }
+    setSpawnPoint(home.x, home.y)
+    this.loadout = loadout
+    this.perks = []
+    this.offer = null
+    this.explored.clear()
+    this.relicsSeen.clear()
+    this.wonders = []
+    this.relicTipFor = -1
+    this.pauseReasons.clear()
+    this.paused = false
     this.world = new World(Math.floor(Math.random() * 2 ** 31))
-    this.world.addPlayer(LOCAL_ID)
+    this.world.loreComplete = this.loreComplete
+    this.world.addPlayer(LOCAL_ID, SPAWN_POINT, loadout.form, computeMods(loadout.form, []))
     this.world.step(STEP)
     this.renderer.resetWorld()
     this.lastFish = undefined
@@ -322,6 +461,55 @@ export class Game {
     this.world.removePlayer(LOCAL_ID)
     this.active = false
     this.controls.enabled = false
+    this.pauseReasons.clear()
+    this.paused = false
+    this.offer = null
+  }
+
+  /** 暫停或繼續（reason 讓地圖和選天賦各自暫停，不會互相解除）。 */
+  setPaused(reason: string, on: boolean): void {
+    if (on) this.pauseReasons.add(reason)
+    else this.pauseReasons.delete(reason)
+    this.paused = this.pauseReasons.size > 0
+    this.controls.enabled = this.active && !this.paused
+  }
+
+  /** 選好了演化天賦。 */
+  choosePerk(id: PerkId): void {
+    if (!this.offer?.includes(id)) return
+    this.perks.push(id)
+    this.offer = null
+    this.world.setMods(LOCAL_ID, computeMods(this.loadout.form, this.perks))
+    this.sfx.grow()
+    this.setPaused('perk', false)
+  }
+
+  /** 這一局選過的演化天賦。 */
+  get chosenPerks(): readonly PerkId[] {
+    return this.perks
+  }
+
+  get currentForm(): FormId {
+    return this.loadout.form
+  }
+
+  /** 讀完全部遠古記憶（深淵之母才會出現）。 */
+  setLoreComplete(on: boolean): void {
+    this.loreComplete = on
+    this.world.loreComplete = on
+  }
+
+  /** 探索地圖的資料。 */
+  mapData(): MapData {
+    const f = this.lastFish
+    return {
+      explored: this.explored,
+      cell: EXPLORE_CELL,
+      player: { x: f?.x ?? SPAWN_POINT.x, y: f?.y ?? SPAWN_POINT.y },
+      home: { x: SPAWN_POINT.x, y: SPAWN_POINT.y },
+      relics: [...this.relicsSeen.values()],
+      wonders: this.wonders,
+    }
   }
 
   /** 立刻存一次（切到背景、關掉頁面時）。 */
@@ -365,7 +553,7 @@ export class Game {
     const me = this.world.playerFish(LOCAL_ID)
     this.inputs.set(LOCAL_ID, this.buildInput(me))
 
-    this.acc += dt
+    this.acc = this.paused ? 0 : this.acc + dt
     let steps = 0
     while (this.acc >= STEP && steps < 5) {
       this.acc -= STEP
@@ -397,6 +585,35 @@ export class Game {
             else if (ev.kind === 'slime') this.sfx.slime()
             else if (ev.kind === 'punch') this.sfx.punch()
           }
+        } else if (ev.type === 'skill' && ev.playerId === LOCAL_ID) {
+          this.hooks.onNotice?.(SKILL_NOTICE[ev.skill])
+          if (ev.skill === 'puff') this.sfx.pop()
+        } else if (ev.type === 'dodge' && ev.playerId === LOCAL_ID) {
+          this.hooks.onNotice?.('閃身！躲過了這一口')
+          this.sfx.dash()
+        } else if (ev.type === 'relic' && ev.playerId === LOCAL_ID) {
+          const seen = this.relicsSeen.get(ev.id)
+          this.relicsSeen.set(ev.id, { id: ev.id, x: ev.x, y: ev.y, site: ev.site, taken: true })
+          if (seen) seen.taken = true
+          this.renderer.pickup(ev.x, ev.y, 'relic')
+          this.sfx.unlock()
+          const ps = this.world.players.get(LOCAL_ID)
+          if (ps) ps.score += 200
+          this.hooks.onRelic?.(ev.site)
+        } else if (ev.type === 'omen' && ev.playerId === LOCAL_ID) {
+          if (ev.phenomenon) this.hooks.onTip?.(PHENOMENON_INFO[ev.phenomenon].omen)
+          if (ev.legend !== undefined) {
+            const rule = LEGEND_RULES.find((r) => r.key === SPECIES[ev.legend!]?.key)
+            if (rule) this.hooks.onTip?.(rule.omen)
+            this.sfx.threat()
+          }
+        } else if (ev.type === 'phenomenon' && ev.playerId === LOCAL_ID) {
+          this.wonders.push({ x: ev.x, y: ev.y, kind: ev.kind })
+          this.hooks.onTip?.(PHENOMENON_INFO[ev.kind].start)
+          this.hooks.onPhenomenon?.(ev.kind)
+          this.sfx.unlock()
+        } else if (ev.type === 'legend' && ev.playerId === LOCAL_ID) {
+          this.hooks.onLegend?.(ev.species)
         } else if (ev.type === 'ink') {
           this.renderer.ink(ev.x, ev.y, ev.size)
           if (this.audible(ev.x, ev.y)) this.sfx.ink()
@@ -428,6 +645,10 @@ export class Game {
 
     const focus = this.world.playerFish(LOCAL_ID)
     if (focus) this.lastFish = focus
+    if (focus && this.active && !this.paused) {
+      this.explore(focus)
+      this.checkPerk(focus)
+    }
     this.renderer.render(this.world, focus, dt, this.acc / STEP, !this.active)
 
     if (focus) this.updateAudio(focus, dt)
@@ -509,6 +730,45 @@ export class Game {
     }
   }
 
+  /** 記下探索過的地方，以及游進雷達範圍的遺跡。 */
+  private explore(me: Fish): void {
+    const r = Math.max(40, screenHalfWidth(me.size) * 2.5)
+    for (
+      let c = Math.floor((me.x - r) / EXPLORE_CELL);
+      c <= Math.floor((me.x + r) / EXPLORE_CELL);
+      c++
+    )
+      this.explored.add(c)
+    const sense = sonarRange(me.size)
+    for (const relic of relicsIn(me.x - sense, me.x + sense)) {
+      if (Math.abs(relic.y - me.y) > sense) continue
+      const taken = this.world.relicsTaken.has(relic.id)
+      if (!this.relicsSeen.has(relic.id)) {
+        this.relicsSeen.set(relic.id, { ...relic, taken })
+        if (!taken && this.relicTipFor !== relic.id) {
+          this.relicTipFor = relic.id
+          this.hooks.onTip?.('雷達上出現了金色的記號：附近有一塊古老的石碑')
+        }
+      }
+    }
+  }
+
+  /** 長到下一個門檻：暫停，讓玩家挑一個演化天賦。 */
+  private checkPerk(me: Fish): void {
+    if (this.offer || this.perks.length >= PERK_LENGTHS.length) return
+    const need = PERK_LENGTHS[this.perks.length]!
+    if (realLength(me.size) < need) return
+    const offer = offerPerks(this.loadout.form, this.perks)
+    if (!offer.length) {
+      this.perks.push(this.perks[this.perks.length - 1] ?? 'fins')
+      return
+    }
+    this.offer = offer
+    this.setPaused('perk', true)
+    this.sfx.unlock()
+    this.hooks.onPerkOffer?.(offer, need)
+  }
+
   /** 依所在位置換背景音樂的氣氛；被盯上、開始衝刺、附近有海鳥時播提示音。 */
   private updateAudio(me: Fish, dt: number): void {
     this.sfx.music.setMood(moodFor(biomeHere(me.x, me.y), -me.y))
@@ -545,18 +805,19 @@ export class Game {
 
   private buildInput(me: Fish | undefined): PlayerInput {
     const boost = this.controls.boost
+    const skill = this.controls.skill
     const dir = this.controls.direction
-    if (dir) return { x: dir.x, y: dir.y, boost }
+    if (dir) return { x: dir.x, y: dir.y, boost, skill }
     // 滑鼠：朝游標游，越遠越快
     const mouse = this.controls.mouse
     const target = mouse && me ? this.renderer.screenToWorld(mouse.x, mouse.y) : null
-    if (!target || !me) return { x: 0, y: 0, boost: false }
+    if (!target || !me) return { x: 0, y: 0, boost: false, skill }
     const dx = target.x - me.x
     const dy = target.y - me.y
     const d = Math.hypot(dx, dy)
-    if (d < me.size * 0.3) return { x: 0, y: 0, boost: false }
+    if (d < me.size * 0.3) return { x: 0, y: 0, boost: false, skill }
     const k = Math.min(1, d / (me.size * 2.5 + 1.5)) / d
-    return { x: dx * k, y: dy * k, boost }
+    return { x: dx * k, y: dy * k, boost, skill }
   }
 
   private handleDeath(killerSpecies: number): void {
@@ -566,11 +827,17 @@ export class Game {
     this.sfx.death()
     // 死了就沒有可以繼續的進度
     this.hooks.onSave?.(null)
+    this.pauseReasons.clear()
+    this.paused = false
+    this.offer = null
     this.hooks.onDeath({
       killer: SPECIES[killerSpecies]?.name ?? '未知生物',
       score: ps?.score ?? 0,
       kills: ps?.kills ?? 0,
       size: realLength(this.lastFish?.size ?? PLAYER_START_SIZE),
+      form: this.loadout.form,
+      perks: [...this.perks],
+      relics: this.world.relicsTaken.size,
     })
   }
 
@@ -594,7 +861,11 @@ export class Game {
       }
     }
     const depth = Math.max(0, -me.y)
+    const form = formOf(this.loadout.form)
+    const cd = form.cooldown * (me.mods?.cooldown ?? 1)
     this.hooks.onHud({
+      skill: form.skill ? SKILL_INFO[form.skill].name : '',
+      skillCd: form.skill && cd > 0 ? clamp(me.cooldown / cd, 0, 1) : 0,
       size: realLength(me.size),
       score: ps?.score ?? 0,
       kills: ps?.kills ?? 0,

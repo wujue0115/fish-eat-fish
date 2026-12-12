@@ -47,6 +47,11 @@ export interface Progress {
   maxLength: number
   maxDepth: number
   best: number
+  /** 讀過的遠古記憶段數、看過幾種自然奇景、遇過幾種傳說生物、解鎖了幾種形態。 */
+  lore: number
+  wonders: number
+  legends: number
+  forms: number
 }
 
 export interface Achievement {
@@ -227,6 +232,55 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
     desc: '靠空貝殼逃過一劫',
     icon: 'shield',
     goal: (p) => [p.guards, 1],
+  },
+  {
+    id: 'lore4',
+    name: '解讀者',
+    desc: '讀到 4 段遠古記憶',
+    icon: 'book',
+    goal: (p) => [p.lore, 4],
+  },
+  {
+    id: 'loreall',
+    name: '海的記憶',
+    desc: '讀完全部 12 段遠古記憶',
+    icon: 'book',
+    goal: (p) => [p.lore, 12],
+  },
+  {
+    id: 'wonder1',
+    name: '大開眼界',
+    desc: '親眼看到一次自然奇景',
+    icon: 'sparkle',
+    goal: (p) => [p.wonders, 1],
+  },
+  {
+    id: 'wonderall',
+    name: '見證者',
+    desc: '五種自然奇景都看過',
+    icon: 'sparkle',
+    goal: (p) => [p.wonders, 5],
+  },
+  {
+    id: 'legend1',
+    name: '傳說是真的',
+    desc: '遇到一隻傳說生物',
+    icon: 'sparkle',
+    goal: (p) => [p.legends, 1],
+  },
+  {
+    id: 'legendall',
+    name: '傳說獵人',
+    desc: '六隻傳說生物都遇過',
+    icon: 'trophy',
+    goal: (p) => [p.legends, 6],
+  },
+  {
+    id: 'forms4',
+    name: '千變萬化',
+    desc: '解鎖 4 種形態',
+    icon: 'fish',
+    goal: (p) => [p.forms, 4],
   },
   {
     id: 'score1e4',

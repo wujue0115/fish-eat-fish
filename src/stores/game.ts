@@ -1,17 +1,25 @@
 import { defineStore } from 'pinia'
 import { computed, reactive, ref } from 'vue'
-import type { DeathInfo, HudState, RunSave } from '@/game/Game'
+import type { DeathInfo, HudState, Loadout, RunSave } from '@/game/Game'
 import { PLAYER_SPECIES, SPECIES } from '@/game/sim/species'
 import { biomeProgress, DEX_BIOME_NAMES } from '@/game/biomeInfo'
 import type { Biome } from '@/game/sim/terrain'
 import type { ItemKind } from '@/game/sim/items'
 import { ACHIEVEMENTS, achieved, type Progress } from '@/game/achievements'
+import type { RelicSite } from '@/game/sim/relics'
+import type { PhenomenonKind } from '@/game/sim/phenomena'
+import type { PerkId } from '@/game/sim/perks'
+import { FORMS, formOf, type FormId } from '@/game/sim/forms'
+import { ORIGINS, type OriginId } from '@/game/sim/origins'
+import { chapterOf, fragmentId, LORE_TOTAL } from '@/game/lore'
+import { formUnlocked, originUnlocked, type UnlockContext } from '@/game/meta'
 
 const BEST_KEY = 'fish-eat-fish:best'
 const DEX_KEY = 'fish-eat-fish:dex'
 const SETTINGS_KEY = 'fish-eat-fish:settings'
 const RUN_KEY = 'fish-eat-fish:run'
 const RECORD_KEY = 'fish-eat-fish:record'
+const LOADOUT_KEY = 'fish-eat-fish:loadout'
 
 /** 跨局累積的紀錄：道具、最大體長、最深深度、完成的成就。 */
 interface Record_ {
@@ -21,10 +29,28 @@ interface Record_ {
   maxDepth: number
   /** 完成的成就與完成的時間。 */
   done: Record<string, number>
+  /** 讀過的遠古記憶（段落 id）。 */
+  lore: string[]
+  /** 各種自然奇景看過幾次。 */
+  wonders: Partial<Record<PhenomenonKind, number>>
+  /** 遇過的傳說生物（物種 key）。 */
+  legends: string[]
+  /** 已經宣告過解鎖的形態（新解鎖時跳提示）。 */
+  forms: string[]
 }
 
 function readRecord(): Record_ {
-  const empty: Record_ = { items: {}, guards: 0, maxLength: 0, maxDepth: 0, done: {} }
+  const empty: Record_ = {
+    items: {},
+    guards: 0,
+    maxLength: 0,
+    maxDepth: 0,
+    done: {},
+    lore: [],
+    wonders: {},
+    legends: [],
+    forms: [],
+  }
   try {
     const raw = JSON.parse(localStorage.getItem(RECORD_KEY) ?? 'null') as Partial<Record_> | null
     return { ...empty, ...raw }
@@ -85,6 +111,15 @@ function readRun(): RunSave | null {
   }
 }
 
+function readLoadout(): Loadout {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LOADOUT_KEY) ?? 'null') as Partial<Loadout> | null
+    return { form: raw?.form ?? 'classic', origin: raw?.origin ?? 'reef' }
+  } catch {
+    return { form: 'classic', origin: 'reef' }
+  }
+}
+
 function readBest(): number {
   try {
     return Number(localStorage.getItem(BEST_KEY) ?? 0) || 0
@@ -96,6 +131,8 @@ function readBest(): number {
 export const useGameStore = defineStore('game', () => {
   const phase = ref<'menu' | 'playing' | 'dead'>('menu')
   const hud = reactive<HudState>({
+    skill: '',
+    skillCd: 0,
     size: 0.3,
     score: 0,
     kills: 0,
@@ -125,6 +162,34 @@ export const useGameStore = defineStore('game', () => {
   const dex = reactive<DexRecord>(readDex())
   const settings = reactive<Settings>(readSettings())
   const record = reactive<Record_>(readRecord())
+  const unlockCtx = computed<UnlockContext>(() => ({
+    eaten: dex.eaten,
+    visited: dex.visited,
+    maxLength: record.maxLength,
+    maxDepth: record.maxDepth,
+    lore: record.lore.length,
+  }))
+  const unlockedForms = computed<FormId[]>(() =>
+    FORMS.filter((f) => formUnlocked(f.id, unlockCtx.value)).map((f) => f.id),
+  )
+  const unlockedOrigins = computed<OriginId[]>(() =>
+    ORIGINS.filter((o) => originUnlocked(o.id, unlockCtx.value)).map((o) => o.id),
+  )
+  const loreComplete = computed(() => record.lore.length >= LORE_TOTAL)
+  /** 出發前選好的形態與出生地（選到還沒解鎖的就退回預設）。 */
+  const loadoutRaw = reactive<Loadout>(readLoadout())
+  const loadout = computed<Loadout>(() => ({
+    form: unlockedForms.value.includes(loadoutRaw.form) ? loadoutRaw.form : 'classic',
+    origin: unlockedOrigins.value.includes(loadoutRaw.origin) ? loadoutRaw.origin : 'reef',
+  }))
+  function setLoadout(next: Partial<Loadout>): void {
+    Object.assign(loadoutRaw, next)
+    try {
+      localStorage.setItem(LOADOUT_KEY, JSON.stringify(loadoutRaw))
+    } catch {
+      // 無痕模式等情況存不了，忽略
+    }
+  }
   const progress = computed<Progress>(() => ({
     species: dex.seen.length,
     sighted: dex.sighted.length,
@@ -135,6 +200,10 @@ export const useGameStore = defineStore('game', () => {
     maxLength: record.maxLength,
     maxDepth: record.maxDepth,
     best: best.value,
+    lore: record.lore.length,
+    wonders: Object.keys(record.wonders).length,
+    legends: record.legends.length,
+    forms: unlockedForms.value.length,
   }))
   /** 可以繼續的進度。 */
   const run = ref<RunSave | null>(readRun())
@@ -222,7 +291,76 @@ export const useGameStore = defineStore('game', () => {
       changed = true
       if (!silent) achievement.value = { text: `成就達成：${a.name}`, id: ++achievementId }
     }
+    // 新解鎖的形態：跳一次提示，下一局就能選
+    for (const id of unlockedForms.value) {
+      if (record.forms.includes(id)) continue
+      record.forms.push(id)
+      changed = true
+      if (!silent && id !== 'classic')
+        achievement.value = {
+          text: `新形態解鎖：${formOf(id).name}（下一局出發前可以選）`,
+          id: ++achievementId,
+        }
+    }
     if (changed) saveRecord()
+  }
+
+  /** 正在等玩家挑的演化天賦（遊戲暫停中）。 */
+  const perkOffer = ref<{ offer: PerkId[]; length: number } | null>(null)
+  function offerPerks(offer: PerkId[], length: number): void {
+    perkOffer.value = { offer, length }
+  }
+  function clearPerkOffer(): void {
+    perkOffer.value = null
+  }
+
+  /** 剛讀到的遠古記憶：HUD 上顯示幾秒。 */
+  const memory = ref<{
+    title: string
+    text: string
+    no: number
+    total: number
+    id: number
+  } | null>(null)
+  let memoryId = 0
+
+  /** 碰到遠古遺跡：讀這一卷還沒讀過的下一段。 */
+  function readRelic(site: RelicSite): void {
+    const ch = chapterOf(site)
+    const i = ch.fragments.findIndex((_, k) => !record.lore.includes(fragmentId(site, k)))
+    if (i < 0) {
+      showTip(`這塊石碑上的${ch.title}你都讀過了。去別的地方找找其他卷吧`)
+      return
+    }
+    record.lore.push(fragmentId(site, i))
+    saveRecord()
+    memory.value = {
+      title: ch.title,
+      text: ch.fragments[i]!,
+      no: i + 1,
+      total: ch.fragments.length,
+      id: ++memoryId,
+    }
+    if (record.lore.length >= LORE_TOTAL)
+      achievement.value = {
+        text: '全部遠古記憶都讀完了！深淵之母在最深的海溝等你',
+        id: ++achievementId,
+      }
+    checkAchievements()
+  }
+
+  function recordWonder(kind: PhenomenonKind): void {
+    record.wonders[kind] = (record.wonders[kind] ?? 0) + 1
+    saveRecord()
+    checkAchievements()
+  }
+
+  function recordLegend(species: number): void {
+    const sp = SPECIES[species]
+    if (!sp || record.legends.includes(sp.key)) return
+    record.legends.push(sp.key)
+    saveRecord()
+    checkAchievements()
   }
 
   function pickItem(kind: ItemKind): void {
@@ -244,6 +382,8 @@ export const useGameStore = defineStore('game', () => {
     dex.seen.push(sp.key)
     if (sighted) dex.sighted.push(sp.key)
     saveDex()
+    // 傳說生物：游近看清楚才算遇到
+    if (sp.legend) recordLegend(species)
     discovery.value = { species, id: ++discoveryId }
     for (const b of sp.biomes?.length ? sp.biomes : (['any'] as const)) {
       const [got, total] = biomeProgress(b, dex.seen)
@@ -346,5 +486,18 @@ export const useGameStore = defineStore('game', () => {
     progress,
     pickItem,
     guarded,
+    loadout,
+    setLoadout,
+    unlockCtx,
+    unlockedForms,
+    unlockedOrigins,
+    loreComplete,
+    perkOffer,
+    offerPerks,
+    clearPerkOffer,
+    memory,
+    readRelic,
+    recordWonder,
+    recordLegend,
   }
 })
