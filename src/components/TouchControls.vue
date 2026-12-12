@@ -138,12 +138,17 @@ onBeforeUnmount(() => {
   height: 140px;
   box-sizing: border-box;
   border-radius: 50%;
-  border: 2px solid rgba(220, 245, 255, 0.4);
-  background: rgba(0, 30, 50, 0.25);
-  transition: border-color 0.12s;
+  border: 1.5px solid var(--line-2);
+  background: radial-gradient(circle, rgba(6, 26, 44, 0.15) 40%, rgba(6, 26, 44, 0.45));
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  transition:
+    border-color 0.12s,
+    box-shadow 0.12s;
 }
 .ring.boosting {
-  border-color: rgba(103, 232, 249, 0.75);
+  border-color: var(--accent);
+  box-shadow: 0 0 24px rgba(255, 179, 92, 0.35);
 }
 .knob {
   position: absolute;
@@ -152,11 +157,12 @@ onBeforeUnmount(() => {
   width: 52px;
   height: 52px;
   border-radius: 50%;
-  background: rgba(220, 245, 255, 0.7);
+  background: radial-gradient(circle at 40% 35%, #ffffff, #cfe9f7);
+  box-shadow: 0 4px 14px rgba(0, 10, 20, 0.35);
   transition: background 0.12s;
 }
 .knob.boosting {
-  background: rgba(103, 232, 249, 0.9);
+  background: radial-gradient(circle at 40% 35%, #ffe0b8, var(--accent));
 }
 /* 沿著拖曳方向、在方向圈外的 >> 提示：平常淡淡的，告訴你再拖出去就能衝刺；衝刺時亮起來。 */
 .arrows {
@@ -174,7 +180,7 @@ onBeforeUnmount(() => {
   font-size: 30px;
   line-height: 34px;
   font-weight: 700;
-  color: #e6f6ff;
+  color: var(--ink);
 }
 .arrows span:nth-child(1) {
   left: 106px;
@@ -186,7 +192,7 @@ onBeforeUnmount(() => {
   opacity: 1;
 }
 .arrows.boosting span {
-  color: #67e8f9;
+  color: var(--accent);
   animation: dash 0.5s linear infinite;
 }
 .arrows.boosting span:nth-child(2) {

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted } from 'vue'
+import UiIcon from './UiIcon.vue'
 
 const props = defineProps<{
   isTouch: boolean
@@ -26,56 +27,53 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     <div class="shade" />
 
     <main class="center">
-      <img class="emblem" src="/favicon.svg" alt="" width="112" height="112" />
-      <h1 class="logo" aria-label="Fish Eat Fish">
-        <span>FISH</span>
-        <span class="eat">EAT</span>
-        <span>FISH</span>
-      </h1>
-      <p class="title-zh">深海獵食</p>
+      <p class="kicker">FISH EAT FISH</p>
+      <h1 class="title">深海獵食</h1>
       <p class="tag">從最小的魚開始，一口一口吃到深淵之王。</p>
 
-      <p v-if="error" class="error">你的瀏覽器無法啟動 WebGL：{{ error }}</p>
+      <p v-if="error" class="error glass">你的瀏覽器無法啟動 WebGL：{{ error }}</p>
       <template v-else>
-        <button class="start" @click="emit('start')">
-          <span>開始潛水</span>
+        <button class="btn btn-primary start" @click="emit('start')">
+          <UiIcon name="play" :size="18" fill />開始潛水
         </button>
-        <p v-if="!isTouch" class="hint">或按 <kbd>Enter</kbd></p>
-        <button class="dex-btn" @click="emit('dex')">
-          生物圖鑑 <span>{{ dexFound }} / {{ dexTotal }}</span>
-        </button>
-        <p v-if="best > 0" class="best">
-          最高分 <b>{{ best.toLocaleString() }}</b>
-        </p>
+        <p v-if="!isTouch" class="enter">或按 <kbd>Enter</kbd></p>
+
+        <div class="row">
+          <button class="btn dex" @click="emit('dex')">
+            <UiIcon name="book" :size="18" />
+            <span>生物圖鑑</span>
+            <span class="progress">
+              <i :style="{ width: (dexFound / dexTotal) * 100 + '%' }" />
+            </span>
+            <span class="num count"
+              >{{ dexFound }}<small>/{{ dexTotal }}</small></span
+            >
+          </button>
+          <span v-if="best > 0" class="best">
+            <UiIcon name="trophy" :size="16" />
+            最高分 <b class="num">{{ best.toLocaleString() }}</b>
+          </span>
+        </div>
       </template>
     </main>
 
-    <footer v-if="!error" class="guide">
-      <section class="tips">
-        <div class="tip">
-          <span class="num">1</span>
-          <p>吃掉<b>比你小</b>的魚來長大</p>
-        </div>
-        <div class="tip">
-          <span class="num">2</span>
-          <p>看清楚體型，<b>比你大</b>的魚可能會吃你</p>
-        </div>
-        <div class="tip">
-          <span class="num">3</span>
-          <p>越往深處，魚越大也越危險</p>
-        </div>
-      </section>
-
-      <section v-if="isTouch" class="keys">
-        <span><i class="chip">拖曳</i>任何地方游動</span>
-        <span><i class="chip">右下按鈕</i>衝刺</span>
-        <span><i class="chip">橫放</i>視野更寬</span>
-      </section>
-      <section v-else class="keys">
-        <span><i class="chip">滑鼠</i>魚朝游標游</span>
-        <span><i class="chip">左鍵</i>衝刺</span>
-        <span><i class="chip">WASD</i><i class="chip">Space</i>鍵盤操作</span>
-      </section>
+    <footer v-if="!error" class="guide glass">
+      <div class="tip">
+        <span class="ico"><UiIcon name="fish" :size="18" /></span>
+        <p><b>比你小的</b>碰到就能吃，吃越多長越大</p>
+      </div>
+      <div class="tip">
+        <span class="ico warn"><UiIcon name="heart" :size="18" fill /></span>
+        <p>大魚的<b>嘴</b>咬到你就完了，撞到牠身體會扣血</p>
+      </div>
+      <div class="tip">
+        <span class="ico dots"><i class="r" /><i class="y" /><i class="p" /></span>
+        <p>
+          發光的要小心：<b class="red">紅</b>吃得下你、<b class="yel">黃</b>會攻擊、<b class="pur"
+            >紫</b
+          >有毒
+        </p>
+      </div>
     </footer>
   </div>
 </template>
@@ -87,283 +85,209 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  padding: max(24px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom));
-  color: #e6f6ff;
-  text-align: center;
-  overflow: auto;
-  animation: fade-in 0.8s ease-out both;
+  justify-content: center;
+  padding: calc(24px + var(--safe-t)) calc(20px + var(--safe-r)) calc(20px + var(--safe-b))
+    calc(20px + var(--safe-l));
+  box-sizing: border-box;
+  overflow: hidden auto;
 }
-/* 讓後面的海保留可見，只壓暗上下方讓文字清楚 */
+/* 上下壓暗、中間透出海景，標題才讀得清楚 */
 .shade {
   position: absolute;
   inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(ellipse 70% 55% at 50% 42%, rgba(2, 16, 28, 0.55), transparent 75%),
-    linear-gradient(rgba(2, 14, 26, 0.35), transparent 30%, transparent 62%, rgba(2, 12, 22, 0.75));
-}
-.center,
-.guide {
-  position: relative;
+    radial-gradient(ellipse 60% 50% at 50% 42%, rgba(3, 20, 38, 0.55), transparent 70%),
+    linear-gradient(rgba(2, 14, 28, 0.35), transparent 30%, transparent 70%, rgba(2, 14, 28, 0.5));
 }
 .center {
+  position: relative;
   flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  text-align: center;
+  animation: rise-in 0.6s ease-out;
 }
-.emblem {
-  width: 112px;
-  height: 112px;
-  border-radius: 26px;
-  box-shadow:
-    0 0 0 3px rgba(255, 241, 194, 0.25),
-    0 18px 40px rgba(0, 0, 0, 0.45),
-    0 0 60px rgba(95, 200, 255, 0.35);
-  animation: bob 3.2s ease-in-out infinite;
-}
-.logo {
-  margin: 18px 0 0;
-  display: flex;
-  gap: 0.28em;
-  font-size: clamp(40px, 9vw, 84px);
-  font-weight: 900;
-  line-height: 1;
-  letter-spacing: 0.04em;
-  color: #fff1c2;
-  -webkit-text-stroke: 2px #0a1626;
-  paint-order: stroke fill;
-  text-shadow:
-    0 4px 0 #0a1626,
-    0 10px 30px rgba(0, 0, 0, 0.5);
-}
-.logo .eat {
-  color: #ff7a2f;
-  transform: rotate(-4deg) translateY(-0.04em);
-}
-.title-zh {
-  margin: 10px 0 0;
-  font-size: clamp(16px, 2.6vw, 22px);
+.kicker {
+  margin: 0;
+  font-family: var(--font-round);
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.6em;
-  padding-left: 0.6em;
-  color: #9fdcff;
-  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+  letter-spacing: 0.5em;
+  margin-right: -0.5em;
+  color: var(--aqua);
+}
+.title {
+  margin: 6px 0 0;
+  font-family: var(--font-round);
+  font-size: clamp(56px, 11vw, 112px);
+  font-weight: 900;
+  line-height: 1.05;
+  letter-spacing: 0.08em;
+  margin-right: -0.08em;
+  background: linear-gradient(180deg, #ffffff 10%, #ffe2b8 55%, #ffb35c 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 6px 18px rgba(0, 20, 40, 0.55));
 }
 .tag {
-  margin: 14px 0 26px;
-  font-size: 15px;
-  opacity: 0.9;
-  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
+  margin: 14px 0 30px;
+  font-size: 16px;
+  color: var(--ink-2);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.4);
 }
 .start {
-  position: relative;
-  min-width: 240px;
-  padding: 16px 40px;
-  border: 3px solid #0a1626;
-  border-radius: 999px;
-  font-size: 20px;
-  font-weight: 800;
-  letter-spacing: 0.2em;
-  color: #0a1626;
-  background: linear-gradient(#ffd08a, #ff8a3d);
-  box-shadow:
-    0 6px 0 #0a1626,
-    0 12px 30px rgba(255, 122, 47, 0.35);
-  cursor: pointer;
-  transition:
-    transform 0.12s,
-    box-shadow 0.12s;
-  animation: pulse 2.4s ease-in-out infinite;
+  min-width: 220px;
 }
-.start span {
-  padding-left: 0.2em;
-}
-.start:hover {
-  transform: translateY(-2px);
-}
-.start:active {
-  transform: translateY(4px);
-  box-shadow:
-    0 2px 0 #0a1626,
-    0 6px 16px rgba(255, 122, 47, 0.3);
-}
-.hint {
-  margin: 14px 0 0;
-  font-size: 13px;
-  opacity: 0.7;
-}
-kbd {
-  padding: 1px 7px;
-  border: 1px solid rgba(200, 240, 255, 0.4);
-  border-bottom-width: 2px;
-  border-radius: 5px;
-  font-family: inherit;
+.enter {
+  margin: 10px 0 0;
   font-size: 12px;
-  background: rgba(255, 255, 255, 0.08);
+  color: var(--ink-3);
 }
-.dex-btn {
-  margin-top: 14px;
-  padding: 8px 18px;
-  border: 1px solid rgba(255, 241, 194, 0.45);
-  border-radius: 999px;
-  background: rgba(4, 24, 40, 0.55);
-  backdrop-filter: blur(6px);
-  color: #fff1c2;
-  font: inherit;
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 22px;
+}
+.dex {
+  gap: 10px;
+}
+.progress {
+  width: 56px;
+  height: 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+.progress i {
+  display: block;
+  height: 100%;
+  background: var(--gold);
+}
+.count {
   font-size: 14px;
   font-weight: 700;
-  letter-spacing: 0.1em;
-  cursor: pointer;
-  transition: background 0.15s;
 }
-.dex-btn:hover {
-  background: rgba(255, 241, 194, 0.16);
-}
-.dex-btn span {
-  margin-left: 6px;
-  font-weight: 400;
-  opacity: 0.75;
-  letter-spacing: 0;
+.count small {
+  font-weight: 500;
+  color: var(--ink-3);
 }
 .best {
-  margin: 12px 0 0;
-  padding: 4px 14px;
-  border-radius: 999px;
-  font-size: 13px;
-  background: rgba(255, 241, 194, 0.12);
-  border: 1px solid rgba(255, 241, 194, 0.3);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--ink-2);
 }
 .best b {
-  color: #fff1c2;
+  color: var(--gold);
+  font-size: 16px;
 }
+.error {
+  max-width: 420px;
+  padding: 14px 18px;
+  color: #ffd0d0;
+}
+
 .guide {
-  width: 100%;
-  max-width: 760px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  margin-top: 20px;
-}
-.tips {
+  position: relative;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  width: min(860px, 100%);
+  padding: 10px;
+  box-shadow: none;
+  animation: rise-in 0.8s ease-out;
 }
 .tip {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 14px;
-  border-radius: 14px;
-  background: rgba(4, 24, 40, 0.6);
-  border: 1px solid rgba(160, 230, 255, 0.18);
-  backdrop-filter: blur(6px);
-  text-align: left;
+  padding: 6px 8px;
 }
 .tip p {
   margin: 0;
   font-size: 13px;
   line-height: 1.45;
+  color: var(--ink-2);
+  text-align: left;
 }
 .tip b {
-  color: #fff1c2;
+  color: var(--ink);
 }
-.num {
+.ico {
   flex: none;
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
-  font-size: 13px;
-  font-weight: 800;
-  color: #0a1626;
-  background: #9fdcff;
+  background: rgba(94, 230, 216, 0.14);
+  color: var(--aqua);
 }
-.keys {
+.ico.warn {
+  background: rgba(255, 107, 125, 0.14);
+  color: #ff7a8a;
+}
+.ico.dots {
   display: flex;
-  flex-wrap: wrap;
+  gap: 3px;
   justify-content: center;
-  gap: 8px 20px;
-  font-size: 13px;
-  opacity: 0.8;
-}
-.keys span {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.chip {
-  font-style: normal;
-  padding: 2px 8px;
-  border-radius: 6px;
-  border: 1px solid rgba(200, 240, 255, 0.35);
-  border-bottom-width: 2px;
   background: rgba(255, 255, 255, 0.08);
-  font-size: 12px;
 }
-.error {
-  max-width: 420px;
-  color: #fecaca;
+.dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.dots .r {
+  background: #ff3b3b;
+  box-shadow: 0 0 8px #ff3b3b;
+}
+.dots .y {
+  background: #ffc21a;
+  box-shadow: 0 0 8px #ffc21a;
+}
+.dots .p {
+  background: #b04dff;
+  box-shadow: 0 0 8px #b04dff;
+}
+b.red {
+  color: #ff6b6b;
+}
+b.yel {
+  color: #ffc21a;
+}
+b.pur {
+  color: var(--poison);
 }
 
 @media (max-width: 640px) {
-  .tips {
+  .guide {
     grid-template-columns: 1fr;
-  }
-}
-/* 手機橫放：高度不夠，縮小並省略說明卡片 */
-@media (max-height: 520px) {
-  .emblem {
-    width: 64px;
-    height: 64px;
-    border-radius: 16px;
-  }
-  .logo {
-    margin-top: 8px;
-    font-size: 40px;
+    gap: 0;
+    padding: 6px;
   }
   .tag {
-    margin: 6px 0 12px;
+    font-size: 14px;
+    margin-bottom: 26px;
   }
-  .start {
-    padding: 11px 32px;
-    font-size: 17px;
-  }
-  .tips {
+}
+@media (max-height: 520px) {
+  .guide {
     display: none;
   }
-  .guide {
-    margin-top: 10px;
+  .tag {
+    margin: 8px 0 16px;
   }
-}
-
-@keyframes fade-in {
-  from {
-    opacity: 0;
-  }
-}
-@keyframes bob {
-  50% {
-    transform: translateY(-8px) rotate(-3deg);
-  }
-}
-@keyframes pulse {
-  50% {
-    box-shadow:
-      0 6px 0 #0a1626,
-      0 12px 40px rgba(255, 122, 47, 0.6);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .menu,
-  .emblem,
-  .start {
-    animation: none;
+  .row {
+    margin-top: 12px;
   }
 }
 </style>

@@ -4,26 +4,31 @@ import type { Game } from '@/game/Game'
 import { ZONES } from '@/game/sim/terrain'
 import { SPECIES } from '@/game/sim/species'
 import { useGameStore } from '@/stores/game'
+import UiIcon from './UiIcon.vue'
 
 const props = defineProps<{ game: Game; isTouch: boolean }>()
 const store = useGameStore()
 const sonar = useTemplateRef<HTMLCanvasElement>('sonar')
+const isDev = import.meta.env.DEV
 
-// 深度條用開根號的刻度：淺海分得細，最深的海溝也放得下
+// 深度計用開根號的刻度：淺海分得細，最深的海溝也放得下
 const MAX_DEPTH = 8000
 const scale = (d: number) => Math.min(100, Math.sqrt(Math.max(0, d) / MAX_DEPTH) * 100)
 const depthPct = computed(() => scale(store.hud.depth))
-const zones = ZONES.map((z, i) => ({
-  name: z.name,
-  top: scale(z.top),
-  bottom: scale(ZONES[i + 1]?.top ?? MAX_DEPTH),
-}))
+const ticks = ZONES.slice(1).map((z) => scale(z.top))
+const zoneName = computed(() =>
+  store.hud.cave ? '洞窟' : (ZONES[store.hud.zone]?.name ?? ZONES[0]!.name),
+)
 
 onMounted(() => props.game.setSonarCanvas(sonar.value))
 onBeforeUnmount(() => props.game.setSonarCanvas(null))
-const isDev = import.meta.env.DEV
 
-// 吃到新魚種時在畫面上方提示幾秒
+// 操作說明只在開局時顯示幾秒
+const showHint = ref(true)
+const hintTimer = window.setTimeout(() => (showHint.value = false), 9000)
+onBeforeUnmount(() => clearTimeout(hintTimer))
+
+// 吃到新物種時在畫面上方提示幾秒
 const toast = ref<{ name: string; id: number } | null>(null)
 let toastTimer = 0
 watch(
@@ -37,7 +42,7 @@ watch(
 )
 onBeforeUnmount(() => clearTimeout(toastTimer))
 
-// 受傷、中毒、麻痺的警告
+// 受傷、中毒、麻痺等提示
 const notice = ref<{ text: string; id: number } | null>(null)
 let noticeTimer = 0
 watch(
@@ -53,63 +58,87 @@ onBeforeUnmount(() => clearTimeout(noticeTimer))
 </script>
 
 <template>
-  <div class="hud">
-    <div class="vignette" :class="{ on: store.hud.threat }" />
-    <div v-if="notice" :key="'hurt' + notice.id" class="hurt-flash" />
-    <div v-if="toast" :key="toast.id" class="toast">
-      <small>解鎖新魚種</small><b>{{ toast.name }}</b
-      ><span>已收進圖鑑</span>
-    </div>
+  <div class="hud" :class="{ touch: isTouch }">
+    <div class="vignette" :class="{ on: store.hud.threat, low: store.hud.hp < 0.3 }" />
+    <div v-if="notice" :key="'flash' + notice.id" class="hurt-flash" />
 
-    <div class="stats">
-      <div class="big">{{ store.hud.size.toFixed(2) }}<small> m</small></div>
-      <div class="depth-now">
-        深度 <b>{{ Math.round(store.hud.depth) }}</b> m
-        <span class="zone">{{ store.hud.cave ? '洞窟' : zones[store.hud.zone]?.name }}</span>
-        <span class="biome">{{ store.hud.biome }}</span>
+    <!-- 左上：狀態卡 -->
+    <section class="status glass">
+      <div class="size">
+        <span class="num">{{ store.hud.size.toFixed(2) }}</span
+        ><small>m</small>
       </div>
-      <div class="row clock">
-        {{ store.hud.night ? '☾' : '☀' }} {{ store.hud.clock }}
-        <small>{{ store.hud.night ? '夜行性生物出沒中' : '' }}</small>
+      <div class="bar hp" :class="{ low: store.hud.hp < 0.3 }" title="血量">
+        <UiIcon name="heart" :size="13" fill />
+        <div class="track"><i :style="{ width: store.hud.hp * 100 + '%' }" /></div>
       </div>
-      <div class="row">分數 {{ store.hud.score.toLocaleString() }}</div>
-      <div class="row">吃掉 {{ store.hud.kills }}</div>
-      <div v-if="store.hud.shield" class="shield">保護中</div>
-      <div v-if="store.hud.poison" class="status poison">中毒</div>
-      <div v-if="store.hud.stun" class="status stun">麻痺</div>
-      <div v-if="isDev" class="row fps">FPS {{ store.hud.fps }}</div>
-    </div>
+      <div class="bar stamina" :class="{ low: store.hud.stamina < 0.25 }" title="體力（衝刺）">
+        <UiIcon name="bolt" :size="13" fill />
+        <div class="track"><i :style="{ width: store.hud.stamina * 100 + '%' }" /></div>
+      </div>
+      <div class="meta">
+        <span class="chip"
+          ><UiIcon name="depth" :size="12" /><b class="num">{{ Math.round(store.hud.depth) }}</b>
+          m</span
+        >
+        <span class="chip">{{ zoneName }}</span>
+        <span v-if="store.hud.biome" class="chip">{{ store.hud.biome }}</span>
+        <span class="chip" :class="{ night: store.hud.night }"
+          ><UiIcon :name="store.hud.night ? 'moon' : 'sun'" :size="12" /><span class="num">{{
+            store.hud.clock
+          }}</span></span
+        >
+      </div>
+      <div class="score">
+        <span title="分數"
+          ><UiIcon name="trophy" :size="13" /><b class="num">{{
+            store.hud.score.toLocaleString()
+          }}</b></span
+        >
+        <span title="吃掉"
+          ><UiIcon name="fish" :size="13" /><b class="num">{{ store.hud.kills }}</b></span
+        >
+        <span v-if="isDev" class="fps num">{{ store.hud.fps }} fps</span>
+      </div>
+      <div v-if="store.hud.shield || store.hud.poison || store.hud.stun" class="effects">
+        <span v-if="store.hud.shield" class="chip fx shield"
+          ><UiIcon name="shield" :size="12" />保護中</span
+        >
+        <span v-if="store.hud.poison" class="chip fx poison">中毒</span>
+        <span v-if="store.hud.stun" class="chip fx stun">麻痺</span>
+      </div>
+    </section>
 
+    <!-- 右上：雷達 -->
     <canvas ref="sonar" class="sonar" />
 
-    <div class="depth">
-      <div class="bar">
-        <div
-          v-for="(z, i) in zones"
-          :key="z.name"
-          class="band"
-          :class="{ current: i === store.hud.zone }"
-          :style="{ top: z.top + '%', height: z.bottom - z.top + '%' }"
-        >
-          <span>{{ z.name }}</span>
+    <!-- 左側：深度計 -->
+    <div class="gauge" aria-hidden="true">
+      <div class="rail">
+        <i v-for="t in ticks" :key="t" class="tick" :style="{ top: t + '%' }" />
+        <div class="marker" :style="{ top: depthPct + '%' }">
+          <span>{{ zoneName }}</span>
         </div>
-        <div class="marker" :style="{ top: depthPct + '%' }" />
       </div>
-      <div class="depth-label">{{ Math.round(store.hud.depth) }} m</div>
     </div>
 
-    <div v-if="store.hud.threat" class="warn">⚠ 掠食者正在追你！</div>
-    <div v-if="notice" :key="notice.id" class="notice">{{ notice.text }}</div>
-
-    <div class="hp" :class="{ low: store.hud.hp < 0.3 }">
-      <span>♥</span>
-      <div class="track"><div class="fill" :style="{ width: store.hud.hp * 100 + '%' }" /></div>
+    <!-- 上方中間：提示 -->
+    <div class="center-stack">
+      <div v-if="store.hud.threat" class="pill danger">
+        <UiIcon name="warn" :size="16" />掠食者正在追你
+      </div>
+      <div v-if="notice" :key="notice.id" class="pill">{{ notice.text }}</div>
+      <div v-if="toast" :key="'t' + toast.id" class="pill discover">
+        <UiIcon name="sparkle" :size="16" fill />
+        <span><small>新物種收錄</small>{{ toast.name }}</span>
+      </div>
     </div>
-    <div class="stamina" :class="{ low: store.hud.stamina < 0.25 }">
-      <div class="fill" :style="{ width: store.hud.stamina * 100 + '%' }" />
-    </div>
 
-    <div v-if="!isTouch" class="hint">魚會朝滑鼠游過去 · 按住左鍵衝刺 · 也可以用 WASD ＋ Space</div>
+    <div v-if="!isTouch && showHint" class="hint glass">
+      <span>魚會朝滑鼠游過去</span>
+      <span><kbd>左鍵</kbd> 或 <kbd>Space</kbd> 衝刺</span>
+      <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 也能操作</span>
+    </div>
   </div>
 </template>
 
@@ -118,317 +147,337 @@ onBeforeUnmount(() => clearTimeout(noticeTimer))
   position: absolute;
   inset: 0;
   pointer-events: none;
-  color: #e6f6ff;
-  text-shadow:
-    0 1px 3px rgba(0, 20, 40, 0.8),
-    0 0 8px rgba(0, 20, 40, 0.5);
+  color: var(--ink);
 }
+
+/* 被追時畫面邊緣泛紅；血量低時更明顯 */
 .vignette {
   position: absolute;
   inset: 0;
-  /* 被追殺是黃色警示；受傷才閃紅色（hurt-flash） */
-  box-shadow: inset 0 0 120px 30px rgba(255, 200, 40, 0.5);
   opacity: 0;
-  transition: opacity 0.3s;
+  transition: opacity 0.4s;
+  background: radial-gradient(ellipse at center, transparent 55%, rgba(255, 40, 60, 0.38));
 }
 .vignette.on {
   opacity: 1;
-  animation: pulse 0.9s ease-in-out infinite;
+  animation: throb 1.1s ease-in-out infinite;
 }
-@keyframes pulse {
+.vignette.low {
+  opacity: 0.8;
+}
+@keyframes throb {
   50% {
-    opacity: 0.45;
+    opacity: 0.55;
   }
 }
 .hurt-flash {
   position: absolute;
   inset: 0;
-  box-shadow: inset 0 0 140px 40px rgba(255, 30, 50, 0.7);
-  animation: hurt 0.7s ease-out both;
-  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 40%, rgba(255, 60, 60, 0.35));
+  animation: flash 0.5s ease-out forwards;
 }
-@keyframes hurt {
-  0% {
-    opacity: 1;
-  }
-  100% {
+@keyframes flash {
+  to {
     opacity: 0;
   }
 }
-.stats {
+
+/* 狀態卡 */
+.status {
   position: absolute;
-  top: calc(12px + env(safe-area-inset-top));
-  left: calc(14px + env(safe-area-inset-left));
+  top: calc(14px + var(--safe-t));
+  left: calc(14px + var(--safe-l));
+  width: 214px;
+  padding: 12px 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  box-shadow: none;
 }
-.big {
-  font-size: 30px;
-  font-weight: 700;
+.size {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
   line-height: 1;
 }
-.big small {
-  font-size: 15px;
-  opacity: 0.8;
+.size .num {
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
 }
-.depth-now {
-  margin-top: 6px;
-  font-size: 15px;
-}
-.depth-now b {
-  font-size: 22px;
-}
-.depth-now .biome {
-  margin-left: 6px;
-  padding: 1px 6px;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.14);
-  font-size: 0.85em;
-}
-.clock small {
-  margin-left: 4px;
-  font-size: 11px;
-  opacity: 0.75;
-}
-.depth-now .zone {
-  margin-left: 6px;
-  padding: 1px 8px;
-  border-radius: 10px;
-  font-size: 12px;
-  background: rgba(0, 30, 60, 0.45);
-}
-.row {
-  font-size: 13px;
-  opacity: 0.9;
-  margin-top: 4px;
-}
-.shield {
-  margin-top: 6px;
-  font-size: 12px;
-  color: #a5f3fc;
-}
-.status {
-  display: inline-block;
-  margin: 6px 6px 0 0;
-  padding: 1px 8px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 700;
-}
-.status.poison {
-  background: rgba(150, 80, 230, 0.55);
-  color: #f1e4ff;
-}
-.status.stun {
-  background: rgba(60, 190, 240, 0.5);
-  color: #eafcff;
-}
-.notice {
-  position: absolute;
-  top: calc(100px + env(safe-area-inset-top));
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 6px 16px;
-  border-radius: 999px;
-  background: rgba(120, 20, 30, 0.7);
-  border: 1px solid rgba(255, 160, 160, 0.5);
-  color: #ffe4e4;
+.size small {
   font-size: 14px;
-  font-weight: 700;
-  white-space: nowrap;
-  animation: toast 2.4s ease-out both;
-}
-.sonar {
-  position: absolute;
-  top: calc(12px + env(safe-area-inset-top));
-  right: calc(12px + env(safe-area-inset-right));
-  width: 120px;
-  height: 120px;
-}
-.depth {
-  position: absolute;
-  top: 50%;
-  left: calc(14px + env(safe-area-inset-left));
-  transform: translateY(-50%);
+  color: var(--ink-2);
+  font-weight: 600;
 }
 .bar {
-  position: relative;
-  width: 8px;
-  height: 200px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.bar .track {
+  flex: 1;
+  height: 7px;
   border-radius: 4px;
-  background: linear-gradient(#3fa7d6, #0d3a5c 30%, #061d33 50%, #01050a);
-  border: 1px solid rgba(200, 240, 255, 0.3);
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
 }
-.band {
-  position: absolute;
-  left: 14px;
-  white-space: nowrap;
-  font-size: 11px;
-  opacity: 0.45;
+.bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  transition: width 0.2s ease;
 }
-.band.current {
-  opacity: 1;
+.hp {
+  color: #ff7a8a;
+}
+.hp i {
+  background: linear-gradient(90deg, #ff6b7d, #ff9d6b);
+}
+.hp.low i {
+  animation: blink 0.6s infinite alternate;
+}
+@keyframes blink {
+  to {
+    opacity: 0.4;
+  }
+}
+.stamina {
+  color: var(--aqua);
+}
+.stamina .track {
+  height: 5px;
+}
+.stamina i {
+  background: linear-gradient(90deg, #3fc9e8, var(--aqua));
+}
+.stamina.low i {
+  background: #ffb35c;
+}
+.meta,
+.effects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.meta .chip b {
   font-weight: 700;
+  color: var(--ink);
+}
+.chip.night {
+  color: #c9d4ff;
+}
+.score {
+  display: flex;
+  gap: 14px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.score span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.score b {
+  color: var(--ink);
+  font-weight: 700;
+}
+.fps {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+.fx.shield {
+  color: var(--aqua);
+  border-color: rgba(94, 230, 216, 0.4);
+}
+.fx.poison {
+  color: var(--poison);
+  border-color: rgba(197, 139, 255, 0.45);
+}
+.fx.stun {
+  color: var(--gold);
+  border-color: rgba(255, 215, 106, 0.45);
+}
+
+/* 雷達 */
+.sonar {
+  position: absolute;
+  top: calc(14px + var(--safe-t));
+  right: calc(14px + var(--safe-r));
+  width: 124px;
+  height: 124px;
+  border-radius: 50%;
+}
+
+/* 深度計：一條細細的漸層軌道，刻度是各水層的分界，只標出現在的水層 */
+.gauge {
+  position: absolute;
+  left: calc(22px + var(--safe-l));
+  top: 50%;
+  height: 34vh;
+  transform: translateY(-20%);
+}
+.rail {
+  position: relative;
+  width: 4px;
+  height: 100%;
+  border-radius: 2px;
+  background: linear-gradient(#7fe3ff, #2c7fc0 30%, #19306e 60%, #07081c);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2);
+}
+.tick {
+  position: absolute;
+  left: -3px;
+  width: 10px;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.45);
 }
 .marker {
   position: absolute;
   left: -4px;
-  width: 16px;
-  height: 3px;
-  margin-top: -1px;
-  background: #fff;
-  border-radius: 2px;
-  box-shadow: 0 0 6px #fff;
+  width: 12px;
+  height: 12px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.2);
+  transition: top 0.3s ease;
 }
-.depth-label {
-  margin-top: 6px;
-  font-size: 12px;
-}
-.toast {
+.marker span {
   position: absolute;
-  top: calc(16px + env(safe-area-inset-top));
+  left: 18px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+  white-space: nowrap;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+
+/* 上方中間的提示 */
+.center-stack {
+  position: absolute;
+  top: calc(16px + var(--safe-t));
   left: 50%;
   transform: translateX(-50%);
   display: flex;
+  flex-direction: column;
   align-items: center;
   gap: 8px;
-  padding: 7px 16px;
-  border-radius: 999px;
-  background: rgba(4, 24, 40, 0.75);
-  border: 1px solid rgba(255, 241, 194, 0.45);
-  backdrop-filter: blur(6px);
-  font-size: 13px;
-  white-space: nowrap;
-  /* 每次發現新魚種都會重新掛載，從頭播放：淡入、停留、淡出 */
-  animation: toast 2.8s ease-out both;
+  width: max-content;
+  max-width: calc(100vw - 520px);
 }
-.toast small {
-  padding: 1px 8px;
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 16px;
   border-radius: 999px;
-  background: #ffb35c;
-  color: #0a1626;
-  font-size: 11px;
-  font-weight: 800;
+  background: var(--glass-strong);
+  border: 1px solid var(--line);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  font-size: 14px;
+  font-weight: 600;
+  animation: pop-in 0.25s ease-out;
 }
-.toast b {
-  color: #fff1c2;
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.96);
+  }
+}
+.pill.danger {
+  color: #ffd0d0;
+  border-color: rgba(255, 107, 107, 0.5);
+  background: rgba(70, 10, 20, 0.75);
+}
+.pill.discover {
+  color: var(--gold);
+  border-color: rgba(255, 215, 106, 0.45);
+}
+.pill.discover span {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+  color: var(--ink);
   font-size: 15px;
 }
-.toast span {
-  opacity: 0.75;
+.pill.discover small {
+  font-size: 11px;
+  color: var(--gold);
+  letter-spacing: 0.1em;
 }
-@keyframes toast {
-  0% {
-    opacity: 0;
-    transform: translate(-50%, -12px);
-  }
-  10%,
-  85% {
-    opacity: 1;
-    transform: translate(-50%, 0);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(-50%, -12px);
-  }
-}
-.warn {
-  position: absolute;
-  top: calc(70px + env(safe-area-inset-top));
-  left: 50%;
-  transform: translateX(-50%);
-  font-weight: 700;
-  color: #fde68a;
-}
-.stamina {
-  position: absolute;
-  left: 50%;
-  bottom: calc(18px + env(safe-area-inset-bottom));
-  transform: translateX(-50%);
-  width: min(240px, 40vw);
-  height: 6px;
-  border-radius: 3px;
-  background: rgba(0, 0, 0, 0.35);
-  overflow: hidden;
-}
-.stamina .fill {
-  height: 100%;
-  background: #67e8f9;
-}
-.stamina.low .fill {
-  background: #fb7185;
-}
-.hp {
-  position: absolute;
-  left: 50%;
-  bottom: calc(30px + env(safe-area-inset-bottom));
-  transform: translateX(-50%);
-  width: min(240px, 40vw);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  pointer-events: none;
-}
-.hp span {
-  font-size: 13px;
-  line-height: 1;
-  color: #fb7185;
-  margin-left: -19px;
-}
-.hp .track {
-  flex: 1;
-  height: 8px;
-  border-radius: 4px;
-  background: rgba(0, 0, 0, 0.35);
-  overflow: hidden;
-}
-.hp .fill {
-  height: 100%;
-  background: #4ade80;
-  transition: width 0.15s;
-}
-.hp.low .fill {
-  background: #f43f5e;
-  animation: hp-blink 0.6s infinite alternate;
-}
-@keyframes hp-blink {
-  to {
-    opacity: 0.45;
-  }
-}
+
 .hint {
   position: absolute;
-  bottom: calc(48px + env(safe-area-inset-bottom));
   left: 50%;
+  bottom: calc(18px + var(--safe-b));
   transform: translateX(-50%);
+  display: flex;
+  gap: 16px;
+  padding: 8px 16px;
+  border-radius: 999px;
   font-size: 12px;
-  opacity: 0.7;
+  color: var(--ink-2);
   white-space: nowrap;
+  box-shadow: none;
+  animation: rise-in 0.4s ease-out;
 }
-@media (max-height: 500px) {
-  .depth {
-    top: auto;
-    bottom: calc(16px + env(safe-area-inset-bottom));
-    transform: none;
-  }
-  .bar {
-    height: 90px;
-  }
-  .band span {
-    display: none;
-  }
-  .band.current span {
-    display: inline;
-  }
-  .hint {
-    display: none;
-  }
+.hint span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
 }
+
+/* 手機：卡片縮小，深度計移到雷達下面，提示排在方向圈的範圍上方 */
 @media (max-width: 640px) {
+  .status {
+    top: calc(10px + var(--safe-t));
+    left: calc(10px + var(--safe-l));
+    width: 168px;
+    padding: 10px 11px;
+    gap: 6px;
+  }
+  .size .num {
+    font-size: 26px;
+  }
   .sonar {
+    top: calc(10px + var(--safe-t));
+    right: calc(10px + var(--safe-r));
     width: 96px;
     height: 96px;
   }
-  .bar {
-    height: 150px;
+  .center-stack {
+    top: auto;
+    bottom: calc(43vh + 8px);
+    max-width: calc(100vw - 24px);
+  }
+  .gauge {
+    left: auto;
+    right: calc(18px + var(--safe-r));
+    top: calc(170px + var(--safe-t));
+    height: 20vh;
+    transform: none;
+  }
+  .marker span {
+    left: auto;
+    right: 18px;
+  }
+}
+@media (max-height: 500px) {
+  .gauge {
+    display: none;
+  }
+  .status .score {
+    display: none;
+  }
+  .center-stack {
+    top: calc(10px + var(--safe-t));
+    bottom: auto;
+    max-width: calc(100vw - 440px);
   }
 }
 </style>

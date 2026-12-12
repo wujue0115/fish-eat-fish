@@ -66,6 +66,17 @@ function respawn(): void {
   store.play()
   game.value?.respawn()
 }
+
+function openDex(): void {
+  const sfx = game.value?.sfx
+  void sfx?.resume().then(() => sfx.open())
+  dexOpen.value = true
+}
+
+function closeDex(): void {
+  game.value?.sfx.close()
+  dexOpen.value = false
+}
 </script>
 
 <template>
@@ -83,7 +94,7 @@ function respawn(): void {
       :dex-found="store.dex.seen.length"
       :dex-total="dexTotal"
       @start="start"
-      @dex="dexOpen = true"
+      @dex="openDex"
     />
     <DeathScreen
       v-if="store.phase === 'dead' && store.death && !dexOpen"
@@ -91,10 +102,10 @@ function respawn(): void {
       :best="store.best"
       :new-best="store.newBest"
       @respawn="respawn"
-      @dex="dexOpen = true"
+      @dex="openDex"
     />
-    <DexScreen v-if="dexOpen" @close="dexOpen = false" />
-    <SoundToggles v-if="game && !dexOpen" />
+    <DexScreen v-if="dexOpen" @close="closeDex" />
+    <SoundToggles v-if="game && !dexOpen" :game="game" :beside-sonar="store.phase === 'playing'" />
   </div>
 </template>
 

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { type Group, PLAYER_SPECIES, SPECIES, type Species } from '@/game/sim/species'
+import UiIcon from './UiIcon.vue'
 import { DEX_ZONES, dexZone, GROUP_NAMES, lengthText, TRAIT_INFO } from '@/game/dexInfo'
 import { speciesPortraits } from '@/game/render/portraits'
 import { useGameStore } from '@/stores/game'
@@ -85,23 +86,26 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="dex" @click.self="emit('close')">
-    <section class="panel">
+    <section class="panel glass">
       <header>
         <div>
           <h2>海洋生物圖鑑</h2>
           <p class="progress">
-            已收集 <b>{{ found }}</b> / {{ entries.length }}
+            已收集 <b class="num">{{ found }}</b
+            ><span class="num">/{{ entries.length }}</span>
             <span class="bar"><i :style="{ width: `${(found / entries.length) * 100}%` }" /></span>
           </p>
         </div>
-        <button class="close" aria-label="關閉" @click="emit('close')">✕</button>
+        <button class="icon-btn close" aria-label="關閉" @click="emit('close')">
+          <UiIcon name="close" />
+        </button>
       </header>
       <nav class="tabs">
         <button :class="{ on: tab === 'all' }" @click="tab = 'all'">
-          全部 <small>{{ found }}/{{ entries.length }}</small>
+          全部 <small class="num">{{ found }}/{{ entries.length }}</small>
         </button>
         <button v-for="g in groups" :key="g" :class="{ on: tab === g }" @click="tab = g">
-          {{ GROUP_NAMES[g] }} <small>{{ countOf(g)[0] }}/{{ countOf(g)[1] }}</small>
+          {{ GROUP_NAMES[g] }} <small class="num">{{ countOf(g)[0] }}/{{ countOf(g)[1] }}</small>
         </button>
       </nav>
 
@@ -113,11 +117,11 @@ onBeforeUnmount(() => {
             :disabled="!e.seen"
             @click="selected = e"
           >
-            <span class="no">No.{{ String(e.no).padStart(3, '0') }}</span>
+            <span class="no num">{{ String(e.no).padStart(3, '0') }}</span>
             <span class="pic">
               <img v-if="portraits[e.index]" :src="portraits[e.index]" alt="" />
             </span>
-            <span class="name">{{ e.seen ? e.sp.name : '？？？' }}</span>
+            <span class="name">{{ e.seen ? e.sp.name : '尚未發現' }}</span>
             <span class="zone">{{ e.zone }}</span>
           </button>
         </li>
@@ -128,9 +132,11 @@ onBeforeUnmount(() => {
     </section>
 
     <div v-if="selected" class="detail" @click.self="selected = null">
-      <article>
-        <button class="close" aria-label="返回" @click="selected = null">✕</button>
-        <span class="no">No.{{ String(selected.no).padStart(3, '0') }}</span>
+      <article class="glass">
+        <button class="icon-btn close" aria-label="返回" @click="selected = null">
+          <UiIcon name="close" />
+        </button>
+        <span class="no num">No.{{ String(selected.no).padStart(3, '0') }}</span>
         <div class="big-pic">
           <img v-if="portraits[selected.index]" :src="portraits[selected.index]" alt="" />
         </div>
@@ -186,51 +192,51 @@ onBeforeUnmount(() => {
   z-index: 10;
   display: grid;
   place-items: center;
-  padding: max(16px, env(safe-area-inset-top)) 14px max(16px, env(safe-area-inset-bottom));
-  background: rgba(2, 12, 22, 0.6);
-  backdrop-filter: blur(4px);
-  color: #e6f6ff;
-  animation: fade 0.25s ease-out both;
+  padding: calc(14px + var(--safe-t)) calc(14px + var(--safe-r)) calc(14px + var(--safe-b))
+    calc(14px + var(--safe-l));
+  background: rgba(2, 12, 24, 0.55);
+  animation: fade-in 0.25s ease-out both;
 }
 .panel {
   width: 100%;
-  max-width: 920px;
+  max-width: 960px;
   max-height: 100%;
   display: flex;
   flex-direction: column;
-  border-radius: 22px;
-  background: linear-gradient(rgba(10, 44, 72, 0.95), rgba(4, 22, 40, 0.97));
-  border: 1px solid rgba(160, 230, 255, 0.22);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
   overflow: hidden;
+  background: var(--glass-strong);
+  animation: rise-in 0.3s ease-out;
 }
 header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  padding: 20px 22px 12px;
+  padding: 20px 20px 12px 24px;
 }
 h2 {
   margin: 0;
-  font-size: 24px;
-  letter-spacing: 0.15em;
-  color: #fff1c2;
+  font-family: var(--font-round);
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
 }
 .progress {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin: 6px 0 0;
+  gap: 4px;
+  margin: 8px 0 0;
   font-size: 13px;
-  opacity: 0.85;
+  color: var(--ink-3);
 }
 .progress b {
-  color: #fff1c2;
+  color: var(--gold);
+  font-size: 15px;
 }
 .bar {
   width: 140px;
-  height: 6px;
+  height: 5px;
+  margin-left: 10px;
   border-radius: 3px;
   background: rgba(255, 255, 255, 0.12);
   overflow: hidden;
@@ -238,27 +244,54 @@ h2 {
 .bar i {
   display: block;
   height: 100%;
-  background: linear-gradient(90deg, #ffd08a, #ff8a3d);
+  background: linear-gradient(90deg, var(--gold), var(--accent));
 }
-.close {
+.tabs {
   flex: none;
-  width: 36px;
-  height: 36px;
-  border: 1px solid rgba(200, 240, 255, 0.3);
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.06);
-  color: inherit;
-  font-size: 15px;
+  display: flex;
+  gap: 6px;
+  padding: 0 24px 12px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tabs button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 13px;
   cursor: pointer;
+  transition: background 0.15s;
+}
+.tabs button:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+.tabs button.on {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #06203a;
+  font-weight: 700;
+}
+.tabs small {
+  font-size: 11px;
+  opacity: 0.65;
 }
 .grid {
   list-style: none;
   margin: 0;
-  padding: 6px 22px 8px;
+  padding: 4px 24px 16px;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 10px;
   overflow: auto;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
 }
 .card {
   position: relative;
@@ -266,235 +299,205 @@ h2 {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 26px 10px 12px;
-  border-radius: 16px;
-  border: 1px solid rgba(160, 230, 255, 0.2);
-  background: radial-gradient(ellipse at 50% 40%, rgba(60, 160, 210, 0.35), rgba(6, 30, 52, 0.9));
-  color: inherit;
-  font: inherit;
+  gap: 2px;
+  padding: 10px 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background:
+    radial-gradient(ellipse at 50% 35%, rgba(70, 150, 210, 0.22), transparent 70%),
+    rgba(255, 255, 255, 0.03);
   cursor: pointer;
   transition:
-    transform 0.15s,
-    border-color 0.15s;
+    transform 0.15s ease,
+    border-color 0.15s ease;
 }
 .card:not(.locked):hover {
-  transform: translateY(-3px);
-  border-color: rgba(255, 241, 194, 0.6);
+  transform: translateY(-2px);
+  border-color: var(--line-2);
 }
 .card.locked {
   cursor: default;
-  background: rgba(4, 18, 32, 0.8);
+  background: rgba(255, 255, 255, 0.02);
 }
 .no {
-  position: absolute;
-  top: 8px;
-  left: 12px;
+  align-self: flex-start;
   font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  opacity: 0.55;
+  color: var(--ink-3);
 }
 .pic {
   width: 100%;
-  aspect-ratio: 36 / 22;
+  aspect-ratio: 18 / 11;
   display: grid;
   place-items: center;
 }
-.pic img,
-.big-pic img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  /* 和遊戲裡一樣的深色外框 */
-  filter: drop-shadow(1.5px 0 0 #0a1626) drop-shadow(-1.5px 0 0 #0a1626)
-    drop-shadow(0 1.5px 0 #0a1626) drop-shadow(0 -1.5px 0 #0a1626);
+.pic img {
+  max-width: 100%;
+  max-height: 100%;
 }
+/* 還沒收集的生物只看得到剪影 */
 .locked .pic img {
-  filter: brightness(0) opacity(0.55);
+  filter: brightness(0) invert(0.2);
+  opacity: 0.6;
 }
 .name {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 700;
+  text-align: center;
 }
 .locked .name {
-  opacity: 0.5;
-  letter-spacing: 0.2em;
+  color: var(--ink-3);
+  font-weight: 500;
 }
 .zone {
   font-size: 11px;
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: rgba(159, 220, 255, 0.14);
-  color: #9fdcff;
+  color: var(--ink-3);
 }
 .foot {
   margin: 0;
-  padding: 8px 22px 16px;
+  padding: 10px 24px 16px;
   font-size: 12px;
-  opacity: 0.6;
+  color: var(--ink-3);
+  border-top: 1px solid var(--line);
 }
+
 .detail {
   position: absolute;
   inset: 0;
   display: grid;
   place-items: center;
-  padding: 16px;
-  background: rgba(2, 10, 18, 0.55);
-  animation: fade 0.2s ease-out both;
+  padding: inherit;
+  background: rgba(2, 10, 20, 0.5);
+  animation: fade-in 0.2s ease-out;
 }
 article {
   position: relative;
-  width: 100%;
-  max-width: 440px;
+  width: min(460px, 100%);
   max-height: 100%;
+  box-sizing: border-box;
   overflow: auto;
   padding: 22px 24px 24px;
-  border-radius: 22px;
-  background: linear-gradient(rgba(14, 58, 92, 0.98), rgba(4, 22, 40, 0.99));
-  border: 1px solid rgba(255, 241, 194, 0.3);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
-  text-align: center;
-  animation: pop 0.25s ease-out both;
+  background: var(--glass-strong);
+  animation: rise-in 0.25s ease-out;
+}
+.close {
+  flex: none;
 }
 article .close {
   position: absolute;
-  top: 14px;
-  right: 14px;
+  top: 12px;
+  right: 12px;
 }
 article .no {
-  top: 18px;
-  left: 22px;
+  font-size: 12px;
 }
 .big-pic {
-  margin: 14px auto 4px;
-  width: 100%;
-  aspect-ratio: 36 / 22;
-  border-radius: 16px;
-  background: radial-gradient(ellipse at 50% 45%, rgba(80, 180, 230, 0.4), transparent 70%);
+  margin: 4px -24px 0;
+  aspect-ratio: 18 / 11;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at center, rgba(70, 150, 210, 0.35), transparent 70%);
+}
+.big-pic img {
+  width: 82%;
 }
 h3 {
-  margin: 4px 0 8px;
+  margin: 4px 0 10px;
+  font-family: var(--font-round);
   font-size: 26px;
-  color: #fff1c2;
-  letter-spacing: 0.08em;
+  font-weight: 800;
+  text-align: center;
+  letter-spacing: 0.06em;
 }
 .tags {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: 6px;
-  margin: 0 0 14px;
+  margin: 0 0 16px;
 }
 .tags span {
-  font-size: 12px;
   padding: 2px 10px;
   border-radius: 999px;
-  background: rgba(159, 220, 255, 0.14);
-  color: #9fdcff;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 12px;
+  color: var(--ink-2);
 }
 .tags .hunter {
-  background: rgba(255, 138, 61, 0.18);
-  color: #ffb27a;
+  color: #ffc9a0;
+  border-color: rgba(255, 179, 92, 0.45);
 }
 .tags .glow {
-  background: rgba(111, 240, 255, 0.16);
-  color: #8ff6ff;
+  color: #a8fff2;
+  border-color: rgba(94, 230, 216, 0.45);
 }
 dl {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: 1fr 1fr;
   gap: 8px;
-  margin: 0 0 14px;
+  margin: 0 0 16px;
 }
 dl div {
-  padding: 8px 10px;
-  border-radius: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
   background: rgba(255, 255, 255, 0.05);
 }
 dt {
   font-size: 11px;
-  opacity: 0.65;
+  color: var(--ink-3);
 }
 dd {
   margin: 2px 0 0;
-  font-size: 16px;
+  font-family: var(--font-round);
+  font-size: 15px;
   font-weight: 700;
 }
-.traits {
-  margin: 10px 0 0;
-  padding: 0;
-  list-style: none;
-  font-size: 13px;
-  line-height: 1.6;
-  text-align: left;
-}
-.traits li + li {
-  margin-top: 4px;
-}
-.traits b {
-  display: inline-block;
-  margin-right: 6px;
-  padding: 0 8px;
-  border-radius: 999px;
-  background: #ffb35c;
-  color: #0a1626;
-  font-size: 12px;
-}
-.desc {
-  margin: 0;
-  font-size: 14px;
-  line-height: 1.7;
-  text-align: left;
-  opacity: 0.92;
-}
 .desc h4 {
-  margin: 10px 0 2px;
+  margin: 14px 0 4px;
   font-size: 12px;
   letter-spacing: 0.2em;
-  color: #ffd08a;
+  color: var(--accent);
 }
 .desc p {
   margin: 0;
+  font-size: 14px;
+  line-height: 1.75;
+  color: var(--ink-2);
 }
-.tabs {
-  flex: none;
-  display: flex;
-  gap: 6px;
-  padding: 0 22px 10px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.tabs button {
-  flex: none;
-  padding: 5px 12px;
-  border-radius: 999px;
-  border: 1px solid rgba(160, 230, 255, 0.22);
-  background: rgba(255, 255, 255, 0.05);
-  color: inherit;
-  font: inherit;
+.traits {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 179, 92, 0.08);
+  border: 1px solid rgba(255, 179, 92, 0.25);
   font-size: 13px;
-  cursor: pointer;
+  line-height: 1.6;
+  color: var(--ink-2);
 }
-.tabs button.on {
-  background: #ffd08a;
-  border-color: #ffd08a;
-  color: #0a1626;
-  font-weight: 700;
+.traits li + li {
+  margin-top: 6px;
 }
-.tabs small {
-  margin-left: 2px;
-  opacity: 0.7;
+.traits b {
+  margin-right: 8px;
+  color: var(--accent);
 }
-@keyframes fade {
-  from {
-    opacity: 0;
+@media (max-width: 640px) {
+  header {
+    padding: 16px 12px 10px 16px;
   }
-}
-@keyframes pop {
-  from {
-    transform: scale(0.94);
-    opacity: 0;
+  .tabs,
+  .grid,
+  .foot {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+  .grid {
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+    gap: 8px;
+  }
+  .bar {
+    width: 80px;
   }
 }
 </style>

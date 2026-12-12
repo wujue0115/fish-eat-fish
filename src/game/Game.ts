@@ -326,23 +326,34 @@ export class Game {
     ctx.clearRect(0, 0, size, size)
     const r = size / 2
     ctx.save()
-    ctx.fillStyle = 'rgba(2, 20, 32, 0.55)'
+    // 和介面一致的深海玻璃底，外圈一條細邊
+    ctx.fillStyle = 'rgba(6, 26, 44, 0.6)'
     ctx.beginPath()
     ctx.arc(r, r, r - 1, 0, Math.PI * 2)
     ctx.fill()
     ctx.clip()
-    ctx.strokeStyle = 'rgba(160, 230, 255, 0.25)'
+    ctx.strokeStyle = 'rgba(190, 235, 255, 0.12)'
     ctx.lineWidth = 1
-    for (const k of [0.33, 0.66, 1]) {
+    for (const k of [0.36, 0.68]) {
       ctx.beginPath()
       ctx.arc(r, r, (r - 2) * k, 0, Math.PI * 2)
       ctx.stroke()
+    }
+    // 轉動的掃描光
+    const sweep = (performance.now() / 1000) * 1.6
+    if (typeof ctx.createConicGradient === 'function') {
+      const g = ctx.createConicGradient(sweep, r, r)
+      g.addColorStop(0, 'rgba(94, 230, 216, 0.28)')
+      g.addColorStop(0.18, 'rgba(94, 230, 216, 0)')
+      g.addColorStop(1, 'rgba(94, 230, 216, 0)')
+      ctx.fillStyle = g
+      ctx.fillRect(0, 0, size, size)
     }
 
     const range = sonarRange(me.size)
     const scale = (r - 4) / range
     // 所有魚同一個顏色：能不能吃要自己看體型判斷，雷達不替你分辨
-    ctx.fillStyle = '#9fdcff'
+    ctx.fillStyle = '#bff3ff'
     for (const f of this.world.fish) {
       if (f === me) continue
       const dx = f.x - me.x
@@ -367,11 +378,15 @@ export class Game {
       ctx.lineTo(size, surfaceY)
     }
     ctx.stroke()
-    ctx.fillStyle = '#ffffff'
+    ctx.fillStyle = '#ffb35c'
     ctx.beginPath()
-    ctx.arc(r, r, 3, 0, Math.PI * 2)
+    ctx.arc(r, r, 3.5, 0, Math.PI * 2)
     ctx.fill()
     ctx.restore()
+    ctx.strokeStyle = 'rgba(190, 235, 255, 0.28)'
+    ctx.beginPath()
+    ctx.arc(r, r, r - 0.75, 0, Math.PI * 2)
+    ctx.stroke()
   }
 
   dispose(): void {

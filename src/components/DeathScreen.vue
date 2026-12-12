@@ -1,22 +1,63 @@
 <script setup lang="ts">
+import { onBeforeUnmount, onMounted } from 'vue'
 import type { DeathInfo } from '@/game/Game'
+import UiIcon from './UiIcon.vue'
 
 defineProps<{ info: DeathInfo; best: number; newBest: boolean }>()
-defineEmits<{ respawn: []; dex: [] }>()
+const emit = defineEmits<{ respawn: []; dex: [] }>()
+
+function onKey(e: KeyboardEvent): void {
+  if (e.code === 'Enter' || e.code === 'Space') {
+    e.preventDefault()
+    emit('respawn')
+  }
+}
+// 死掉時通常正按著衝刺，稍等一下才接受鍵盤，避免一死就馬上重來
+let timer = 0
+onMounted(() => (timer = window.setTimeout(() => window.addEventListener('keydown', onKey), 700)))
+onBeforeUnmount(() => {
+  clearTimeout(timer)
+  window.removeEventListener('keydown', onKey)
+})
 </script>
 
 <template>
   <div class="overlay">
-    <div class="card">
-      <h2>你被{{ info.killer }}吃掉了</h2>
-      <div class="grid">
-        <div><span>分數</span>{{ info.score.toLocaleString() }}</div>
-        <div><span>體長</span>{{ info.size.toFixed(2) }} m</div>
-        <div><span>吃掉</span>{{ info.kills }}</div>
+    <div class="card glass">
+      <p class="kicker">旅程結束</p>
+      <h2>
+        死因<span class="killer">{{ info.killer }}</span>
+      </h2>
+
+      <div class="stats">
+        <div>
+          <UiIcon name="trophy" :size="16" />
+          <b class="num">{{ info.score.toLocaleString() }}</b>
+          <span>分數</span>
+        </div>
+        <div>
+          <UiIcon name="ruler" :size="16" />
+          <b class="num">{{ info.size.toFixed(2) }}<small>m</small></b>
+          <span>體長</span>
+        </div>
+        <div>
+          <UiIcon name="fish" :size="16" />
+          <b class="num">{{ info.kills }}</b>
+          <span>吃掉</span>
+        </div>
       </div>
-      <p class="best">{{ newBest ? '新紀錄！' : `最高分 ${best.toLocaleString()}` }}</p>
-      <button class="again" @click="$emit('respawn')">再來一次</button>
-      <button class="dex" @click="$emit('dex')">生物圖鑑</button>
+
+      <p v-if="newBest" class="best new"><UiIcon name="sparkle" :size="16" fill />新紀錄！</p>
+      <p v-else class="best">
+        最高分 <b class="num">{{ best.toLocaleString() }}</b>
+      </p>
+
+      <button class="btn btn-primary again" @click="emit('respawn')">
+        <UiIcon name="refresh" :size="18" />再潛一次
+      </button>
+      <button class="btn dex" @click="emit('dex')">
+        <UiIcon name="book" :size="18" />生物圖鑑
+      </button>
     </div>
   </div>
 </template>
@@ -28,59 +69,95 @@ defineEmits<{ respawn: []; dex: [] }>()
   display: grid;
   place-items: center;
   padding: 16px;
-  background: rgba(30, 0, 10, 0.45);
+  background: radial-gradient(ellipse at center, rgba(20, 4, 14, 0.25), rgba(20, 2, 10, 0.6));
+  animation: fade-in 0.5s ease-out;
 }
 .card {
-  max-width: 380px;
-  width: 100%;
-  padding: 26px 22px;
-  border-radius: 18px;
-  background: rgba(4, 24, 40, 0.8);
-  border: 1px solid rgba(255, 160, 170, 0.25);
-  color: #e6f6ff;
+  width: min(380px, 100%);
+  padding: 28px 24px 22px;
+  box-sizing: border-box;
   text-align: center;
+  background: var(--glass-strong);
+  animation: rise-in 0.45s ease-out;
+}
+.kicker {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.4em;
+  margin-right: -0.4em;
+  color: var(--danger);
 }
 h2 {
-  margin: 0 0 18px;
+  margin: 8px 0 22px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ink-2);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
-.grid {
+.killer {
+  font-family: var(--font-round);
+  font-size: 30px;
+  font-weight: 800;
+  color: var(--ink);
+}
+.stats {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
-  font-size: 20px;
-  font-weight: 700;
 }
-.grid span {
-  display: block;
+.stats div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 4px 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink-3);
+}
+.stats b {
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--ink);
+}
+.stats small {
   font-size: 12px;
-  font-weight: 400;
-  opacity: 0.7;
+  margin-left: 2px;
+  color: var(--ink-2);
+}
+.stats span {
+  font-size: 12px;
 }
 .best {
-  margin: 16px 0;
-  opacity: 0.85;
+  margin: 18px 0;
+  font-size: 14px;
+  color: var(--ink-2);
 }
-.again {
+.best b {
+  color: var(--gold);
+}
+.best.new {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--gold);
+  font-weight: 800;
+  font-size: 16px;
+  animation: glow 1.2s ease-in-out infinite alternate;
+}
+@keyframes glow {
+  to {
+    text-shadow: 0 0 14px rgba(255, 215, 106, 0.8);
+  }
+}
+.again,
+.dex {
   width: 100%;
-  padding: 14px;
-  border: none;
-  border-radius: 12px;
-  font-size: 18px;
-  font-weight: 700;
-  color: #02202e;
-  background: linear-gradient(#a5f3fc, #22d3ee);
-  cursor: pointer;
 }
 .dex {
   margin-top: 10px;
-  width: 100%;
-  padding: 10px;
-  border: 1px solid rgba(160, 230, 255, 0.3);
-  border-radius: 12px;
-  background: transparent;
-  color: #cdeeff;
-  font: inherit;
-  font-size: 14px;
-  cursor: pointer;
 }
 </style>
