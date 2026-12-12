@@ -49,3 +49,13 @@ export function dangerAt(x: number, depth: number): number {
   const deep = smoothstep(20, 800, depth)
   return 1 - (1 - far) * (1 - deep)
 }
+
+/**
+ * 這個地方出現的生物最大大概多大（物種的代表體型，遊戲單位）：出生點附近只有中小型的魚，
+ * 離出生點越遠、越深，越大的生物才會出現。玩家長大後得往外、往下探索才找得到夠大的獵物。
+ * 出生點約 1.6（80 公分）、一公里外約 9（4.5 公尺）、三公里外或深海就有大鯨。
+ */
+export function sizeLimitAt(x: number, depth: number): number {
+  const d = Math.max(0, Math.abs(x - SPAWN_POINT.x) - 150)
+  return 1.2 + d / 140 + Math.max(0, depth) / 20
+}

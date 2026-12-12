@@ -31,6 +31,7 @@ onMounted(() => {
         onDiscover: store.discover,
         onEat: store.recordEat,
         onNotice: store.warn,
+        onTip: store.showTip,
         onSave: store.saveRun,
       },
       isTouch,

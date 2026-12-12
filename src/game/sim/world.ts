@@ -1,6 +1,6 @@
 import { profileHalfHeight, snoutReach } from './bodyShape'
 import { dayPhase, daylight } from './daylight'
-import { dangerAt, eatsFish, preyRatio } from './threat'
+import { dangerAt, eatsFish, preyRatio, sizeLimitAt } from './threat'
 import { clamp, lerp, mulberry32 } from './math'
 import { hasTrait, PLAYER_SPECIES, sizeAt, SPECIES, type Species } from './species'
 import { SpatialHash } from './spatialHash'
@@ -1419,6 +1419,7 @@ export class World {
       -lo,
       dangerAt(x, -y),
       floorBiome,
+      sizeLimitAt(x, -y),
     )
     if (species < 0) return 0
     const sp = SPECIES[species]!
@@ -1496,6 +1497,7 @@ export class World {
     floorDepth = depth,
     danger = 1,
     floorBiome = biome,
+    sizeLimit = Infinity,
   ): number {
     let total = 0
     const weights: number[] = []
@@ -1510,7 +1512,10 @@ export class World {
           : sp.habitat !== 'cave' && d >= minD && d <= maxD && sp.minSize * 1.2 < room
       if (sp.spawnWeight > 0 && habitatOk && sp.habitat !== 'air') {
         const rel = sp.size / playerSize
-        w = sp.spawnWeight * (rel < 0.08 ? 0.4 : rel < 0.9 ? 1.6 : rel < 3 ? 1 : 0.6)
+        // 太大的生物只在遠方和深海出現：超過這裡的上限就越來越少，到 1.5 倍就沒有
+        const over = sp.size / sizeLimit
+        const fits = over > 1 ? Math.max(0, 1 - (over - 1) / 0.5) : 1
+        w = fits * sp.spawnWeight * (rel < 0.08 ? 0.4 : rel < 0.9 ? 1.6 : rel < 3 ? 1 : 0.6)
         // 難度：出生點附近（danger 低）吃得下你的掠食者較少、小魚多；
         // 離出生點越遠、越深，危險的生物越多
         const threat = eatsFish(sp) && sp.minSize * 0.8 >= playerSize

@@ -131,6 +131,13 @@ export const useGameStore = defineStore('game', () => {
     notice.value = { text, id: ++noticeId }
   }
 
+  /** 探索的提示（不是警告，不閃紅光）。 */
+  const tip = ref<{ text: string; id: number } | null>(null)
+  let tipId = 0
+  function showTip(text: string): void {
+    tip.value = { text, id: ++tipId }
+  }
+
   function saveDex(): void {
     try {
       localStorage.setItem(DEX_KEY, JSON.stringify(dex))
@@ -196,6 +203,8 @@ export const useGameStore = defineStore('game', () => {
     discovery,
     notice,
     warn,
+    tip,
+    showTip,
     setHud,
     play,
     toHome,

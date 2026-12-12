@@ -4,10 +4,11 @@ import { GameRenderer } from './render/renderer'
 import { clamp } from './sim/math'
 import { PLAYER_SPECIES, realLength, SPECIES } from './sim/species'
 import { clockText } from './sim/daylight'
-import { threatOf } from './sim/threat'
+import { sizeLimitAt, threatOf } from './sim/threat'
 import {
   BIOME_NAMES,
   biomeHere,
+  floorY,
   getMapSeed,
   inCave,
   setMapSeed,
@@ -74,6 +75,8 @@ export interface GameHooks {
   onEat?(species: number): void
   /** 畫面上方的警告提示（被刺傷、中毒、麻痺）。 */
   onNotice?(text: string): void
+  /** 探索的提示（例如這一帶的魚太小了，該往外游）。 */
+  onTip?(text: string): void
   /** 每隔幾秒存一次進度（死掉時傳 null，清掉存檔）。 */
   onSave?(save: RunSave | null): void
 }
@@ -162,6 +165,8 @@ export class Game {
   /** 已經收進圖鑑（吃過）的魚種。 */
   private readonly unlocked = new Set<number>([PLAYER_SPECIES])
   private wasThreat = false
+  /** 下次可以再提示「往外探索」的倒數（秒）。 */
+  private exploreTipIn = 20
   private wasBoost = false
   private birdTimer = 0
   private lastSize = 1
@@ -375,6 +380,24 @@ export class Game {
     if (focus) this.drawSonar(focus)
   }
 
+  /**
+   * 這一帶的生物對玩家來說已經太小（大的物種只在遠方、深海）：隔一陣子提示一次該往哪裡探索。
+   * 附近有更深的海就叫玩家往下，否則往離出生點更遠的地方。
+   */
+  private exploreTip(me: Fish, dt: number): void {
+    this.exploreTipIn -= dt
+    if (this.exploreTipIn > 0 || inCave(me.x, me.y)) return
+    const depth = Math.max(0, -me.y)
+    if (me.size * 0.7 <= sizeLimitAt(me.x, depth)) return
+    this.exploreTipIn = 75
+    const deeper = -floorY(me.x) > depth + 60
+    this.hooks.onTip?.(
+      deeper
+        ? '這一帶的魚對你來說太小了，往更深的海裡找更大的獵物吧'
+        : '這一帶的魚對你來說太小了，往離出生點更遠的海域游，那裡有更大的生物',
+    )
+  }
+
   /** 依所在位置換背景音樂的氣氛；被盯上、開始衝刺、附近有海鳥時播提示音。 */
   private updateAudio(me: Fish, dt: number): void {
     this.sfx.music.setMood(moodFor(biomeHere(me.x, me.y), -me.y))
@@ -382,6 +405,7 @@ export class Game {
       this.lastSize = me.size
       return
     }
+    this.exploreTip(me, dt)
     // 每長大一公尺響一聲
     if (Math.floor(me.size) > Math.floor(this.lastSize)) this.sfx.grow()
     this.lastSize = me.size

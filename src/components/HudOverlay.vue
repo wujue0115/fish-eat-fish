@@ -60,6 +60,20 @@ watch(
   },
 )
 onBeforeUnmount(() => clearTimeout(noticeTimer))
+
+// 探索提示：停久一點，讓玩家看得完
+const tip = ref<{ text: string; id: number } | null>(null)
+let tipTimer = 0
+watch(
+  () => store.tip,
+  (t) => {
+    if (!t) return
+    tip.value = t
+    clearTimeout(tipTimer)
+    tipTimer = window.setTimeout(() => (tip.value = null), 5000)
+  },
+)
+onBeforeUnmount(() => clearTimeout(tipTimer))
 </script>
 
 <template>
@@ -130,6 +144,9 @@ onBeforeUnmount(() => clearTimeout(noticeTimer))
         <UiIcon name="warn" :size="16" />{{ store.hud.chased ? '掠食者正在追你' : '有掠食者靠近' }}
       </div>
       <div v-if="notice" :key="notice.id" class="pill">{{ notice.text }}</div>
+      <div v-if="tip" :key="'tip' + tip.id" class="pill tip">
+        <UiIcon name="compass" :size="16" />{{ tip.text }}
+      </div>
       <div v-if="toast" :key="'t' + toast.id" class="pill discover">
         <UiIcon name="sparkle" :size="16" fill />
         <span><small>新物種收錄</small>{{ toast.name }}</span>
@@ -397,6 +414,15 @@ onBeforeUnmount(() => clearTimeout(noticeTimer))
   border-color: rgba(255, 107, 107, 0.5);
   background: rgba(70, 10, 20, 0.75);
 }
+.pill.tip {
+  color: #8fe8ff;
+  border-color: rgba(143, 232, 255, 0.45);
+  white-space: normal;
+  text-align: left;
+}
+.pill.tip :deep(svg) {
+  flex: none;
+}
 .pill.discover {
   color: var(--gold);
   border-color: rgba(255, 215, 106, 0.45);
@@ -454,7 +480,7 @@ onBeforeUnmount(() => clearTimeout(noticeTimer))
   /* 手機：提示放在上方狀態列和雷達下面，不擋住畫面中間的魚 */
   .center-stack {
     top: calc(146px + var(--safe-t));
-    max-width: calc(100vw - 90px);
+    max-width: calc(100vw - 150px);
   }
   .pill {
     padding: 6px 12px;
