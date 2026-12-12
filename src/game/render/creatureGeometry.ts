@@ -137,28 +137,37 @@ function flipperBlade(
   sweep: number,
   color: THREE.Color,
   limb: number,
+  /** 末端多圓：0 是前鰭那種細長的圓尖，1 是後鰭那種短短的圓扇。 */
+  round = 0,
 ): THREE.BufferGeometry {
   const d = tip.clone().sub(root)
   const len = d.length()
-  // 輪廓：沿長度方向的半寬，尖端留一個半圓
-  const tipR = chord * 0.3
-  const cx = len - tipR
-  const half = (u: number) =>
-    chord * (0.3 + 0.22 * Math.sin(Math.PI * Math.min(1, u * 1.6))) * (1 - u * 0.1)
-  const shape = new THREE.Shape()
-  const n = 10
-  shape.moveTo(0, -half(0))
-  for (let i = 1; i <= n; i++) {
-    const u = i / n
-    // 靠近尖端時半寬平順地收到圓頭的半徑
-    const w = THREE.MathUtils.lerp(half(u), tipR, smoothstep(0.6, 1, u))
-    shape.lineTo(u * cx, -w)
+  // 輪廓照真的海龜鰭：腕部最寬（約三成長的地方），之後一路收窄到小小的圓尖，
+  // 尖端不是另外接上去的一塊。前緣（迎水那側）幾乎是直的，後緣比較寬、往尖端彎進來，
+  // 所以尖端偏在前緣那一側。左右兩邊的鰭轉到身體上時方向相反，前緣要跟著換邊
+  const lead = d.x >= 0 ? 1 : -1
+  const width = (u: number) => {
+    if (u < 0.3) return chord * (0.62 + 0.38 * Math.sin((Math.PI / 2) * (u / 0.3)))
+    const t = (u - 0.3) / 0.7
+    // 像橢圓的末端一樣圓（不是尖的），乘上 (1 - 0.5t) 讓後段越收越細；
+    // 後鰭的末端更圓、收得更少，像一把扇子
+    const end = Math.sqrt(Math.max(0, 1 - t ** THREE.MathUtils.lerp(2, 3, round)))
+    return chord * end * (1 - THREE.MathUtils.lerp(0.5, 0.2, round) * t)
   }
-  shape.absarc(cx, 0, tipR, -Math.PI / 2, Math.PI / 2, false)
-  for (let i = n; i >= 0; i--) {
-    const u = i / n
-    const w = THREE.MathUtils.lerp(half(u), tipR, smoothstep(0.6, 1, u))
-    shape.lineTo(u * cx, w)
+  // 前緣佔寬度的三成、後緣七成；越靠尖端前緣越直
+  const front = (u: number) => width(u) * (0.32 - 0.08 * u)
+  const shape = new THREE.Shape()
+  const n = 28
+  // 尖端附近取點密一點，圓頭才平順
+  const at = (i: number) => 1 - (1 - i / n) ** 1.6
+  shape.moveTo(0, -lead * (width(0) - front(0)))
+  for (let i = 1; i <= n; i++) {
+    const u = at(i)
+    shape.lineTo(u * len, -lead * (width(u) - front(u)))
+  }
+  for (let i = n - 1; i >= 0; i--) {
+    const u = at(i)
+    shape.lineTo(u * len, lead * front(u))
   }
   const bevel = thick * 0.5
   let g: THREE.BufferGeometry = new THREE.ExtrudeGeometry(shape, {
@@ -703,6 +712,7 @@ function turtle(sp: Species, parts: Parts): void {
         limb * 0.06,
         skin,
         LIMB.limb,
+        1,
       ),
     )
   }
