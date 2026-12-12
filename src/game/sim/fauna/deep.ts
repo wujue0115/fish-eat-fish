@@ -86,7 +86,7 @@ export const DEEP_SEA: readonly Def[] = [
     speed: 7,
     school: true,
     w: 4,
-    biomes: ['reef', 'rocky', 'slope', 'wreck', 'coldcoral'],
+    biomes: ['reef', 'rocky', 'slope', 'wreck', 'coldcoral', 'wreckhold'],
     color: 0xd2343c,
     belly: 0xf2a0a0,
     fin: 0xff6a6a,

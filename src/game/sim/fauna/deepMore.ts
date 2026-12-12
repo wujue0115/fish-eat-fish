@@ -102,7 +102,7 @@ export const DEEP_MORE: readonly Def[] = [
     speed: 2.5,
     bottom: true,
     hunter: true,
-    biomes: ['coldcoral', 'rocky', 'ice'],
+    biomes: ['coldcoral', 'rocky', 'ice', 'wreckhold'],
     color: 0x8a6a48,
     belly: 0xd8c8b0,
     fin: 0x6a4a30,

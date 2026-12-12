@@ -12,6 +12,8 @@ import {
   type WreckDef,
 } from '../terrain'
 import { World } from '../world'
+import { SPECIES } from '../species'
+import { inCave } from '../terrain'
 
 const ALL = () => wrecksIn(-30000, 30000)
 
@@ -48,30 +50,32 @@ describe('沉船', () => {
   })
 
   it('船艙分上下兩層，艙壁只留貼地的門，甲板開口和船頭斷口沒有頂', () => {
+    /** 不符合的地方，寫成「船的位置 / 離船尾幾公尺：哪裡不對」。 */
+    const bad: string[] = []
     for (const w of ALL()) {
       const len = w.x1 - w.x0
       const start = w.stern + 1.5
+      const at = (s: number, what: string) => bad.push(`${Math.round(w.x0)} / ${s}: ${what}`)
       for (let s = start + 0.25; s < len - 0.25; s += 0.5) {
         const c = column(wreckX(w, s))
-        expect(c.cave).toBe(true)
+        if (!c.cave) at(s, '不是船艙')
         if (openAt(w, s)) {
-          expect(hasRoof(c)).toBe(false)
+          if (hasRoof(c)) at(s, '開口有頂')
           continue
         }
-        expect(hasRoof(c)).toBe(true)
+        if (!hasRoof(c)) at(s, '沒有甲板')
         // 甲板有厚度：船殼頂一定高過船艙頂
-        expect(c.seabed).toBeGreaterThan(c.ceil + 0.5)
-        const wall = w.bulkheads.find((b) => Math.abs(s - b.s) < 0.6)
-        if (c.isle) {
-          const lower = c.isleBottom - c.floor
-          const upper = c.ceil - c.isleTop
-          expect(lower).toBeGreaterThanOrEqual(wall ? 1.2 : 4)
-          expect(upper).toBeGreaterThanOrEqual(wall ? 1.2 : 3)
-        } else expect(c.ceil - c.floor).toBeGreaterThan(wall ? 1.2 : 4)
+        if (c.seabed <= c.ceil + 0.5) at(s, '甲板太薄')
+        const wall = w.bulkheads.some((b) => Math.abs(s - b.s) < 0.6)
+        const lower = c.isle ? c.isleBottom - c.floor : c.ceil - c.floor
+        const upper = c.isle ? c.ceil - c.isleTop : Infinity
+        if (lower < (wall ? 1.2 : 4)) at(s, `下層只有 ${lower.toFixed(1)} m`)
+        if (upper < (wall ? 1.2 : 3)) at(s, `上層只有 ${upper.toFixed(1)} m`)
       }
       // 船尾是實心的
-      expect(column(wreckX(w, w.stern * 0.5)).cave).toBe(false)
+      if (column(wreckX(w, w.stern * 0.5)).cave) at(w.stern * 0.5, '船尾是空的')
     }
+    expect(bad).toEqual([])
   })
 })
 
@@ -107,5 +111,35 @@ describe('游進沉船', () => {
       // 門的高度要至少是體長的 0.55 倍才擠得過去
       expect(swim(w, (low / 0.55) * 1.2, 40)).toBeGreaterThan(first)
     }
+  })
+})
+
+describe('沉船艙的生物', () => {
+  it.each([0, 1, 2, 3])('船艙裡會生成魚，而且都是住得了沉船艙的物種（第 %i 艘）', (n) => {
+    const w = wrecksIn(-30000, 30000).sort((a, b) => Math.abs(a.x0) - Math.abs(b.x0))[n]!
+    const world = new World(5, { targetPopulation: 60, targetItems: 0 })
+    const p = world.addPlayer('p1')
+    p.size = 0.6
+    // 玩家停在下層船艙裡（船尾樓前面的第一間），周圍的生成帶一直蓋到船艙
+    const x = wreckX(w, w.castle.len + 6)
+    const y = column(x).floor + 1.5
+    const hold: string[] = []
+    for (let i = 0; i < 60 * 60; i++) {
+      p.x = p.px = x
+      p.y = p.py = y
+      p.shield = 1
+      world.step(1 / 60)
+      if (i % 60) continue
+      for (const f of world.fish) {
+        if (f.playerId !== null || !inCave(f.x, f.y) || !wreckAt(f.x)) continue
+        hold.push(SPECIES[f.species]!.key)
+      }
+    }
+    expect(hold.length).toBeGreaterThan(0)
+    const stray = [...new Set(hold)].filter((k) => {
+      const sp = SPECIES.find((s) => s.key === k)!
+      return sp.biomes !== undefined && !sp.biomes.includes('wreckhold')
+    })
+    expect(stray).toEqual([])
   })
 })

@@ -2576,9 +2576,11 @@ export class World {
       let w = 0
       const [minD, maxD] = this.depthRange(sp)
       const d = sp.bottom ? floorDepth : depth
+      // 洞穴物種在洞裡不管深度；沉船艙是人造的，一樣看棲息深度（深海沉船裡不會有淺水洞穴魚）
       const habitatOk =
         caveHeight > 0
-          ? sp.size * 1.3 < caveHeight && (sp.habitat === 'cave' || (d >= minD && d <= maxD))
+          ? sp.size * 1.3 < caveHeight &&
+            ((sp.habitat === 'cave' && biome !== 'wreckhold') || (d >= minD && d <= maxD))
           : sp.habitat !== 'cave' && d >= minD && d <= maxD && sp.minSize * 1.2 < room
       if (sp.spawnWeight > 0 && habitatOk && sp.habitat !== 'air') {
         const rel = sp.size / playerSize
@@ -2609,8 +2611,9 @@ export class World {
         if (caveHeight > 0) w *= sp.body.eyeless ? lerp(0.15, 3, dark) : lerp(1, 0.3, dark)
         // 日夜（陽光照得到的兩百公尺內才分）：夜行性的白天幾乎看不到、晚上大量出來；
         // 日行性的相反。玩家想找某種生物，就得挑對時間
+        // 夜行性的白天就躲在洞穴和沉船艙裡休息，在那裡反而常見
         const lit = smoothstep(260, 160, depth)
-        if (sp.active === 'night') w *= lerp(1, 0.05 + 2.5 * night, lit)
+        if (sp.active === 'night' && caveHeight <= 0) w *= lerp(1, 0.05 + 2.5 * night, lit)
         else if (sp.active === 'day') w *= lerp(1, 1 - 0.95 * night, lit)
         // 垂直遷移：晚上浮到淺海的深海生物（燈籠魚、魷魚）
         if (sp.migrate && night > 0.5) w *= 3
@@ -2620,6 +2623,8 @@ export class World {
         if (here) {
           if (sp.biomes) w *= sp.biomes.includes(here) ? 4 : 0
           else if (caveHeight <= 0 && SPECIALIZED.has(here) && !onlyThreats) w *= 0.15
+          // 四處游的大洋性生物很少鑽進沉船艙
+          else if (here === 'wreckhold' && sp.habitat !== 'cave') w *= 0.1
         }
       }
       weights.push(w)

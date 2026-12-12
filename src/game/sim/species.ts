@@ -23,6 +23,7 @@ import { REPTILES } from './fauna/reptiles'
 import { SHARKS } from './fauna/sharks'
 import { TEMPERATE } from './fauna/temperate'
 import { WRECK_REEF } from './fauna/wreckReef'
+import { WRECK_HOLD } from './fauna/wreckHold'
 import type { Def } from './fauna/types'
 import { DEEP } from './constants'
 import type { Biome } from './terrain'
@@ -423,6 +424,8 @@ export const SPECIES: readonly Species[] = [
   ...ELASMO,
   // 傳說生物放在最後，原本的圖鑑編號都不變
   ...LEGENDS,
+  // 之後新增的物種接在最後，前面的圖鑑編號才不會變
+  ...WRECK_HOLD,
 ].map(define)
 
 export function hasTrait(sp: Species, t: Trait): boolean {
