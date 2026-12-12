@@ -24,7 +24,11 @@ const sizeText = computed(() =>
 )
 const sizeUnit = computed(() => (store.hud.size < 1 ? 'cm' : 'm'))
 const zoneName = computed(() =>
-  store.hud.cave ? '洞窟' : (ZONES[store.hud.zone]?.name ?? ZONES[0]!.name),
+  store.hud.wreck
+    ? '沉船'
+    : store.hud.cave
+      ? '洞窟'
+      : (ZONES[store.hud.zone]?.name ?? ZONES[0]!.name),
 )
 
 onMounted(() => props.game.setSonarCanvas(sonar.value))

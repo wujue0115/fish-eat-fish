@@ -556,6 +556,8 @@ export function caveThemeAt(x: number): CaveTheme | null {
  * 大約 60 公尺後就完全黑了。不在洞窟裡是 0。
  */
 export function caveDarkness(x: number): number {
+  const wreck = wreckAt(x)
+  if (wreck) return wreckDarkness(wreck, x)
   const cave = caveInCell(Math.floor(x / CAVE_CELL))
   if (!cave || x <= cave.x0 || x >= cave.x1) return 0
   return smoothstep(15, 70, Math.min(x - cave.x0, cave.x1 - x))
@@ -782,6 +784,8 @@ export const CAVE_ROOF_FRONT_Z = 1.6
 
 /** 洞窟背壁在 x 處的 z：前後彎曲，牆才不會是一直線。 */
 export function caveBackZ(x: number): number {
+  // 沉船的內側船殼是平的
+  if (wreckAt(x)) return WRECK_BACK_Z
   const z =
     CAVE_BACK_Z + valueNoise2(x * 0.06, 0.3, 621) * 1.6 + valueNoise2(x * 0.25, 0.7, 622) * 0.5
   // 凹洞不能凹到洞頂岩層後緣的後面，不然從洞裡看得到岩層外面
@@ -848,6 +852,8 @@ export function zoneIndexAt(depth: number): number {
 }
 
 const WRECK_CELL = 1200
+/** 沉船內側船殼（船艙背牆）的 z。 */
+export const WRECK_BACK_Z = -7
 
 /**
  * 可以游進去的沉船：貨輪是又長又高的鋼殼，底下是大貨艙，甲板上有貨艙口；
@@ -1112,4 +1118,24 @@ function wreckBedNear(x: number): WreckDef | null {
     if (w && x > w.x0 - WRECK_BED && x < w.x1 + WRECK_BED) return w
   }
   return null
+}
+
+/** 船殼外側甲板頂的高度（含船尾樓，不含船尾收圓）。 */
+export function wreckDeckTop(w: WreckDef, x: number): number {
+  const s = wreckS(w, x)
+  const keel = lerp(w.k0, w.k1, clamp01((x - w.x0) / (w.x1 - w.x0)))
+  return keel + w.height + w.castle.rise * smoothstep(w.castle.len + 2, w.castle.len - 2, s)
+}
+
+/** 沉船外側龍骨的高度。 */
+export function wreckKeel(w: WreckDef, x: number): number {
+  return lerp(w.k0, w.k1, clamp01((x - w.x0) / (w.x1 - w.x0)))
+}
+
+/** 船艙裡離最近的開口（船頭斷口、甲板開口）越遠越暗，大約 35 公尺後就全黑了。 */
+function wreckDarkness(w: WreckDef, x: number): number {
+  const s = wreckS(w, x)
+  let d = Math.max(0, w.x1 - w.x0 - w.breach - s)
+  for (const o of w.hatches) d = Math.min(d, Math.max(0, Math.abs(s - o.s) - o.w))
+  return smoothstep(6, 35, d)
 }

@@ -55,6 +55,7 @@ import {
   withTip,
 } from './plants'
 import { Seabed } from './seabed'
+import { Wrecks } from './wreck'
 import { WaterSurface } from './surface'
 import {
   BASE_FOV,
@@ -249,6 +250,7 @@ export class Environment {
   private readonly fogColor = new THREE.Color()
   private readonly kinds: Record<string, PropKind>
   private readonly seabed: Seabed
+  private readonly wrecks: Wrecks
   private readonly col: Column = newColumn()
   private readonly fgRock: PropKind
   private readonly fgKelp: PropKind
@@ -261,6 +263,7 @@ export class Environment {
   ) {
     scene.add(this.hemi, this.sun, this.sun.target, this.lamp)
     this.seabed = new Seabed(scene, u)
+    this.wrecks = new Wrecks(scene)
     this.backdrop = new Backdrop(scene, u)
     this.surface = new WaterSurface(scene, u)
 
@@ -428,6 +431,7 @@ export class Environment {
   resetTerrain(): void {
     this.lastCell = Number.NaN
     this.seabed.reset()
+    this.wrecks.reset()
     this.backdrop.reset()
   }
 
@@ -1343,6 +1347,7 @@ export class Environment {
       light,
     )
     this.seabed.update(focus.x)
+    this.wrecks.update(focus.x, focus.y, dt)
     this.updateRays(focus, depth, stableW, Math.max(cave, night), L.rays)
     this.refreshProps(focus.x)
   }

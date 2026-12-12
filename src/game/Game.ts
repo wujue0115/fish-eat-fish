@@ -13,6 +13,7 @@ import {
   getMapSeed,
   inCave,
   setMapSeed,
+  wreckAt,
   setSpawnPoint,
   SPAWN_POINT,
   zoneIndexAt,
@@ -67,6 +68,8 @@ export interface HudState {
   zone: number
   /** 在洞窟裡。 */
   cave: boolean
+  /** 在沉船的船艙裡。 */
+  wreck: boolean
   /** 目前所在的生態域名稱。 */
   biome: string
   /** 時刻「06:30」與是不是夜裡。 */
@@ -928,6 +931,7 @@ export class Game {
       depth,
       zone: zoneIndexAt(depth),
       cave: inCave(me.x, me.y),
+      wreck: inCave(me.x, me.y) && wreckAt(me.x) !== null,
       biome: me.y > 0 ? '海面上' : BIOME_NAMES[biomeHere(me.x, me.y)],
       clock: clockText(this.world.phase),
       night: this.world.light < 0.5,
