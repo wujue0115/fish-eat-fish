@@ -43,7 +43,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
   place-items: center;
   padding: calc(16px + var(--safe-t)) calc(16px + var(--safe-r)) calc(16px + var(--safe-b))
     calc(16px + var(--safe-l));
-  background: rgba(2, 12, 24, 0.55);
+  background: rgba(0, 8, 15, 0.68);
   animation: fade-in 0.2s ease-out;
 }
 .sheet {
@@ -51,7 +51,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
   flex-direction: column;
   width: min(520px, 100%);
   max-height: 100%;
-  padding: 18px 20px;
+  padding: 22px 24px;
   box-sizing: border-box;
   animation: rise-in 0.25s ease-out;
 }
@@ -95,7 +95,7 @@ footer :slotted(.btn) {
   .sheet {
     width: 100%;
     max-height: 88%;
-    border-radius: 20px 20px 0 0;
+    border-radius: 16px 16px 0 0;
     padding-bottom: calc(18px + var(--safe-b));
   }
 }

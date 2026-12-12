@@ -19,19 +19,8 @@ function skillUp(): void {
   props.controls.setTouchSkill(false)
 }
 
-/** 右下角的衝刺鈕：按住就衝刺（拖出方向圈也可以，兩種都行）。 */
-const dashHeld = ref(false)
-function dashDown(e: PointerEvent): void {
-  ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
-  dashHeld.value = true
-  syncBoost()
-}
-function dashUp(): void {
-  dashHeld.value = false
-  syncBoost()
-}
 function syncBoost(): void {
-  props.controls.setTouchBoost(dashHeld.value || len.value > BOOST_AT)
+  props.controls.setTouchBoost(len.value > BOOST_AT)
 }
 
 /** 還沒碰過畫面：左下角畫一個淡淡的方向圈，提示從這裡拖曳。 */
@@ -168,7 +157,7 @@ onBeforeUnmount(() => {
         />
       </div>
     </div>
-    <div class="buttons">
+    <div v-if="skill" class="buttons">
       <button
         v-if="skill"
         type="button"
@@ -183,18 +172,6 @@ onBeforeUnmount(() => {
       >
         {{ skill }}
       </button>
-      <button
-        type="button"
-        class="dash"
-        :class="{ on: dashHeld, tired }"
-        aria-label="衝刺"
-        @pointerdown.stop.prevent="dashDown"
-        @pointerup="dashUp"
-        @pointercancel="dashUp"
-        @contextmenu.prevent
-      >
-        衝刺
-      </button>
     </div>
   </div>
 </template>
@@ -202,31 +179,11 @@ onBeforeUnmount(() => {
 <style scoped>
 .buttons {
   position: absolute;
-  right: calc(24px + var(--safe-r));
-  bottom: calc(28px + var(--safe-b));
+  right: calc(20px + var(--safe-r));
+  bottom: calc(24px + var(--safe-b));
   display: flex;
   align-items: flex-end;
   gap: 14px;
-}
-.dash {
-  width: 84px;
-  height: 84px;
-  border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.4);
-  background: rgba(94, 230, 216, 0.28);
-  color: var(--ink);
-  font-size: 16px;
-  font-weight: 800;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-}
-.dash.on {
-  background: rgba(94, 230, 216, 0.55);
-  transform: scale(0.94);
-}
-.dash.tired {
-  opacity: 0.5;
 }
 .joy-hint {
   position: absolute;
@@ -264,13 +221,13 @@ onBeforeUnmount(() => {
   }
 }
 .skill {
-  width: 64px;
-  height: 64px;
-  margin-bottom: 40px;
+  width: 70px;
+  height: 70px;
+  margin-bottom: 0;
   border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.35);
+  border: 2px solid var(--line-2);
   background:
-    conic-gradient(rgba(2, 14, 28, 0.6) var(--cd), transparent 0), rgba(255, 179, 92, 0.35);
+    conic-gradient(rgba(10, 12, 16, 0.7) var(--cd), transparent 0), var(--glass-strong);
   color: var(--ink);
   font-size: 14px;
   font-weight: 800;
@@ -280,8 +237,9 @@ onBeforeUnmount(() => {
 }
 .skill.ready {
   border-color: var(--gold);
-  background: rgba(255, 179, 92, 0.6);
-  box-shadow: 0 0 18px rgba(255, 215, 106, 0.55);
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: 0 0 0 4px rgba(237, 179, 42, 0.18);
 }
 .touch {
   position: absolute;
@@ -310,7 +268,7 @@ onBeforeUnmount(() => {
   box-sizing: border-box;
   border-radius: 50%;
   border: 1.5px solid var(--line-2);
-  background: radial-gradient(circle, rgba(6, 26, 44, 0.15) 40%, rgba(6, 26, 44, 0.45));
+  background: rgba(32, 35, 41, 0.58);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
   transition:
@@ -319,7 +277,7 @@ onBeforeUnmount(() => {
 }
 .ring.boosting {
   border-color: var(--accent);
-  box-shadow: 0 0 24px rgba(255, 179, 92, 0.35);
+  box-shadow: 0 0 0 4px rgba(237, 179, 42, 0.18);
 }
 .knob {
   position: absolute;
@@ -328,12 +286,12 @@ onBeforeUnmount(() => {
   width: 52px;
   height: 52px;
   border-radius: 50%;
-  background: radial-gradient(circle at 40% 35%, #ffffff, #cfe9f7);
+  background: radial-gradient(circle at 40% 35%, #fff, #d7d3c8);
   box-shadow: 0 4px 14px rgba(0, 10, 20, 0.35);
   transition: background 0.12s;
 }
 .knob.boosting {
-  background: radial-gradient(circle at 40% 35%, #ffe0b8, var(--accent));
+  background: var(--accent);
 }
 /* 沿著拖曳方向、在方向圈外的 >> 提示：平常淡淡的，告訴你再拖出去就能衝刺；衝刺時亮起來。 */
 .arrows {

@@ -1,29 +1,23 @@
-/*
- * 介面的設計系統：所有畫面共用同一組顏色、圓角、字體與元件，看起來才是同一個遊戲。
- *
- * - 面板是半透明的深海玻璃（背後模糊），不擋住海裡的景色。
- * - 主色是溫暖的珊瑚橘，和藍色的海互補，按鈕一眼就看得到；輔色是海水青。
- * - 數字用圓體、等寬數字，跳動時不會左右晃。
- */
+/* Warm, compact controls inspired by the venue editor, over the live ocean. */
 :root {
-  --ink: #eaf6ff;
-  --ink-2: rgba(234, 246, 255, 0.72);
-  --ink-3: rgba(234, 246, 255, 0.48);
-  --glass: rgba(6, 26, 44, 0.52);
-  --glass-strong: rgba(5, 20, 36, 0.82);
-  --line: rgba(190, 235, 255, 0.16);
-  --line-2: rgba(190, 235, 255, 0.28);
-  --accent: #ffb35c;
-  --accent-2: #ff8a3d;
-  --accent-ink: #2a1300;
-  --aqua: #5ee6d8;
+  --ink: #f4f1e9;
+  --ink-2: #c4c4c0;
+  --ink-3: #92969b;
+  --glass: rgba(32, 35, 41, 0.88);
+  --glass-strong: rgba(25, 28, 33, 0.96);
+  --line: rgba(221, 216, 202, 0.15);
+  --line-2: rgba(221, 216, 202, 0.28);
+  --accent: #edb32a;
+  --accent-2: #dba11d;
+  --accent-ink: #1f2126;
+  --aqua: #86d7d3;
   --danger: #ff6b6b;
   --poison: #c58bff;
-  --gold: #ffd76a;
-  --radius: 18px;
-  --radius-sm: 12px;
-  --shadow: 0 12px 40px rgba(0, 10, 20, 0.35);
-  --blur: blur(14px) saturate(140%);
+  --gold: #edb32a;
+  --radius: 14px;
+  --radius-sm: 10px;
+  --shadow: 0 12px 36px rgba(0, 0, 0, 0.38);
+  --blur: blur(18px);
   --font: system-ui, -apple-system, 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
   --font-round:
     ui-rounded, 'SF Pro Rounded', 'Hiragino Maru Gothic ProN', 'Arial Rounded MT Bold',
@@ -73,21 +67,20 @@ button {
   font-variant-numeric: tabular-nums;
 }
 
-/* 按鈕：主要（珊瑚橘）、次要（玻璃）、圖示 */
+/* Shared buttons follow the venue editor's compact cards and yellow action. */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 48px;
-  padding: 0 22px;
-  border: 1px solid var(--line-2);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--glass);
   color: var(--ink);
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
-  letter-spacing: 0.04em;
   cursor: pointer;
   transition:
     transform 0.12s ease,
@@ -97,29 +90,25 @@ button {
   -webkit-backdrop-filter: var(--blur);
 }
 .btn:hover {
-  background: rgba(255, 255, 255, 0.14);
+  background: #363940;
+  border-color: var(--line-2);
 }
 .btn:active {
   transform: scale(0.97);
 }
 .btn-primary {
-  min-height: 58px;
-  padding: 0 40px;
-  border: none;
-  background: linear-gradient(180deg, var(--accent), var(--accent-2));
+  min-height: 50px;
+  padding: 0 24px;
+  border: 1px solid transparent;
+  background: var(--accent);
   color: var(--accent-ink);
-  font-size: 18px;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  box-shadow:
-    0 10px 30px rgba(255, 138, 61, 0.35),
-    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  font-size: 16px;
+  font-weight: 700;
+  box-shadow: 0 5px 18px rgba(0, 0, 0, 0.22);
 }
 .btn-primary:hover {
-  background: linear-gradient(180deg, #ffc077, #ff9550);
-  box-shadow:
-    0 12px 36px rgba(255, 138, 61, 0.45),
-    inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  background: #f0c35a;
+  border-color: transparent;
 }
 .icon-btn {
   display: grid;
@@ -127,9 +116,9 @@ button {
   width: 40px;
   height: 40px;
   padding: 0;
-  border: none;
-  border-radius: 50%;
-  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.04);
   color: var(--ink);
   cursor: pointer;
   transition: background 0.2s ease;
@@ -146,8 +135,8 @@ button {
   align-items: center;
   gap: 4px;
   padding: 2px 9px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
   border: 1px solid var(--line);
   color: var(--ink-2);
   font-size: 12px;

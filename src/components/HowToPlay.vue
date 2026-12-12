@@ -32,8 +32,8 @@ defineProps<{ isTouch: boolean }>()
     <dl v-if="isTouch" class="keys">
       <dt>按住畫面拖曳</dt>
       <dd>游動（拖出圓圈外也會衝刺）</dd>
-      <dt>右下「衝刺」</dt>
-      <dd>按住加速，會消耗體力</dd>
+      <dt>拖出方向圈</dt>
+      <dd>衝刺，會消耗體力</dd>
       <dt>右下小圓鈕</dt>
       <dd>形態技能（有技能的形態才有）</dd>
       <dt><UiIcon name="map" :size="15" /></dt>

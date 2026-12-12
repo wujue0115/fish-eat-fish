@@ -145,7 +145,7 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
       </svg>
     </div>
 
-    <!-- 左上：精簡狀態，不用底板，只留體長、血量、體力和一行小字 -->
+    <!-- 狀態資訊保持緊湊，避免遮住遊戲視野。 -->
     <section class="status">
       <div class="top">
         <span class="size"
@@ -349,11 +349,17 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
   position: absolute;
   top: calc(12px + var(--safe-t));
   left: calc(14px + var(--safe-l));
-  width: 150px;
+  width: 182px;
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  text-shadow: 0 1px 3px rgba(0, 20, 40, 0.55);
+  gap: 7px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--glass);
+  box-shadow: var(--shadow);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
 }
 .top {
   display: flex;
@@ -377,9 +383,9 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
   color: var(--gold);
 }
 .bar {
-  height: 6px;
+  height: 7px;
   border-radius: 3px;
-  background: rgba(0, 25, 45, 0.35);
+  background: rgba(255, 255, 255, 0.1);
   overflow: hidden;
 }
 .bar i {
@@ -400,7 +406,7 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
   }
 }
 .stamina {
-  height: 4px;
+  height: 5px;
 }
 .stamina i {
   background: linear-gradient(90deg, #3fc9e8, var(--aqua));
@@ -523,7 +529,7 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
 /* 上方中間的提示 */
 .center-stack {
   position: absolute;
-  top: calc(16px + var(--safe-t));
+  top: calc(18px + var(--safe-t));
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -538,7 +544,7 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
   align-items: center;
   gap: 8px;
   padding: 9px 16px;
-  border-radius: 999px;
+  border-radius: 10px;
   background: var(--glass-strong);
   border: 1px solid var(--line);
   backdrop-filter: var(--blur);
@@ -564,8 +570,9 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
   align-items: center;
   gap: 2px;
   padding: 8px 22px 10px;
-  border-radius: 16px;
-  background: linear-gradient(rgba(6, 26, 44, 0.55), rgba(6, 26, 44, 0.35));
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--glass-strong);
   backdrop-filter: blur(6px);
   text-align: center;
   animation: banner-in 0.5s ease-out;
@@ -689,7 +696,7 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
   display: flex;
   gap: 16px;
   padding: 8px 16px;
-  border-radius: 999px;
+  border-radius: 10px;
   font-size: 12px;
   color: var(--ink-2);
   white-space: nowrap;
@@ -707,7 +714,8 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
   .status {
     top: calc(10px + var(--safe-t));
     left: calc(10px + var(--safe-l));
-    width: 132px;
+    width: 156px;
+    padding: 10px;
   }
   .size b {
     font-size: 21px;
@@ -720,8 +728,8 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
   }
   /* 手機：提示放在上方狀態列和雷達下面，不擋住畫面中間的魚 */
   .center-stack {
-    top: calc(146px + var(--safe-t));
-    max-width: calc(100vw - 150px);
+    top: calc(148px + var(--safe-t));
+    max-width: calc(100vw - 32px);
   }
   .pill {
     padding: 6px 12px;

@@ -99,13 +99,13 @@ onBeforeUnmount(() => window.removeEventListener('pointerdown', onDown, true))
   right: 48px;
   width: 40px;
   height: 40px;
-  border-radius: 999px;
+  border-radius: 9px;
   box-shadow: none;
 }
 .gear {
   width: 40px;
   height: 40px;
-  border-radius: 999px;
+  border-radius: 9px;
   box-shadow: none;
   transition: transform 0.3s ease;
 }

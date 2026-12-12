@@ -59,9 +59,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     <div class="shade" />
 
     <main class="center">
-      <p class="kicker">FISH EAT FISH</p>
-      <h1 class="title">深海獵食</h1>
-      <p class="tag">從最小的魚開始，一口一口吃到深淵之王。</p>
+      <div class="intro">
+        <p class="kicker"><span class="live-dot" /> FISH EAT FISH <span class="edition">深海探索</span></p>
+        <h1 class="title">深海獵食</h1>
+        <p class="tag">從最小的魚開始，一口一口吃到深淵之王。</p>
+      </div>
 
       <p v-if="error" class="error glass">你的瀏覽器無法啟動 WebGL：{{ error }}</p>
       <div v-else class="actions">
@@ -78,7 +80,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           <UiIcon name="play" :size="20" fill />開始潛水
         </button>
 
-        <!-- 這一局的形態與出生地：一行說明，點了才打開選擇 -->
+        <p class="group-label">本次旅程</p>
         <button type="button" class="loadout" @click="sheet = 'loadout'">
           <span class="lo-item">
             <small>形態</small><b>{{ loadoutForm.name }}</b>
@@ -89,6 +91,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           <span class="lo-change">更換<UiIcon name="chevron" :size="14" class="right" /></span>
         </button>
 
+        <p class="group-label">探索紀錄</p>
         <div class="links">
           <button class="btn" @click="emit('collection', 'dex')">
             <UiIcon name="book" :size="18" />收藏
@@ -143,58 +146,64 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(ellipse 70% 60% at 50% 48%, rgba(3, 20, 38, 0.6), transparent 75%),
-    linear-gradient(rgba(2, 14, 28, 0.3), transparent 30%, transparent 70%, rgba(2, 14, 28, 0.45));
+    radial-gradient(ellipse 70% 65% at 50% 50%, rgba(4, 17, 26, 0.16), rgba(3, 12, 20, 0.74)),
+    linear-gradient(90deg, rgba(0, 10, 18, 0.45), transparent 45%, rgba(0, 10, 18, 0.45));
 }
 .center {
   position: relative;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  width: min(420px, 100%);
+  width: min(460px, 100%);
+  padding: 30px;
+  border: 1px solid var(--line-2);
+  border-radius: 18px;
+  background: var(--glass-strong);
+  box-shadow: 0 22px 70px rgba(0, 7, 15, 0.42);
+  backdrop-filter: var(--blur);
   animation: rise-in 0.6s ease-out;
 }
+.intro { width: 100%; text-align: left; }
 .kicker {
   margin: 0;
-  font-family: var(--font-round);
-  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.5em;
-  margin-right: -0.5em;
-  color: var(--aqua);
+  letter-spacing: 0.14em;
+  color: var(--ink-2);
 }
+.live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px rgba(237,179,42,.15); }
+.edition { margin-left: auto; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; letter-spacing: 0; color: var(--ink-3); }
 .title {
-  margin: 6px 0 0;
+  margin: 18px 0 0;
   font-family: var(--font-round);
-  font-size: clamp(56px, 11vw, 112px);
-  font-weight: 900;
-  line-height: 1.05;
-  letter-spacing: 0.08em;
-  margin-right: -0.08em;
-  background: linear-gradient(180deg, #ffffff 10%, #ffe2b8 55%, #ffb35c 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  filter: drop-shadow(0 6px 18px rgba(0, 20, 40, 0.55));
+  font-size: clamp(40px, 8vw, 58px);
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: 0.02em;
+  color: var(--ink);
 }
 .tag {
-  margin: 14px 0 30px;
-  font-size: 16px;
+  margin: 8px 0 26px;
+  font-size: 14px;
   color: var(--ink-2);
-  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.4);
 }
 .actions {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 12px;
+  gap: 10px;
   width: 100%;
 }
 .start {
-  min-height: 60px;
-  font-size: 20px;
+  min-height: 52px;
+  font-size: 16px;
 }
+.group-label { align-self: start; margin: 12px 0 -4px; color: var(--ink-3); font-size: 11px; font-weight: 700; letter-spacing: .12em; }
 .btn-quiet {
   align-self: center;
   min-height: 36px;
@@ -214,18 +223,18 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   display: flex;
   align-items: center;
   gap: 16px;
-  min-height: 56px;
-  padding: 0 16px;
-  border: 1px solid var(--line-2);
-  border-radius: 16px;
-  background: rgba(6, 26, 44, 0.55);
+  min-height: 62px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255,255,255,.04);
   color: var(--ink);
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
 .loadout:hover {
-  border-color: var(--aqua);
+  border-color: var(--accent);
 }
 .lo-item {
   display: flex;
@@ -246,7 +255,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   gap: 2px;
   font-size: 13px;
   font-weight: 700;
-  color: var(--aqua);
+  color: var(--gold);
 }
 .right {
   rotate: -90deg;
@@ -300,5 +309,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   .title {
     font-size: 48px;
   }
+}
+@media (max-width: 560px) {
+  .menu { justify-content: flex-start; padding: calc(64px + var(--safe-t)) 12px calc(16px + var(--safe-b)); }
+  .center { padding: 22px 18px; }
+  .title { font-size: 42px; }
+  .tag { margin-bottom: 16px; }
 }
 </style>

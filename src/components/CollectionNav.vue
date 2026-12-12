@@ -89,7 +89,8 @@ h2 {
   display: flex;
   gap: 4px;
   padding: 4px;
-  border-radius: 999px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
   background: rgba(255, 255, 255, 0.06);
   overflow-x: auto;
   scrollbar-width: none;
@@ -103,7 +104,7 @@ h2 {
   min-height: 38px;
   padding: 0 14px;
   border: none;
-  border-radius: 999px;
+  border-radius: 7px;
   background: none;
   color: var(--ink-2);
   font: inherit;
@@ -118,11 +119,11 @@ h2 {
   color: var(--ink-3);
 }
 .seg button.on {
-  background: var(--ink);
-  color: #06233a;
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 .seg button.on small {
-  color: rgba(6, 35, 58, 0.6);
+  color: rgba(31, 33, 38, 0.65);
 }
 .close {
   flex: none;
