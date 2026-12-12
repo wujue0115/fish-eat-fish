@@ -1595,7 +1595,7 @@ export class World {
     // 游泳的看所在水層的生態域（深海上方的表層是外洋），底棲的看海床的
     const biome = cave ? caveBiomeAt(x) : waterBiomeAt(x, -y)
     const floorBiome = cave ? biome : biomeAt(x)
-    // 危險的海域保證有一定比例是吃得下玩家的掠食者（出生點附近約 1%，遠方深海約一成），
+    // 危險的海域保證有一定比例是吃得下玩家的掠食者（出生點附近約 2%，遠方深海約兩成），
     // 不然玩家一長大，附近就只剩獵物，後面完全沒有挑戰
     const danger = dangerAt(x, -y)
     const args = [
@@ -1610,7 +1610,7 @@ export class World {
       sizeLimitAt(x, -y),
     ] as const
     let species = -1
-    if (!cave && this.rng() < lerp(0.01, 0.1, danger)) species = this.pickSpecies(...args, true)
+    if (!cave && this.rng() < lerp(0.02, 0.2, danger)) species = this.pickSpecies(...args, true)
     if (species < 0) species = this.pickSpecies(...args)
     if (species < 0) return 0
     const sp = SPECIES[species]!

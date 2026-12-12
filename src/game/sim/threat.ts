@@ -62,8 +62,8 @@ export function sizeLimitAt(x: number, depth: number): number {
 
 /**
  * 玩家在這裡最大長得到多大（遊戲單位）：這一帶的食物只養得起這麼大的魚，
- * 超過以後吃再多也幾乎長不大，得往更遠、更深的海去。
+ * 超過以後吃再多也幾乎長不大，得往更遠、更深的海去。出生點附近約 0.6（30 公分）。
  */
 export function growthCapAt(x: number, depth: number): number {
-  return sizeLimitAt(x, depth) * 0.7
+  return sizeLimitAt(x, depth) * 0.5
 }
