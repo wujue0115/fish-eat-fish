@@ -12,7 +12,7 @@ const key = (k: string) => SPECIES.findIndex((s) => s.key === k)
 
 /** 不自動補魚的空世界，方便控制場景。 */
 function emptyWorld(): World {
-  return new World(42, { targetPopulation: 0 })
+  return new World(42, { targetPopulation: 0, targetItems: 0 })
 }
 
 describe('SpatialHash', () => {
@@ -564,5 +564,51 @@ describe('World', () => {
       if (n > 150 && hi - lo > 25) found = true
     }
     expect(found).toBe(true)
+  })
+})
+
+describe('道具', () => {
+  it('只在雷達外生成，數量很少', () => {
+    const w = new World(7, { targetPopulation: 0 })
+    const p = w.addPlayer('p1', { x: 2000, y: -30 })
+    for (let i = 0; i < 60; i++) w.step(1 / 10)
+    expect(w.items.length).toBeGreaterThan(0)
+    expect(w.items.length).toBeLessThanOrEqual(6)
+    const me = w.playerFish('p1')!
+    for (const it of w.items)
+      expect(Math.abs(it.x - me.x)).toBeGreaterThan(spawnRange(me.size) * 0.95)
+    expect(p).toBeDefined()
+  })
+
+  it('碰到就撿起來生效：營養團只長一丁點', () => {
+    const w = emptyWorld()
+    w.addPlayer('p1', { x: 2000, y: -30 })
+    const me = w.playerFish('p1')!
+    me.stamina = 0.1
+    const before = me.size
+    w.items.push({ id: 1, kind: 'nutrient', x: me.x, y: me.y, alive: true })
+    const events = w.step(1 / 60)
+    expect(events.some((e) => e.type === 'item' && e.kind === 'nutrient')).toBe(true)
+    expect(w.items).toHaveLength(0)
+    expect(me.stamina).toBe(1)
+    expect(me.size).toBeGreaterThan(before)
+    // 不到吃一條三成長小魚的一半
+    expect(me.size - before).toBeLessThan((growSize(before, before * 0.3) - before) * 0.51)
+  })
+
+  it('背著空貝殼被咬會擋下來', () => {
+    const w = emptyWorld()
+    const p = w.addPlayer('p1', { x: 0, y: -300 })
+    p.y = Math.max(-300, floorY(p.x) + 20)
+    p.shield = 0
+    p.size = 0.6
+    p.guard = true
+    w.spawnFish(shark, p.x - 25, p.y, 10, 1).restTime = 0
+    let guarded = false
+    for (let i = 0; i < 600 && !guarded; i++)
+      guarded = w.step(1 / 60).some((e) => e.type === 'guard' && e.playerId === 'p1')
+    expect(guarded).toBe(true)
+    expect(w.playerFish('p1')?.alive).toBe(true)
+    expect(p.guard).toBe(false)
   })
 })

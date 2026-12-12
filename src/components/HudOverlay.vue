@@ -146,9 +146,28 @@ onBeforeUnmount(() => clearTimeout(achievementTimer))
         <span>· <UiIcon :name="store.hud.night ? 'moon' : 'sun'" :size="11" /></span>
         <span v-if="isDev" class="num fps">{{ store.hud.fps }}fps</span>
       </div>
-      <div v-if="store.hud.shield || store.hud.poison || store.hud.stun" class="effects">
+      <div
+        v-if="
+          store.hud.shield ||
+          store.hud.poison ||
+          store.hud.stun ||
+          store.hud.guard ||
+          store.hud.haste ||
+          store.hud.glow
+        "
+        class="effects"
+      >
         <span v-if="store.hud.shield" class="fx shield"
           ><UiIcon name="shield" :size="11" />保護</span
+        >
+        <span v-if="store.hud.guard" class="fx guard"><UiIcon name="shield" :size="11" />貝殼</span>
+        <span v-if="store.hud.haste" class="fx haste"
+          ><UiIcon name="bolt" :size="11" />加速
+          <span class="num">{{ store.hud.haste }}</span></span
+        >
+        <span v-if="store.hud.glow" class="fx glow"
+          ><UiIcon name="sparkle" :size="11" />發光
+          <span class="num">{{ store.hud.glow }}</span></span
         >
         <span v-if="store.hud.poison" class="fx poison">中毒</span>
         <span v-if="store.hud.stun" class="fx stun">麻痺</span>
@@ -344,17 +363,28 @@ onBeforeUnmount(() => clearTimeout(achievementTimer))
 }
 .effects {
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 4px 8px;
   font-size: 11.5px;
   font-weight: 700;
 }
 .fx {
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 3px;
 }
 .fx.shield {
   color: var(--aqua);
+}
+.fx.guard {
+  color: #ffd9a8;
+}
+.fx.haste {
+  color: #bff4ff;
+}
+.fx.glow {
+  color: #5effd0;
 }
 .fx.poison {
   color: var(--poison);

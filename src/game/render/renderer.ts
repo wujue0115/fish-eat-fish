@@ -6,6 +6,8 @@ import { threatOf } from '../sim/threat'
 import { isAirborne, viewScale, type Fish, type HurtKind, type World } from '../sim/world'
 import { Environment, type Focus } from './environment'
 import { Effects } from './effects'
+import { ItemView } from './items'
+import type { ItemKind } from '../sim/items'
 import { Splashes } from './splash'
 import { buildSpeciesGeometry, type FishBuildOptions } from './fishGeometry'
 import { FishOutlinePass, fishMaskMaterial } from './outlinePass'
@@ -151,6 +153,9 @@ function createSpeciesMesh(
 const ORIGIN = new THREE.Vector3()
 const UP = new THREE.Vector3(0, 1, 0)
 
+/** 沾上發光藻時玩家的光暈顏色。 */
+const ALGAE_GLOW = new THREE.Color(0x5effd0)
+
 export class GameRenderer {
   readonly renderer: THREE.WebGLRenderer
   readonly scene = new THREE.Scene()
@@ -162,6 +167,7 @@ export class GameRenderer {
   /** 會膨脹的魚種另外一組膨脹後的模型。 */
   private readonly puffed = new Map<number, SpeciesMesh>()
   private readonly effects: Effects
+  private readonly items: ItemView
   private readonly allMeshes: SpeciesMesh[] = []
   private readonly halos: THREE.InstancedMesh
   /**
@@ -239,6 +245,7 @@ export class GameRenderer {
     this.scene.add(this.lockHalos)
     this.splashes = new Splashes(this.scene)
     this.effects = new Effects(this.scene)
+    this.items = new ItemView(this.scene)
   }
 
   /** 這個物種的模型，第一次用到時才建立。 */
@@ -264,6 +271,13 @@ export class GameRenderer {
   }
 
   /** 電鰻放電的電光。 */
+  /** 撿到道具：一圈道具顏色的光擴散開來。 */
+  pickup(x: number, y: number, kind: ItemKind): void {
+    const r = 1.5 * viewScale(this.lastFocus.size)
+    this.effects.ring(x, y, r, ItemView.color(kind), 0.6)
+    this.effects.ring(x, y, r * 0.6, 0xffffff, 0.35)
+  }
+
   shock(x: number, y: number, radius: number): void {
     this.effects.shock(x, y, radius)
   }
@@ -350,6 +364,10 @@ export class GameRenderer {
       this.lastFocus.y = this.lerpY(focusFish)
       this.lastFocus.size = focusFish.size
       this.lastFocus.vx = focusFish.vx
+      // 發光藻的光慢慢亮起、快用完時慢慢暗下
+      const glow = Math.min(1, focusFish.glowTime / 3)
+      this.lastFocus.glow =
+        (this.lastFocus.glow ?? 0) + (glow - (this.lastFocus.glow ?? 0)) * Math.min(1, dt * 3)
     }
     const caveTarget = inCave(this.lastFocus.x, this.lastFocus.y) ? 1 : 0
     this.cave += (caveTarget - this.cave) * Math.min(1, dt * 1.5)
@@ -394,6 +412,7 @@ export class GameRenderer {
     }
     this.splashes.update(dt)
     this.effects.update(dt)
+    this.items.update(world.items, this.uniforms.uTime.value, viewScale(this.lastFocus.size) * 0.6)
     this.outline.render(this.renderer, this.scene, this.camera)
   }
 
@@ -464,12 +483,16 @@ export class GameRenderer {
         this.lockHalos.setColorAt(lockN, warn)
         lockN++
       }
-      const strength = sm.haloStrength * deep
+      // 沾上發光藻的玩家在淺海也發出一圈綠光
+      const algae = f.playerId !== null ? Math.min(1, f.glowTime / 3) : 0
+      const strength = sm.haloStrength * deep + algae * 0.5
       if (strength > 0.02 && haloN < HALO_CAP) {
-        const r = f.size * (f.playerId !== null ? 3.2 : 2.4)
+        const r = f.size * (f.playerId !== null ? 3.2 + algae * 2 : 2.4)
         this.m.makeScale(r, r, 1).setPosition(x, y, -f.size * 0.4)
         this.halos.setMatrixAt(haloN, this.m)
-        this.halos.setColorAt(haloN, this.col.copy(sm.halo).multiplyScalar(strength))
+        this.col.copy(sm.halo)
+        if (algae > 0) this.col.lerp(ALGAE_GLOW, algae)
+        this.halos.setColorAt(haloN, this.col.multiplyScalar(strength))
         haloN++
       }
 

@@ -10,10 +10,20 @@ const props = defineProps<{
   error: string
   dexFound: number
   dexTotal: number
+  /** 道具圖鑑、成就的進度。 */
+  itemsFound: number
+  itemsTotal: number
+  achievementsDone: number
+  achievementsTotal: number
   /** 上一局沒結束的存檔，有的話可以繼續。 */
   saved: RunSave | null
 }>()
-const emit = defineEmits<{ start: []; continue: []; dex: [] }>()
+const emit = defineEmits<{
+  start: []
+  continue: []
+  dex: []
+  journal: [tab: 'items' | 'achievements']
+}>()
 
 const savedText = computed(() => {
   const s = props.saved
@@ -71,7 +81,26 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
               >{{ dexFound }}<small>/{{ dexTotal }}</small></span
             >
           </button>
-          <span v-if="best > 0" class="best">
+          <button class="btn dex" @click="emit('journal', 'items')">
+            <UiIcon name="sparkle" :size="18" />
+            <span>道具圖鑑</span>
+            <span class="num count"
+              >{{ itemsFound }}<small>/{{ itemsTotal }}</small></span
+            >
+          </button>
+          <button class="btn dex" @click="emit('journal', 'achievements')">
+            <UiIcon name="trophy" :size="18" />
+            <span>成就</span>
+            <span class="progress">
+              <i :style="{ width: (achievementsDone / achievementsTotal) * 100 + '%' }" />
+            </span>
+            <span class="num count"
+              >{{ achievementsDone }}<small>/{{ achievementsTotal }}</small></span
+            >
+          </button>
+        </div>
+        <div v-if="best > 0" class="row best-row">
+          <span class="best">
             <UiIcon name="trophy" :size="16" />
             最高分 <b class="num">{{ best.toLocaleString() }}</b>
           </span>
@@ -191,6 +220,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   display: block;
   height: 100%;
   background: var(--gold);
+}
+.best-row {
+  margin-top: 14px;
 }
 .count {
   font-size: 14px;

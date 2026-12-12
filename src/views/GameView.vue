@@ -7,6 +7,9 @@ import TouchControls from '@/components/TouchControls.vue'
 import MenuScreen from '@/components/MenuScreen.vue'
 import DeathScreen from '@/components/DeathScreen.vue'
 import DexScreen from '@/components/DexScreen.vue'
+import JournalScreen from '@/components/JournalScreen.vue'
+import { ACHIEVEMENTS } from '@/game/achievements'
+import { ITEM_KINDS } from '@/game/sim/items'
 import SoundToggles from '@/components/SoundToggles.vue'
 import { PLAYER_SPECIES, SPECIES } from '@/game/sim/species'
 
@@ -16,6 +19,8 @@ const game = shallowRef<Game | null>(null)
 const isTouch = window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window
 const webglError = shallowRef('')
 const dexOpen = ref(false)
+/** 道具圖鑑或成就的畫面（null 是關著）。 */
+const journal = ref<'items' | 'achievements' | null>(null)
 const dexTotal = SPECIES.length - (PLAYER_SPECIES >= 0 ? 1 : 0)
 let observer: ResizeObserver | null = null
 
@@ -31,6 +36,8 @@ onMounted(() => {
         onDiscover: store.discover,
         onEnterBiome: store.enterBiome,
         onEat: store.recordEat,
+        onItem: store.pickItem,
+        onGuard: store.guarded,
         onNotice: store.warn,
         onTip: store.showTip,
         onSave: store.saveRun,
@@ -101,6 +108,17 @@ function openDex(): void {
   dexOpen.value = true
 }
 
+function openJournal(tab: 'items' | 'achievements'): void {
+  const sfx = game.value?.sfx
+  void sfx?.resume().then(() => sfx.open())
+  journal.value = tab
+}
+
+function closeJournal(): void {
+  game.value?.sfx.close()
+  journal.value = null
+}
+
 function closeDex(): void {
   game.value?.sfx.close()
   dexOpen.value = false
@@ -115,13 +133,18 @@ function closeDex(): void {
       <TouchControls v-if="isTouch" :controls="game.controls" :stamina="store.hud.stamina" />
     </template>
     <MenuScreen
-      v-if="store.phase === 'menu' && !dexOpen"
+      v-if="store.phase === 'menu' && !dexOpen && !journal"
       :is-touch="isTouch"
       :best="store.best"
       :error="webglError"
       :dex-found="store.dex.seen.length"
       :dex-total="dexTotal"
       :saved="store.run"
+      :items-found="ITEM_KINDS.filter((k) => (store.record.items[k] ?? 0) > 0).length"
+      :items-total="ITEM_KINDS.length"
+      :achievements-done="Object.keys(store.record.done).length"
+      :achievements-total="ACHIEVEMENTS.length"
+      @journal="openJournal"
       @start="start"
       @continue="continueRun"
       @dex="openDex"
@@ -135,8 +158,9 @@ function closeDex(): void {
       @dex="openDex"
     />
     <DexScreen v-if="dexOpen" @close="closeDex" />
+    <JournalScreen v-if="journal" :initial="journal" @close="closeJournal" />
     <SoundToggles
-      v-if="game && !dexOpen"
+      v-if="game && !dexOpen && !journal"
       :game="game"
       :beside-sonar="store.phase === 'playing'"
       @home="goHome"

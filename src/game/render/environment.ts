@@ -160,6 +160,8 @@ export interface Focus {
   y: number
   size: number
   vx: number
+  /** 沾上發光藻的亮度 0..1。 */
+  glow?: number
 }
 
 /** 一種造景＝一個 InstancedMesh＋共用矩陣的外框。 */
@@ -1243,8 +1245,9 @@ export class Environment {
       smoothstep(60, 350, depth) * 2.4,
       cave * 2.2,
       night * sunlit * 0.45,
+      (focus.glow ?? 0) * 3,
     )
-    this.lamp.distance = 25 + focus.size * 6
+    this.lamp.distance = (25 + focus.size * 6) * (1 + (focus.glow ?? 0) * 1.2)
     this.lamp.position.set(focus.x, focus.y + focus.size * 0.8, focus.size * 1.5)
     // 海中懸浮微粒：在鏡頭與遊玩平面之間的盒子裡循環，不會跑到水面上
     const cp = camera.position

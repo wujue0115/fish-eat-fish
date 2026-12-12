@@ -6,6 +6,14 @@ import { hasTrait, PACE, PLAYER_SPECIES, sizeAt, SPECIES, type Species } from '.
 import { SpatialHash } from './spatialHash'
 import { ESCAPES } from './escape'
 import {
+  GLOW_TIME,
+  GUARD_SHIELD,
+  HASTE_MULTIPLIER,
+  HASTE_TIME,
+  type Item,
+  type ItemKind,
+} from './items'
+import {
   type Biome,
   biomeAt,
   caveBiomeAt,
@@ -97,6 +105,12 @@ export interface Fish {
   leap: number
   /** 剛從空中落回水裡的剩餘秒數：這段時間順著慣性往下鑽，不會馬上被拉回水面。 */
   reentry: number
+  /** 氣泡串的加速還剩幾秒。 */
+  haste: number
+  /** 背著空貝殼：下一次被咬會擋下來。 */
+  guard: boolean
+  /** 發光藻的光還剩幾秒。 */
+  glowTime: number
   /** 上一個模擬步的位置，畫面用來在兩步之間插值，讓移動平滑。 */
   px: number
   py: number
@@ -174,6 +188,21 @@ export type WorldEvent =
       x: number
       y: number
       playerId: string
+    }
+  | {
+      /** 玩家撿到道具。 */
+      type: 'item'
+      kind: ItemKind
+      playerId: string
+      x: number
+      y: number
+    }
+  | {
+      /** 玩家背著的空貝殼擋下了一次被咬。 */
+      type: 'guard'
+      playerId: string
+      x: number
+      y: number
     }
   | {
       /** 頭足類噴墨逃走。 */
@@ -510,15 +539,21 @@ export interface WorldConfig {
   spawnBand: number
   /** 超出生成帶再遠多少就回收（幾個畫面半寬）。 */
   despawnExtra: number
+  /** 每位玩家周圍維持幾個道具（再加上熱鬧程度的加成）。0 就不放道具。 */
+  targetItems: number
 }
 
 export class World {
   readonly fish: Fish[] = []
+  /** 海裡可以撿的道具。 */
+  readonly items: Item[] = []
+  private nextItemId = 1
   readonly players = new Map<string, PlayerState>()
   readonly config: WorldConfig = {
     targetPopulation: 100,
     spawnBand: 1.4,
     despawnExtra: 1,
+    targetItems: 2,
   }
   time = 0
 
@@ -612,6 +647,9 @@ export class World {
       dashCooldown: 0,
       cooldown: 0,
       reentry: 0,
+      haste: 0,
+      guard: false,
+      glowTime: 0,
       glide: 0,
       leap: 0,
       px: x,
@@ -683,12 +721,14 @@ export class World {
     this.rebuildGrid()
     this.resolveEating(events)
     this.resolveContacts(events)
+    this.pickItems(events)
     this.removeDead()
 
     this.populationTimer -= dt
     if (this.populationTimer <= 0) {
       this.populationTimer = 0.25
       this.maintainPopulation()
+      this.maintainItems()
       this.rareTimer -= 0.25
       if (this.rareTimer <= 0) {
         // 每兩三分鐘到五分鐘一次；這次附近沒有合適的就晚一點再試
@@ -713,6 +753,8 @@ export class World {
     f.dashCooldown = Math.max(0, f.dashCooldown - dt)
     f.cooldown = Math.max(0, f.cooldown - dt)
     f.reentry = Math.max(0, f.reentry - dt)
+    f.haste = Math.max(0, f.haste - dt)
+    f.glowTime = Math.max(0, f.glowTime - dt)
   }
 
   private updatePlayer(f: Fish, input: PlayerInput, dt: number): void {
@@ -743,7 +785,10 @@ export class World {
       return
     }
     const speed =
-      playerSpeed(f.size) * (boosting ? BOOST_MULTIPLIER : 1) * (f.poison > 0 ? POISON_SLOW : 1)
+      playerSpeed(f.size) *
+      (boosting ? BOOST_MULTIPLIER : 1) *
+      (f.poison > 0 ? POISON_SLOW : 1) *
+      (f.haste > 0 ? HASTE_MULTIPLIER : 1)
     // 剛落水：順著慣性往下鑽，水的阻力慢慢把魚停下來，之後才恢復控制
     const k = Math.min(1, dt * (f.reentry > 0 ? 1.2 : 3))
     steer(f, ix * speed, iy * speed, k, PLAYER_TURN, dt)
@@ -1203,6 +1248,127 @@ export class World {
     return true
   }
 
+  /** 玩家背著空貝殼：被咬的那一下擋了下來，咬的一方被殼崩到愣住。回傳 true 表示沒被吃掉。 */
+  private guarded(e: Fish, o: Fish, events: WorldEvent[]): boolean {
+    if (!o.guard || o.playerId === null) return false
+    o.guard = false
+    o.shield = GUARD_SHIELD
+    e.stun = Math.max(e.stun, 0.8)
+    e.targetId = -1
+    if (e.playerId === null) e.restTime = Math.max(e.restTime, 4)
+    events.push({ type: 'guard', playerId: o.playerId, x: o.x, y: o.y })
+    return true
+  }
+
+  /** 玩家碰到道具就撿起來生效。 */
+  private pickItems(events: WorldEvent[]): void {
+    if (this.items.length === 0) return
+    for (const ps of this.players.values()) {
+      const f = ps.alive ? this.byId.get(ps.fishId) : undefined
+      if (!f || !f.alive) continue
+      const r = f.size * 0.6 + 0.5
+      for (const it of this.items) {
+        if (!it.alive || (it.x - f.x) ** 2 + (it.y - f.y) ** 2 > r * r) continue
+        it.alive = false
+        this.applyItem(f, it.kind)
+        ps.score += 5
+        events.push({ type: 'item', kind: it.kind, playerId: f.playerId!, x: it.x, y: it.y })
+      }
+    }
+    this.removeDeadItems()
+  }
+
+  private applyItem(f: Fish, kind: ItemKind): void {
+    if (kind === 'nutrient') {
+      f.stamina = 1
+      f.hp = Math.min(1, f.hp + 0.25)
+      // 只長一丁點（大約吃掉三成長小魚的一半），一樣受這片海的成長上限和體型限制
+      const grown = growSize(f.size, f.size * 0.3)
+      const over = Math.max(0, f.size / growthCapAt(f.x, Math.max(0, -f.y)) - 1)
+      f.size += (grown - f.size) * Math.exp(-over * 10) * 0.5
+    } else if (kind === 'bubbles') {
+      f.haste = HASTE_TIME
+      f.stamina = Math.max(f.stamina, 0.6)
+    } else if (kind === 'shell') {
+      f.guard = true
+    } else {
+      f.glowTime = GLOW_TIME
+    }
+  }
+
+  private removeDeadItems(): void {
+    let w = 0
+    for (let r = 0; r < this.items.length; r++) {
+      const it = this.items[r]!
+      if (it.alive) this.items[w++] = it
+    }
+    this.items.length = w
+  }
+
+  /**
+   * 道具和魚一樣只在雷達外生成、在更外面回收；數量很少，
+   * 每位玩家周圍大約三個（熱鬧的海多一點），一個畫面裡最多偶爾看到一兩個。
+   */
+  private maintainItems(): void {
+    const anchors: Fish[] = []
+    for (const ps of this.players.values()) {
+      const f = ps.alive ? this.byId.get(ps.fishId) : undefined
+      if (f) anchors.push(f)
+    }
+    if (anchors.length === 0) return
+    for (const it of this.items) {
+      let keep = false
+      for (const a of anchors) {
+        const des = this.populationRadii(a.size)[2]
+        if ((it.x - a.x) ** 2 + (it.y - a.y) ** 2 <= des * des) keep = true
+      }
+      if (!keep) it.alive = false
+    }
+    this.removeDeadItems()
+    for (const a of anchors) {
+      const [spawnMin, pop] = this.populationRadii(a.size)
+      let count = 0
+      for (const it of this.items) if ((it.x - a.x) ** 2 + (it.y - a.y) ** 2 < pop * pop) count++
+      const base = this.config.targetItems
+      const target = base > 0 ? Math.round(base + richnessAt(a.x, a.y) * 2) : 0
+      for (let tries = 0; count < target && tries < 4; tries++) {
+        if (this.spawnItem(a, spawnMin, pop)) count++
+      }
+    }
+  }
+
+  private spawnItem(a: Fish, spawnMin: number, pop: number): boolean {
+    const side = this.rng() < 0.5 ? -1 : 1
+    const x = a.x + side * (spawnMin + this.rng() * (pop - spawnMin))
+    const wantY = a.y + (this.rng() * 2 - 1) * pop * 0.3
+    const [lo, hi] = waterSpan(x, wantY, span)
+    if (hi - lo < 2) return false
+    const cave = hi < 0
+    let y = clamp(wantY, lo + 0.8, hi - 0.8)
+    const depth = -y
+    const biome = cave ? caveBiomeAt(x) : biomeAt(x)
+    // 依環境挑道具：氣泡在淺海或熱泉、貝殼躺在淺海的海底、發光藻在洞窟和深海
+    const w: Record<ItemKind, number> = {
+      nutrient: 1,
+      bubbles: !cave && (depth < 30 || biome === 'vents') ? 0.5 : 0,
+      shell: !cave && depth < 200 ? 0.35 : 0,
+      glowalgae: cave || depth > 200 ? 0.7 : 0,
+    }
+    let pick = this.rng() * (w.nutrient + w.bubbles + w.shell + w.glowalgae)
+    let kind: ItemKind = 'nutrient'
+    for (const k of ['nutrient', 'bubbles', 'shell', 'glowalgae'] as const) {
+      pick -= w[k]
+      if (pick <= 0) {
+        kind = k
+        break
+      }
+    }
+    if (kind === 'shell') y = lo + 0.3
+    if (kind === 'bubbles' && biome === 'vents') y = lo + 2
+    this.items.push({ id: this.nextItemId++, kind, x, y, alive: true })
+    return true
+  }
+
   /** 被咬的螳螂蝦、槍蝦一拳打回去：咬的一方受傷彈開。回傳 true 表示沒被吃掉。 */
   private punched(e: Fish, o: Fish, events: WorldEvent[]): boolean {
     if (!hasTrait(SPECIES[o.species]!, 'punch') || o.cooldown > 0 || e.size > o.size * 10)
@@ -1314,6 +1480,7 @@ export class World {
         if (this.slimed(e, o, events)) break
         if (this.inked(e, o)) break
         if (this.punched(e, o, events)) break
+        if (this.guarded(e, o, events)) break
         this.eat(e, o, events)
         if (!isPlayer) break
       }

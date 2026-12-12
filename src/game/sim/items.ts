@@ -1,0 +1,26 @@
+/**
+ * 海裡可以撿的道具：都是海裡本來就有的東西，游過去碰到就生效。
+ * - nutrient 營養團：一團發光的浮游生物，回滿體力、回一點血、長大一丁點；
+ * - bubbles 氣泡串：從海底或熱泉冒上來的氣泡，順著衝一段，十秒內游得比較快；
+ * - shell 空貝殼：躲進去擋下一次被咬；
+ * - glowalgae 發光藻：在暗處照亮身邊一大圈，三十秒。
+ */
+export type ItemKind = 'nutrient' | 'bubbles' | 'shell' | 'glowalgae'
+
+export const ITEM_KINDS: readonly ItemKind[] = ['nutrient', 'bubbles', 'shell', 'glowalgae']
+
+export interface Item {
+  id: number
+  kind: ItemKind
+  x: number
+  y: number
+  alive: boolean
+}
+
+/** 氣泡串加速的時間（秒）與倍率。 */
+export const HASTE_TIME = 10
+export const HASTE_MULTIPLIER = 1.3
+/** 發光藻發光的時間（秒）。 */
+export const GLOW_TIME = 30
+/** 被護殼擋下一次後的無敵時間（秒）。 */
+export const GUARD_SHIELD = 2

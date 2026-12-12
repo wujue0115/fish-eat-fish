@@ -1,4 +1,5 @@
 import { Sfx, type MoodName } from './audio'
+import type { ItemKind } from './sim/items'
 import { Controls } from './input/controls'
 import { GameRenderer } from './render/renderer'
 import { clamp } from './sim/math'
@@ -24,6 +25,21 @@ import {
   type Fish,
   type PlayerInput,
 } from './sim/world'
+
+/** 撿到道具時的提示。 */
+const ITEM_NOTICE: Readonly<Record<ItemKind, string>> = {
+  nutrient: '吃到營養團：體力回滿',
+  bubbles: '順著氣泡串加速！',
+  shell: '背上空貝殼：可以擋下一次被咬',
+  glowalgae: '沾上發光藻：身邊亮起來了',
+}
+/** 道具在雷達上的顏色。 */
+const ITEM_SONAR: Readonly<Record<ItemKind, string>> = {
+  nutrient: '#d8ff6a',
+  bubbles: '#bff4ff',
+  shell: '#ffd9a8',
+  glowalgae: '#5effd0',
+}
 
 /** 第一次抵達一個生態域的獎勵分數。 */
 const FIRST_VISIT_SCORE = 100
@@ -54,6 +70,10 @@ export interface HudState {
   /** 掠食者在畫面外時，畫面邊緣的警示箭頭（0..1 的畫面位置與指向角度）；在畫面內就是 null。 */
   threatArrow: { x: number; y: number; angle: number } | null
   shield: boolean
+  /** 道具效果：氣泡串加速剩幾秒、背著空貝殼、發光藻剩幾秒。 */
+  haste: number
+  guard: boolean
+  glow: number
   /** 中毒中（變慢、不能衝刺）。 */
   poison: boolean
   /** 麻痺中（無法控制）。 */
@@ -76,6 +96,10 @@ export interface GameHooks {
   onDiscover?(species: number, sighted?: boolean): void
   /** 進入某個生態域（停留一下才算），回傳是不是第一次到這裡（第一次有獎勵）。 */
   onEnterBiome?(biome: Biome): boolean
+  /** 撿到道具。 */
+  onItem?(kind: ItemKind): void
+  /** 背著的空貝殼擋下了一次被咬。 */
+  onGuard?(): void
   /** 玩家吃掉了某個魚種。 */
   onEat?(species: number): void
   /** 畫面上方的警告提示（被刺傷、中毒、麻痺）。 */
@@ -379,6 +403,15 @@ export class Game {
           if (this.audible(ev.x, ev.y)) this.sfx.zap()
         } else if (ev.type === 'puff') {
           if (this.audible(ev.x, ev.y)) this.sfx.pop()
+        } else if (ev.type === 'item' && ev.playerId === LOCAL_ID) {
+          this.hooks.onItem?.(ev.kind)
+          this.hooks.onNotice?.(ITEM_NOTICE[ev.kind])
+          this.renderer.pickup(ev.x, ev.y, ev.kind)
+          this.sfx.unlock()
+        } else if (ev.type === 'guard' && ev.playerId === LOCAL_ID) {
+          this.hooks.onGuard?.()
+          this.hooks.onNotice?.('貝殼擋下了這一口！快逃')
+          this.sfx.punch()
         } else if (ev.type === 'rare' && ev.playerId === LOCAL_ID) {
           const me = this.world.playerFish(LOCAL_ID)
           const side = !me ? '' : ev.x < me.x ? '左邊' : '右邊'
@@ -574,6 +607,9 @@ export class Game {
       chased: danger?.chasing ?? false,
       threatArrow,
       shield: me.shield > 0,
+      haste: Math.ceil(me.haste),
+      guard: me.guard,
+      glow: Math.ceil(me.glowTime),
       poison: me.poison > 0,
       stun: me.stun > 0,
       fps: Math.round(this.fps),
@@ -658,6 +694,21 @@ export class Game {
     ctx.fill(white)
     ctx.fillStyle = SONAR_RED
     ctx.fill(red)
+    // 道具：小小的彩色菱形
+    for (const it of this.world.items) {
+      const dx = it.x - me.x
+      const dy = it.y - me.y
+      if (dx * dx + dy * dy > r2) continue
+      const x = r + dx * scale
+      const y = r - dy * scale
+      ctx.fillStyle = ITEM_SONAR[it.kind]
+      ctx.beginPath()
+      ctx.moveTo(x, y - 3)
+      ctx.lineTo(x + 2.4, y)
+      ctx.lineTo(x, y + 3)
+      ctx.lineTo(x - 2.4, y)
+      ctx.fill()
+    }
     // 海面
     ctx.strokeStyle = 'rgba(200, 240, 255, 0.5)'
     ctx.beginPath()

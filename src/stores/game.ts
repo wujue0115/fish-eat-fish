@@ -1,14 +1,37 @@
 import { defineStore } from 'pinia'
-import { reactive, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import type { DeathInfo, HudState, RunSave } from '@/game/Game'
 import { PLAYER_SPECIES, SPECIES } from '@/game/sim/species'
 import { biomeProgress, DEX_BIOME_NAMES } from '@/game/biomeInfo'
 import type { Biome } from '@/game/sim/terrain'
+import type { ItemKind } from '@/game/sim/items'
+import { ACHIEVEMENTS, achieved, type Progress } from '@/game/achievements'
 
 const BEST_KEY = 'fish-eat-fish:best'
 const DEX_KEY = 'fish-eat-fish:dex'
 const SETTINGS_KEY = 'fish-eat-fish:settings'
 const RUN_KEY = 'fish-eat-fish:run'
+const RECORD_KEY = 'fish-eat-fish:record'
+
+/** 跨局累積的紀錄：道具、最大體長、最深深度、完成的成就。 */
+interface Record_ {
+  items: Partial<Record<ItemKind, number>>
+  guards: number
+  maxLength: number
+  maxDepth: number
+  /** 完成的成就與完成的時間。 */
+  done: Record<string, number>
+}
+
+function readRecord(): Record_ {
+  const empty: Record_ = { items: {}, guards: 0, maxLength: 0, maxDepth: 0, done: {} }
+  try {
+    const raw = JSON.parse(localStorage.getItem(RECORD_KEY) ?? 'null') as Partial<Record_> | null
+    return { ...empty, ...raw }
+  } catch {
+    return empty
+  }
+}
 
 /** 聲音設定：背景音樂與音效各自的開關。 */
 interface Settings {
@@ -88,6 +111,9 @@ export const useGameStore = defineStore('game', () => {
     chased: false,
     threatArrow: null,
     shield: false,
+    haste: 0,
+    guard: false,
+    glow: 0,
     poison: false,
     stun: false,
     fps: 60,
@@ -97,11 +123,25 @@ export const useGameStore = defineStore('game', () => {
   const newBest = ref(false)
   const dex = reactive<DexRecord>(readDex())
   const settings = reactive<Settings>(readSettings())
+  const record = reactive<Record_>(readRecord())
+  const progress = computed<Progress>(() => ({
+    species: dex.seen.length,
+    sighted: dex.sighted.length,
+    eaten: Object.values(dex.eaten).reduce((a, b) => a + b, 0),
+    visited: dex.visited,
+    items: record.items,
+    guards: record.guards,
+    maxLength: record.maxLength,
+    maxDepth: record.maxDepth,
+    best: best.value,
+  }))
   /** 可以繼續的進度。 */
   const run = ref<RunSave | null>(readRun())
 
   function saveRun(save: RunSave | null): void {
     run.value = save
+    // 順便把最大體長、最深深度的紀錄存起來
+    saveRecord()
     try {
       if (save) localStorage.setItem(RUN_KEY, JSON.stringify(save))
       else localStorage.removeItem(RUN_KEY)
@@ -160,6 +200,42 @@ export const useGameStore = defineStore('game', () => {
   const biomeBanner = ref<{ biome: Biome; first: boolean; id: number } | null>(null)
   let bannerId = 0
 
+  function saveRecord(): void {
+    try {
+      localStorage.setItem(RECORD_KEY, JSON.stringify(record))
+    } catch {
+      // 無痕模式等情況存不了，忽略
+    }
+  }
+
+  /**
+   * 看看有沒有新完成的成就，有的話記下來並跳出提示。silent 時只記下不提示
+   * （第一次開啟成就系統時，以前就達成的不必一個一個跳出來）。
+   */
+  function checkAchievements(silent = false): void {
+    const p = progress.value
+    let changed = false
+    for (const a of ACHIEVEMENTS) {
+      if (record.done[a.id] || !achieved(a, p)) continue
+      record.done[a.id] = Date.now()
+      changed = true
+      if (!silent) achievement.value = { text: `成就達成：${a.name}`, id: ++achievementId }
+    }
+    if (changed) saveRecord()
+  }
+
+  function pickItem(kind: ItemKind): void {
+    record.items[kind] = (record.items[kind] ?? 0) + 1
+    saveRecord()
+    checkAchievements()
+  }
+
+  function guarded(): void {
+    record.guards++
+    saveRecord()
+    checkAchievements()
+  }
+
   /** 收進圖鑑：吃到的，或（sighted）游近看到的稀有大傢伙。集滿一個生態域時跳出成就。 */
   function discover(species: number, sighted = false): void {
     const sp = SPECIES[species]
@@ -176,6 +252,7 @@ export const useGameStore = defineStore('game', () => {
           id: ++achievementId,
         }
     }
+    checkAchievements()
   }
 
   /** 進入某個生態域：記下來，回傳是不是第一次到（第一次有獎勵）。 */
@@ -186,6 +263,7 @@ export const useGameStore = defineStore('game', () => {
       saveDex()
     }
     biomeBanner.value = { biome, first, id: ++bannerId }
+    if (first) checkAchievements()
     return first
   }
 
@@ -194,10 +272,20 @@ export const useGameStore = defineStore('game', () => {
     if (!sp || species === PLAYER_SPECIES) return
     dex.eaten[sp.key] = (dex.eaten[sp.key] ?? 0) + 1
     saveDex()
+    checkAchievements()
   }
 
   function setHud(h: HudState): void {
     Object.assign(hud, h)
+    // 最大體長與最深深度：刷新紀錄就檢查成就，進步夠多才存檔（成就達成時也會存）
+    if (phase.value !== 'playing') return
+    const len = h.size
+    if (len <= record.maxLength && h.depth <= record.maxDepth) return
+    const saveNow = len > record.maxLength * 1.05 || h.depth > record.maxDepth + 20
+    record.maxLength = Math.max(record.maxLength, len)
+    record.maxDepth = Math.max(record.maxDepth, h.depth)
+    if (saveNow) saveRecord()
+    checkAchievements()
   }
 
   function play(): void {
@@ -220,8 +308,12 @@ export const useGameStore = defineStore('game', () => {
       } catch {
         // 無痕模式等情況存不了，忽略
       }
+      checkAchievements()
     }
   }
+
+  // 以前就達成的成就直接記下，不跳提示
+  checkAchievements(true)
 
   return {
     phase,
@@ -249,5 +341,9 @@ export const useGameStore = defineStore('game', () => {
     achievement,
     biomeBanner,
     enterBiome,
+    record,
+    progress,
+    pickItem,
+    guarded,
   }
 })
