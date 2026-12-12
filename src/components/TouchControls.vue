@@ -31,12 +31,33 @@ const FOLLOW_AT = 120
 /** 方向圈只會出現在畫面下方這個比例的高度內（手指按得再高，圈也停在這個範圍的上緣）。 */
 const ZONE = 0.4
 
-/** 讓方向圈整個留在畫面下方 ZONE 的範圍裡。 */
+/** 方向圈的外緣離畫面左右、下方邊界至少留這麼多（再加上瀏海、圓角的安全區域）。 */
+const EDGE = 28
+
+/** 安全區域（env(safe-area-inset-*)）的像素值。 */
+function safeInset(side: 'left' | 'right' | 'bottom'): number {
+  const v = getComputedStyle(document.documentElement).getPropertyValue(`--safe-${side[0]}`)
+  const probe = document.createElement('div')
+  probe.style.cssText = `position:fixed;visibility:hidden;width:${v.trim() || '0px'}`
+  document.body.appendChild(probe)
+  const w = probe.getBoundingClientRect().width
+  probe.remove()
+  return w
+}
+
+/** 讓方向圈整個留在畫面下方 ZONE 的範圍裡，左右和下方都離邊界一段距離。 */
+let insets: { left: number; right: number; bottom: number } | null = null
 function clampCenter(): void {
+  insets ??= { left: safeInset('left'), right: safeInset('right'), bottom: safeInset('bottom') }
   const h = window.innerHeight
-  const top = Math.min(h * (1 - ZONE) + RADIUS, h - RADIUS)
-  joy.oy = clamp(joy.oy, top, h - RADIUS)
-  joy.ox = clamp(joy.ox, RADIUS, window.innerWidth - RADIUS)
+  const bottom = h - RADIUS - EDGE - insets.bottom
+  const top = Math.min(h * (1 - ZONE) + RADIUS, bottom)
+  joy.oy = clamp(joy.oy, top, bottom)
+  joy.ox = clamp(
+    joy.ox,
+    RADIUS + EDGE + insets.left,
+    window.innerWidth - RADIUS - EDGE - insets.right,
+  )
 }
 
 /** 浮動搖桿：手指按在哪裡，搖桿中心就在哪裡。拖出方向圈就衝刺，不需要另外的按鈕。 */
