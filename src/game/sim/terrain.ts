@@ -301,11 +301,15 @@ function shaftDrop(cave: CaveDef, u: number, end: number): [number, number] {
   let ceil = 0
   let floor = 0
   for (const sh of cave.shafts) {
-    const e = 3 / (cave.x1 - cave.x0)
+    // 井壁不能是垂直的：畫面的岩壁每 2.5 m 取一個點，太陡會斜斜地切進水裡；
+    // 井壁寬度跟著深度變寬（最陡大約 3 比 1）。洞頂比洞底晚 2a 才往下掉，井口一直開著
+    const e = Math.max(3, sh.depth * 0.5) / (cave.x1 - cave.x0)
+    const f0 = sh.u - sh.a
+    const c0 = sh.u + sh.a
     // 掉下去以後，隧道一路慢慢爬回出口的高度
-    const back = smoothstep(sh.u + sh.a, end, u)
-    floor += sh.depth * (smoothstep(sh.u - sh.a, sh.u - sh.a + e, u) - back)
-    ceil += sh.depth * (smoothstep(sh.u + sh.a - e, sh.u + sh.a, u) - back)
+    const back = smoothstep(c0 + e, end, u)
+    floor += sh.depth * (smoothstep(f0, f0 + e, u) - back)
+    ceil += sh.depth * (smoothstep(c0, c0 + e, u) - back)
   }
   return [ceil, floor]
 }

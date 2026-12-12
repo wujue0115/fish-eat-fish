@@ -1028,24 +1028,29 @@ export class Environment {
       const height = (hasRoof(c) ? c.ceil : c.seabed) - c.floor
       if (height < 1.5) continue
       const roofed = hasRoof(c)
-      // 後半段靠背壁，前半段在遊玩平面前後
-      const z = lerp(caveBackZ(x) + 0.5, 0.8, r(2) * r(2))
-      const groundY = backdropFloorY(x, z)
+      // 全都擺在魚游的平面後面（靠背壁多一些），不會擋在魚前面、看起來像撞到石頭
+      const back = caveBackZ(x) + 0.5
+      const zr = lerp(back, -1, r(2) * r(2))
+      /** 造景整個（含寬度）都在遊玩平面後方的 z。 */
+      const behind = (sc: number): number => Math.max(back, Math.min(zr, -(sc * 0.9 + 0.5)))
       const rot = r(4) * 6.28
 
       // 窄縫最窄的地方：上下長在一起的鐘乳石柱
-      if (cavePinchAt(x) && roofed && (biome === 'cave' || biome === 'glowcave')) {
+      // 窄縫裡本來就擠，不再放別的尖石；只偶爾在背壁前立一根石柱
+      if (cavePinchAt(x)) {
+        if (!roofed || r(6) > 0.12 || (biome !== 'cave' && biome !== 'glowcave')) continue
         const sc = (height * 0.55) / 2.4
+        const z = behind(sc * 1.4)
+        placeAt(k.stalactite!, x, c.ceil + 0.1, z, s.set(sc * 1.4, sc, sc * 1.4), undefined, rot)
         placeAt(
-          k.stalactite!,
+          k.stalagmite!,
           x,
-          c.ceil + 0.1,
-          Math.min(z, 0),
+          backdropFloorY(x, z) - 0.1,
+          z,
           s.set(sc * 1.4, sc, sc * 1.4),
           undefined,
           rot,
         )
-        placeAt(k.stalagmite!, x, groundY - 0.1, z, s.set(sc * 1.4, sc, sc * 1.4), undefined, rot)
         continue
       }
       const t = r(1)
@@ -1056,26 +1061,32 @@ export class Environment {
         // 鐘乳石只長在比較寬的地方，最多佔洞高的三分之一
         const sc = Math.min(0.6 + r(3) * 1.2, (height * 0.33) / 2.4)
         if (sc > 0.25)
-          placeAt(k.stalactite!, x, c.ceil + 0.1, Math.min(z, 0), s.setScalar(sc), ice, rot)
+          placeAt(k.stalactite!, x, c.ceil + 0.1, behind(sc), s.setScalar(sc), ice, rot)
       } else if (kindOf === 'stalagmite') {
         // 大洞室和地底海裡的石筍特別大
         const big =
           biome === 'cavern' || biome === 'undersea' ? 2.5 : biome === 'lavatube' ? 0.5 : 1
         const sc = Math.min((0.6 + r(3)) * big, (height * 0.3) / 2.4)
-        if (sc > 0.25) placeAt(k.stalagmite!, x, groundY - 0.1, z, s.setScalar(sc), ice, rot)
+        const z = behind(sc)
+        if (sc > 0.25)
+          placeAt(k.stalagmite!, x, backdropFloorY(x, z) - 0.1, z, s.setScalar(sc), ice, rot)
       } else if (kindOf === 'crystal') {
         const big = biome === 'crystal' ? 2.2 : biome === 'icecave' ? 1.6 : 1
         const sc = Math.min((0.7 + r(3) * 0.9) * big, (height * 0.35) / 2)
         const color =
           ice ?? (biome === 'glowcave' ? pick(GLOW_COLORS, r(5)) : pick(CRYSTAL_COLORS, r(5)))
-        if (sc > 0.25) placeAt(k.crystal!, x, groundY - 0.1, z, s.setScalar(sc), color, rot)
+        const z = behind(sc)
+        if (sc > 0.25)
+          placeAt(k.crystal!, x, backdropFloorY(x, z) - 0.1, z, s.setScalar(sc), color, rot)
       } else if (kindOf === 'mushroom') {
         const sc = Math.min(0.8 + r(3) * 0.8, (height * 0.4) / 1)
         const color = biome === 'glowcave' ? pick(GLOW_COLORS, r(5)) : pick(MUSHROOM_COLORS, r(5))
-        placeAt(k.mushroom!, x, groundY - 0.05, z, s.setScalar(sc), color, rot)
+        const z = behind(sc)
+        placeAt(k.mushroom!, x, backdropFloorY(x, z) - 0.05, z, s.setScalar(sc), color, rot)
       } else if (kindOf === 'rock') {
         const sc = 0.5 + r(3) * 0.8
-        placeAt(k.rockPlain!, x, groundY - 0.1, z, s.setScalar(sc), undefined, rot)
+        const z = behind(sc)
+        placeAt(k.rockPlain!, x, backdropFloorY(x, z) - 0.1, z, s.setScalar(sc), undefined, rot)
       }
     }
   }
@@ -1110,11 +1121,20 @@ export class Environment {
       if (hasRoof(c) && thick > 1.2) {
         // 岩面前緣：石塊下緣不能低於石塊寬度範圍內任何一處的洞頂，否則會垂進洞裡擋住魚
         const w = Math.min(thick * 0.5, 2.5) * (0.7 + r(2) * 0.5)
-        const cl = column(x - w, { seabed: 0, cave: false, ceil: 0, floor: 0 })
-        const cr = column(x + w, { seabed: 0, cave: false, ceil: 0, floor: 0 })
-        if (!hasRoof(cl) || !hasRoof(cr)) continue
-        const bottom = Math.max(c.ceil, cl.ceil, cr.ceil) + 0.3
-        const top = Math.min(c.seabed, cl.seabed, cr.seabed) + 0.4
+        // 窄縫的洞頂起伏很快，沿著寬度多取幾個點
+        let bottom = c.ceil
+        let top = c.seabed
+        let roofed = true
+        const cs: Column = { seabed: 0, cave: false, ceil: 0, floor: 0 }
+        for (let j = -4; j <= 4 && roofed; j++) {
+          column(x + (w * 1.1 * j) / 4, cs)
+          roofed = hasRoof(cs)
+          bottom = Math.max(bottom, cs.ceil)
+          top = Math.min(top, cs.seabed)
+        }
+        if (!roofed) continue
+        bottom += 0.3
+        top += 0.4
         if (top - bottom < 1) continue
         placeAt(
           this.kinds.caveRock!,
