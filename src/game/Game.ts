@@ -61,6 +61,8 @@ export interface HudState {
   clock: string
   night: boolean
   stamina: number
+  /** 體力用光了，還不能衝刺。 */
+  tired: boolean
   /** 血量 0..1。 */
   hp: number
   /** 有吃得下你的掠食者靠近（幾秒內就游得到）。 */
@@ -521,7 +523,7 @@ export class Game {
     const threat = this.danger(me) !== null
     if (threat && !this.wasThreat) this.sfx.threat()
     this.wasThreat = threat
-    const boosting = this.inputs.get(LOCAL_ID)?.boost === true && me.stamina > 0.05
+    const boosting = me.boosting
     if (boosting && !this.wasBoost) this.sfx.dash()
     this.wasBoost = boosting
     this.birdTimer -= dt
@@ -602,6 +604,7 @@ export class Game {
       clock: clockText(this.world.phase),
       night: this.world.light < 0.5,
       stamina: me.stamina,
+      tired: me.tired,
       hp: me.hp,
       threat: danger !== null,
       chased: danger?.chasing ?? false,

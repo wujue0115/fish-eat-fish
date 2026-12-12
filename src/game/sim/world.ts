@@ -76,6 +76,8 @@ export interface Fish {
   targetId: number
   playerId: string | null
   stamina: number
+  /** 體力用光了：要回到 TIRED_RECOVER 才能再衝刺。 */
+  tired: boolean
   /** 無敵剩餘秒數（剛出生的玩家）。 */
   shield: number
   alive: boolean
@@ -228,6 +230,8 @@ const DASH_MULTIPLIER = 1.35
 const span: [number, number] = [0, 0]
 /** 衝刺是平常游速的 1.6 倍（就是真實魚的衝刺速度）。 */
 const BOOST_MULTIPLIER = 1.6
+/** 體力用光後要回復到多少才能再衝刺。 */
+const TIRED_RECOVER = 0.3
 /** 魚能順著滑上去的最陡坡度（每往前一公尺升高幾公尺，約 68°），再陡就當作牆。 */
 const MAX_CLIMB = 2.5
 /** 沒在衝刺時每秒回復的血量（約 25 秒回滿）。 */
@@ -635,6 +639,7 @@ export class World {
       targetId: -1,
       playerId: null,
       stamina: 1,
+      tired: false,
       shield: 0,
       alive: true,
       blocked: false,
@@ -771,9 +776,13 @@ export class World {
     }
     const moving = len > 0.1
     const airborne = f.y > surfaceTop(f.size)
-    const boosting = input.boost && moving && f.stamina > 0 && !airborne && f.poison <= 0
+    // 體力用光就累了，要回復到一定程度才能再衝；否則體力在 0 附近一跳一跳，
+    // 每隔一幀就衝刺一下，看起來沒體力還是游得很快
+    if (f.tired && f.stamina >= TIRED_RECOVER) f.tired = false
+    const boosting = input.boost && moving && !f.tired && !airborne && f.poison <= 0
     f.boosting = boosting
     f.stamina = clamp(f.stamina + (boosting ? -dt / 2.5 : dt / 5), 0, 1)
+    if (f.stamina <= 0) f.tired = true
     if (airborne) {
       // 在空中無法控制，只受重力影響
       f.vy -= airGravity(f.size) * dt
@@ -1283,6 +1292,7 @@ export class World {
   private applyItem(f: Fish, kind: ItemKind): void {
     if (kind === 'nutrient') {
       f.stamina = 1
+      f.tired = false
       f.hp = Math.min(1, f.hp + 0.25)
       // 只長一丁點（大約吃掉三成長小魚的一半），一樣受這片海的成長上限和體型限制
       const grown = growSize(f.size, f.size * 0.3)

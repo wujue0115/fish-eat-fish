@@ -130,7 +130,7 @@ function closeDex(): void {
     <canvas ref="canvas" class="scene" />
     <template v-if="game && store.phase === 'playing'">
       <HudOverlay :game="game" :is-touch="isTouch" />
-      <TouchControls v-if="isTouch" :controls="game.controls" :stamina="store.hud.stamina" />
+      <TouchControls v-if="isTouch" :controls="game.controls" :tired="store.hud.tired" />
     </template>
     <MenuScreen
       v-if="store.phase === 'menu' && !dexOpen && !journal"

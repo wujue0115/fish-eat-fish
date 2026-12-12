@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, reactive } from 'vue'
 import type { Controls } from '@/game/input/controls'
 import { clamp } from '@/game/sim/math'
 
-const props = defineProps<{ controls: Controls; stamina: number }>()
+const props = defineProps<{ controls: Controls; tired: boolean }>()
 
 /** 方向圈半徑：手指在這個範圍內只控制方向與力道。 */
 const RADIUS = 70
@@ -96,7 +96,7 @@ onBeforeUnmount(() => {
         <div
           v-if="len > 20"
           class="arrows"
-          :class="{ boosting, tired: stamina <= 0 }"
+          :class="{ boosting, tired }"
           :style="{ transform: `rotate(${angle}deg)` }"
         >
           <span>›</span><span>›</span>

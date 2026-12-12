@@ -4,7 +4,7 @@ import { SPECIES } from '../species'
 import { column, floorY, hasRoof, inBlueHole, seabedY, SPAWN_POINT, waterSpan } from '../terrain'
 import { snoutReach } from '../bodyShape'
 import { DAY_LENGTH } from '../daylight'
-import { growSize, PLAYER_START_SIZE, spawnRange, touchesBody, World } from '../world'
+import { growSize, PLAYER_START_SIZE, playerSpeed, spawnRange, touchesBody, World } from '../world'
 
 const sardine = SPECIES.findIndex((s) => s.key === 'sardine')
 const shark = SPECIES.findIndex((s) => s.key === 'great-white')
@@ -632,5 +632,30 @@ describe('地形碰撞', () => {
     }
     // 往上最多是正常的游速，不會一幀被推上好幾公尺
     expect(worst).toBeLessThan(0.15)
+  })
+})
+
+describe('體力', () => {
+  it('體力用光後一直按衝刺也只是正常速度，回復三成才能再衝', () => {
+    const w = emptyWorld()
+    w.addPlayer('p1', { x: 2000, y: -30 })
+    const me = w.playerFish('p1')!
+    me.y = me.py = Math.max(-30, floorY(me.x) + 10)
+    const hold = new Map([['p1', { x: 1, y: 0, boost: true }]])
+    // 衝到沒體力
+    for (let i = 0; i < 60 * 3; i++) w.step(1 / 60, hold)
+    expect(me.tired).toBe(true)
+    // 累了以後繼續按：不衝刺，速度回到一般游速
+    let boosted = 0
+    for (let i = 0; i < 60; i++) {
+      w.step(1 / 60, hold)
+      if (me.boosting) boosted++
+    }
+    expect(boosted).toBe(0)
+    expect(Math.abs(me.vx)).toBeLessThan(playerSpeed(me.size) * 1.05)
+    // 回復到三成以後可以再衝
+    for (let i = 0; i < 60 * 2 && me.tired; i++) w.step(1 / 60, hold)
+    expect(me.tired).toBe(false)
+    expect(me.boosting).toBe(true)
   })
 })

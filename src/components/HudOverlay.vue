@@ -137,7 +137,11 @@ onBeforeUnmount(() => clearTimeout(achievementTimer))
       <div class="bar hp" :class="{ low: store.hud.hp < 0.3 }" title="血量">
         <i :style="{ width: store.hud.hp * 100 + '%' }" />
       </div>
-      <div class="bar stamina" :class="{ low: store.hud.stamina < 0.25 }" title="體力（衝刺）">
+      <div
+        class="bar stamina"
+        :class="{ low: store.hud.stamina < 0.25, tired: store.hud.tired }"
+        title="體力（衝刺）"
+      >
         <i :style="{ width: store.hud.stamina * 100 + '%' }" />
       </div>
       <div class="meta">
@@ -343,6 +347,10 @@ onBeforeUnmount(() => clearTimeout(achievementTimer))
 }
 .stamina.low i {
   background: #ffb35c;
+}
+/* 累了：回復到能衝刺之前是灰的 */
+.stamina.tired i {
+  background: rgba(255, 255, 255, 0.35);
 }
 .meta {
   display: flex;

@@ -107,6 +107,7 @@ export const useGameStore = defineStore('game', () => {
     hp: 1,
     night: false,
     stamina: 1,
+    tired: false,
     threat: false,
     chased: false,
     threatArrow: null,
