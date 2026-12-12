@@ -111,7 +111,6 @@ export const CAVES: readonly Def[] = [
     len: [0.02, 0.045],
     depth: [0, 60],
     speed: 3,
-    hunter: true,
     habitat: 'cave',
     w: 3,
     traits: ['venom'],

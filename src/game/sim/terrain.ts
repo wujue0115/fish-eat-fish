@@ -239,7 +239,8 @@ export const BIOME_NAMES: Readonly<Record<Biome, string>> = {
 
 /** 極地海域：遠方的一大片冷水區，海面漂著冰山。 */
 export function isIcy(x: number): boolean {
-  return Math.abs(x) > 2500 && valueNoise2(x * 0.00016, 4.2, 830) > 0.3
+  // 冰海離出生的熱帶珊瑚礁很遠，中間隔著大片溫帶海域
+  return Math.abs(x) > 7000 && valueNoise2(x * 0.00016, 4.2, 830) > 0.3
 }
 
 const WHALE_CELL = 1500
@@ -256,8 +257,9 @@ export function biomeAt(x: number): Biome {
   const depth = -seabedY(x)
   if (isIcy(x) && depth < 900) return 'ice'
   if (depth < 150) {
-    if (Math.abs(x) < 120) return 'reef'
-    const n = valueNoise2(x * 0.0045, 0.5, 801) + valueNoise2(x * 0.013, 1.5, 802) * 0.3
+    // 出生點附近是一整片珊瑚礁；其他淺海生態域每片都綿延好幾百公尺，才有「身在某個生態圈」的感覺
+    if (Math.abs(x) < 450) return 'reef'
+    const n = valueNoise2(x * 0.0011, 0.5, 801) + valueNoise2(x * 0.0035, 1.5, 802) * 0.15
     if (n < -0.55) return 'sand'
     return n < -0.3 ? 'meadow' : n < 0.05 ? 'reef' : n < 0.4 ? 'kelp' : 'rocky'
   }

@@ -4,7 +4,7 @@ import { SPECIES } from '../species'
 import { column, floorY, hasRoof, seabedY, SPAWN_POINT, waterSpan } from '../terrain'
 import { snoutReach } from '../bodyShape'
 import { DAY_LENGTH } from '../daylight'
-import { growSize, sonarRange, touchesBody, World } from '../world'
+import { growSize, PLAYER_START_SIZE, sonarRange, touchesBody, World } from '../world'
 
 const sardine = SPECIES.findIndex((s) => s.key === 'sardine')
 const shark = SPECIES.findIndex((s) => s.key === 'great-white')
@@ -33,12 +33,12 @@ describe('World', () => {
     const w = emptyWorld()
     const p = w.addPlayer('p1')
     p.shield = 0
-    const prey = w.spawnFish(sardine, p.x + 0.5, p.y, 0.45)
+    const prey = w.spawnFish(sardine, p.x + 0.4, p.y, 0.3)
     prey.vx = prey.vy = 0
     const events = w.step(1 / 60, new Map([['p1', { x: 1, y: 0, boost: false }]]))
     expect(events.some((e) => e.type === 'eat' && e.preyId === prey.id)).toBe(true)
     expect(w.getFish(prey.id)).toBeUndefined()
-    expect(p.size).toBeCloseTo(growSize(1, 0.45))
+    expect(p.size).toBeCloseTo(growSize(PLAYER_START_SIZE, 0.3))
     expect(w.players.get('p1')!.score).toBeGreaterThan(0)
   })
 

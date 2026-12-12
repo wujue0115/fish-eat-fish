@@ -189,7 +189,7 @@ export const PENGUINS: readonly Def[] = [
     hunter: true,
     school: true,
     w: 1.5,
-    biomes: ['rocky', 'meadow'],
+    biomes: ['rocky'],
     color: 0x4a6a9a,
     belly: 0xf6f6f6,
     fin: 0x3a5a8a,

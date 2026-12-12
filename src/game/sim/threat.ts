@@ -1,0 +1,45 @@
+import { smoothstep } from './math'
+import { hasTrait, type Species, SPECIES } from './species'
+import { SPAWN_POINT } from './terrain'
+import type { Fish } from './world'
+
+/**
+ * 一隻生物對玩家來說是什麼：
+ * - eats-you：會吃魚，而且大到吃得下你（紅）
+ * - poison：有毒，碰到會被螫（紫）
+ * - hunter：會吃魚，但現在吃不下你（黃）
+ * - prey：比你小，吃得下（雷達上標綠色）
+ * - neutral：不吃魚、也吃不下
+ */
+export type Threat = 'eats-you' | 'poison' | 'hunter' | 'prey' | 'neutral'
+
+/** 會吃魚的掠食者（濾食的大魚只吃浮游生物，不算）。 */
+export function eatsFish(sp: Species): boolean {
+  return sp.hunter && !hasTrait(sp, 'filter')
+}
+
+/** 掠食者 f 吃得下體型 size 的魚（和 wouldEat 的比例一致，不看保護時間）。 */
+export function bigEnoughToEat(f: Fish, size: number): boolean {
+  const sp = SPECIES[f.species]!
+  return eatsFish(sp) && size <= f.size * (hasTrait(sp, 'gulp') ? 1.05 : 0.8)
+}
+
+export function threatOf(f: Fish, me: Fish | undefined): Threat {
+  const sp = SPECIES[f.species]!
+  const alive = !!me && me.alive
+  if (alive && bigEnoughToEat(f, me.size)) return 'eats-you'
+  if (hasTrait(sp, 'venom') || hasTrait(sp, 'puff')) return 'poison'
+  if (eatsFish(sp)) return 'hunter'
+  if (alive && f.size <= me.size * 0.9) return 'prey'
+  return 'neutral'
+}
+
+/**
+ * 某個位置的危險程度 0..1：離出生點越遠、越深越危險。
+ * 出生點附近幾乎沒有吃得下新手的掠食者，往外游、往下潛才慢慢變多。
+ */
+export function dangerAt(x: number, depth: number): number {
+  const far = smoothstep(350, 6000, Math.abs(x - SPAWN_POINT.x))
+  const deep = smoothstep(40, 1500, depth)
+  return 1 - (1 - far) * (1 - deep)
+}

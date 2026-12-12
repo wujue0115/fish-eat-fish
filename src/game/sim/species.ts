@@ -287,12 +287,18 @@ export interface Species {
 export { DEEP }
 
 /**
- * 實際體長換成遊戲體型：一公尺以下往上抬（最小約 0.35），一公尺以上往下壓，
- * 藍鯨約 17，玩家一路吃上去還追得到。
+ * 實際體長換成遊戲體型：一公尺以下稍微往上抬（最小的生物約 0.3，才看得見），
+ * 一公尺以上幾乎照實際比例，鯊魚、鯨魚和小魚的體型差距一眼就看得出來（大白鯊約 5.4、藍鯨約 30）。
  */
 export function gameSize(len: number): number {
-  const s = len < 1 ? 0.3 + 0.7 * Math.pow(len, 0.6) : Math.pow(len, 0.85)
+  const s = len < 1 ? 0.25 + 0.75 * Math.pow(len, 0.7) : Math.pow(len, 1.05)
   return Math.round(s * 100) / 100
+}
+
+/** gameSize 的反函數：遊戲體型換回實際體長（公尺），介面顯示用。 */
+export function realLength(size: number): number {
+  if (size >= 1) return Math.pow(size, 1 / 1.05)
+  return Math.pow(Math.max(0, size - 0.25) / 0.75, 1 / 0.7)
 }
 
 /** 依 0..1 的隨機數，在物種的體長範圍內挑一個遊戲體型。 */

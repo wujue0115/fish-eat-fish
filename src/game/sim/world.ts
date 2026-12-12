@@ -1,6 +1,7 @@
 import { profileHalfHeight, snoutReach } from './bodyShape'
 import { dayPhase, daylight } from './daylight'
-import { clamp, mulberry32 } from './math'
+import { dangerAt, eatsFish } from './threat'
+import { clamp, lerp, mulberry32 } from './math'
 import { hasTrait, PLAYER_SPECIES, sizeAt, SPECIES, type Species } from './species'
 import { SpatialHash } from './spatialHash'
 import {
@@ -175,7 +176,8 @@ const BREACH_FACTOR = 1.1
 const REENTRY_TIME = 0.5
 const ZERO_INPUT: PlayerInput = { x: 0, y: 0, boost: false }
 
-export const PLAYER_START_SIZE = 1
+/** 玩家一開始的體型：約 30 公分的小魚（見 gameSize）。 */
+export const PLAYER_START_SIZE = 0.6
 export const SPAWN_SHIELD = 3
 
 /**
@@ -292,7 +294,7 @@ export function canEat(eater: Fish, prey: Fish): boolean {
 
 /** 小地圖（雷達）看得到的半徑。魚只在這個範圍外生成，才不會憑空出現在畫面或雷達上。 */
 export function sonarRange(size: number): number {
-  return 80 + size * 8
+  return 100 + size * 10
 }
 
 export interface WorldConfig {
@@ -1230,7 +1232,15 @@ export class World {
     if (!cave && anchor.y > -80 && this.rng() < 0.07 * (0.15 + 0.85 * this.light))
       return this.spawnBirds(anchor, x, anywhere, anchors)
     const biome = cave ? caveBiomeAt(x) : biomeAt(x)
-    const species = this.pickSpecies(-y, anchor.size, cave ? hi - lo : 0, biome, hi - lo, -lo)
+    const species = this.pickSpecies(
+      -y,
+      anchor.size,
+      cave ? hi - lo : 0,
+      biome,
+      hi - lo,
+      -lo,
+      dangerAt(x, -y),
+    )
     if (species < 0) return 0
     const sp = SPECIES[species]!
     const group = sp.school ? 4 + Math.floor(this.rng() * 9) : 1
@@ -1260,13 +1270,17 @@ export class World {
   /** 在 x 附近的海面上空放一小群海鳥。 */
   private spawnBirds(anchor: Fish, x: number, anywhere: boolean, anchors: readonly Fish[]): number {
     let total = 0
+    const biome = biomeAt(x)
     const weights = SPECIES.map((sp) => {
       if (sp.habitat !== 'air') return 0
+      // 海鳥也看生態域：北極海鸚、賊鷗只在冰海上空
+      if (sp.biomes && !sp.biomes.includes(biome)) return 0
       const rel = sp.size / anchor.size
       const w = sp.spawnWeight * (rel < 0.9 ? 1.5 : rel < 3 ? 1 : 0.5)
       total += w
       return w
     })
+    if (total <= 0) return 0
     let pick = this.rng() * total
     let species = weights.findIndex((w) => (pick -= w) <= 0)
     if (species < 0) species = weights.length - 1
@@ -1293,6 +1307,7 @@ export class World {
     biome?: Biome,
     room = Infinity,
     floorDepth = depth,
+    danger = 1,
   ): number {
     let total = 0
     const weights: number[] = []
@@ -1308,16 +1323,23 @@ export class World {
       if (sp.spawnWeight > 0 && habitatOk && sp.habitat !== 'air') {
         const rel = sp.size / playerSize
         w = sp.spawnWeight * (rel < 0.08 ? 0.4 : rel < 0.9 ? 1.6 : rel < 3 ? 1 : 0.6)
+        // 難度：出生點附近（danger 低）幾乎沒有吃得下你的掠食者、大型生物也少，小魚多；
+        // 離出生點越遠、越深，危險的生物越多
+        const threat = eatsFish(sp) && sp.minSize * 0.8 >= playerSize
+        if (threat) w *= lerp(0.04, 1.3, danger)
+        else if (rel > 3) w *= lerp(0.3, 1, danger)
+        else if (rel < 0.9) w *= lerp(1.8, 1, danger)
         // 洞窟裡以洞穴魚為主
         if (caveHeight > 0) w *= sp.habitat === 'cave' ? 4 : 0.35
         // 夜行性的晚上出來得多；日行性的晚上躲起來
         if (sp.active === 'night') w *= 0.3 + 1.7 * night
         else if (sp.active === 'day') w *= 1 - 0.7 * night
         if (sp.migrate && night > 0.5) w *= 1.5
-        // 生態域：偏好的地方多、其他地方少（或完全沒有）
-        if (sp.biomes && biome) {
-          if (sp.biomes.includes(biome)) w *= 4
-          else w *= sp.biomeOnly ? 0 : 0.25
+        // 生態域：只出現在自己的生態域；沒有指定的是四處游的大洋性生物，
+        // 在珊瑚礁這種特化的生態域裡很少見
+        if (biome && caveHeight <= 0) {
+          if (sp.biomes) w *= sp.biomes.includes(biome) ? 4 : 0
+          else if (biome === 'reef' || biome === 'ice') w *= 0.15
         }
       }
       weights.push(w)
