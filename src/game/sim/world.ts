@@ -203,6 +203,15 @@ export function smallScale(size: number): number {
 export const SPAWN_SHIELD = 3
 
 /**
+ * 鏡頭的縮放（30 公分時是 1）：所有體型都用同一條平滑的曲線，畫面看得到的範圍
+ * 跟著體長的 0.8 次方變大。你的魚在畫面上一直慢慢變大（體長每長三倍、畫面上約大 1.25 倍），
+ * 不會過了某個大小突然長得特別快。
+ */
+export function viewScale(size: number): number {
+  return Math.pow(Math.max(size, 0.02) / 0.6, 0.8)
+}
+
+/**
  * 玩家平常的游速（遊戲單位/秒）。照真實的魚：衝刺速度約 6 × 體長^0.6 公尺/秒
  * （十公分約每秒 1.5 公尺、一公尺約 6 公尺），平常游六成多，按住衝刺才是全速。
  */
@@ -376,11 +385,11 @@ export function sonarRange(size: number): number {
 }
 
 /**
- * 魚只在這個半徑外生成：剛好在畫面外一點（畫面寬度的一半約是 3 + 2.2 × 體型），
+ * 魚只在這個半徑外生成：剛好在畫面外一點（跟著鏡頭的縮放），
  * 生成的魚很快就會游進畫面，不會憑空出現在眼前，畫面也不會空蕩蕩的。
  */
 export function spawnRange(size: number): number {
-  return (6 + size * 4) * smallScale(size)
+  return 8.4 * viewScale(size)
 }
 
 export interface WorldConfig {

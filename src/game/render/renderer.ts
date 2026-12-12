@@ -3,7 +3,7 @@ import { clamp, smoothstep } from '../sim/math'
 import { hasTrait, PLAYER_SPECIES, SPECIES, type Species } from '../sim/species'
 import { floorY, inCave } from '../sim/terrain'
 import { threatOf } from '../sim/threat'
-import { isAirborne, smallScale, type Fish, type HurtKind, type World } from '../sim/world'
+import { isAirborne, viewScale, type Fish, type HurtKind, type World } from '../sim/world'
 import { Environment, type Focus } from './environment'
 import { Effects } from './effects'
 import { Splashes } from './splash'
@@ -458,7 +458,7 @@ export class GameRenderer {
       const warn = f.playerId === null ? warningOf(f, me) : null
       if (warn && lockN < HALO_CAP) {
         const pulse = 0.85 + 0.15 * Math.sin(time * (warn === WARN_EATS_YOU ? 7 : 3) + f.id)
-        const r = f.size * 2.8 * pulse + 0.6 * smallScale(me?.size ?? 0.6)
+        const r = f.size * 2.8 * pulse + 0.6 * viewScale(me?.size ?? 0.6)
         this.m.makeScale(r, r, 1).setPosition(x, y, -f.size * 0.45)
         this.lockHalos.setMatrixAt(lockN, this.m)
         this.lockHalos.setColorAt(lockN, warn)
@@ -513,16 +513,11 @@ export class GameRenderer {
     const tanH = Math.tan(THREE.MathUtils.degToRad(BASE_FOV / 2))
     const portrait = aspect < 1
     // 乘上 ZOOM：鏡頭拉近一點，魚在畫面上大一些
-    // 小魚時鏡頭貼近一點，大型生物在畫面上才顯得巨大
-    // 比 30 公分小的時候整個鏡頭跟著縮小：小魚在畫面上不會小到看不見，長大後才慢慢拉遠
-    const s = Math.max(f.size, 0.6)
-    const k = smallScale(f.size)
-    const needH = (3.2 + s * 2.6) * ZOOM * k
-    const needW =
-      ((portrait ? 3.6 : 5) + s * (portrait ? 2.6 : 3.6)) *
-      ZOOM *
-      k *
-      (portrait ? PORTRAIT_ZOOM : 1)
+    // 看得到的範圍照 viewScale 平滑地跟著體型變大：魚在畫面上一直慢慢變大，
+    // 不會在某個大小前後忽快忽慢（30 公分時和原本一樣）
+    const g = viewScale(f.size)
+    const needH = 4.76 * ZOOM * g
+    const needW = (portrait ? 5.16 * PORTRAIT_ZOOM : 7.16) * ZOOM * g
     const targetDist = Math.max(needH / tanH, needW / (tanH * aspect))
     this.dist = this.camReady
       ? this.dist + (targetDist - this.dist) * Math.min(1, dt * 2)
