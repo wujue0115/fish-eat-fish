@@ -52,6 +52,9 @@ export interface Progress {
   wonders: number
   legends: number
   forms: number
+  /** 打開過幾個沉船寶箱、開過哪幾種沉船的寶箱。 */
+  chests: number
+  chestKinds: number
 }
 
 export interface Achievement {
@@ -274,6 +277,27 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
     desc: '六隻傳說生物都遇過',
     icon: 'trophy',
     goal: (p) => [p.legends, 6],
+  },
+  {
+    id: 'chest1',
+    name: '尋寶人',
+    desc: '打開一個沉船寶箱',
+    icon: 'compass',
+    goal: (p) => [p.chests, 1],
+  },
+  {
+    id: 'chestkinds',
+    name: '船艙探險家',
+    desc: '貨輪和古帆船的寶箱都打開過',
+    icon: 'compass',
+    goal: (p) => [p.chestKinds, 2],
+  },
+  {
+    id: 'chest10',
+    name: '沉船獵人',
+    desc: '總共打開 10 個沉船寶箱',
+    icon: 'trophy',
+    goal: (p) => [p.chests, 10],
   },
   {
     id: 'forms4',

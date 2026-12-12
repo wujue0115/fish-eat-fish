@@ -56,6 +56,7 @@ onMounted(() => {
         onSave: store.saveRun,
         onPerkOffer: store.offerPerks,
         onRelic: store.readRelic,
+        onChest: store.openChest,
         onPhenomenon: store.recordWonder,
       },
       isTouch,

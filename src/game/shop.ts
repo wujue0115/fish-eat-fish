@@ -109,4 +109,7 @@ export const PEARL_REWARD = {
   lore: 5,
   /** 完成一個成就。 */
   achievement: 15,
+  /** 打開沉船寶箱（古帆船的比較多）。 */
+  freighter: 25,
+  galleon: 40,
 } as const

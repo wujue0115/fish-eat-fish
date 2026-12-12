@@ -14,6 +14,9 @@ import {
   inCave,
   setMapSeed,
   wreckAt,
+  wreckChest,
+  wrecksIn,
+  type WreckKind,
   setSpawnPoint,
   SPAWN_POINT,
   zoneIndexAt,
@@ -166,6 +169,8 @@ export interface GameHooks {
   onPerkOffer?(offer: PerkId[], length: number, rerolls: number): void
   /** 碰到遠古遺跡：回傳畫面上的提示。 */
   onRelic?(site: RelicSite): void
+  /** 打開了沉船寶箱。 */
+  onChest?(kind: WreckKind): void
   /** 自然奇景開始了。 */
   onPhenomenon?(kind: PhenomenonKind): void
   /** 傳說生物現身。 */
@@ -196,6 +201,8 @@ export interface RunSave {
   /** 這一局碰過的遺跡、看過的遺跡、出現過的傳說生物。 */
   relicsTaken?: number[]
   relicsSeen?: MapRelic[]
+  /** 這一局打開過的沉船寶箱（沉船編號）。 */
+  chestsTaken?: number[]
   legends?: string[]
   wonders?: { x: number; y: number; kind: PhenomenonKind }[]
 }
@@ -294,6 +301,7 @@ function moodFor(biome: Biome, depth: number): MoodName {
 /** 雷達上吃得下你的是紅點，其他都是白點。 */
 const SONAR_WHITE = 'rgba(255, 255, 255, 0.92)'
 const SONAR_RED = '#ff4a4a'
+const SONAR_CHEST = '#ffd76a'
 const STEP = 1 / 60
 
 export class Game {
@@ -352,6 +360,8 @@ export class Game {
   private loreComplete = false
   /** 遺跡進到雷達範圍時提示一次。 */
   private relicTipFor = -1
+  /** 最近提示過的沉船寶箱（沉船編號）。 */
+  private chestTipFor = -1
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -423,6 +433,7 @@ export class Game {
     this.wonders = [...(save.wonders ?? [])]
     this.world.time = save.time
     for (const id of save.relicsTaken ?? []) this.world.relicsTaken.add(id)
+    for (const id of save.chestsTaken ?? []) this.world.chestsTaken.add(id)
     for (const k of save.legends ?? []) this.world.legendsMet.add(k)
     const f = this.world.respawnPlayer(LOCAL_ID, loadout.form, this.mods(loadout.form, this.perks))
     f.x = f.px = save.x
@@ -463,6 +474,7 @@ export class Game {
       explored: packCells(this.explored),
       relicsTaken: [...this.world.relicsTaken],
       relicsSeen: [...this.relicsSeen.values()],
+      chestsTaken: [...this.world.chestsTaken],
       legends: [...this.world.legendsMet],
       wonders: this.wonders,
     }
@@ -482,6 +494,7 @@ export class Game {
     this.relicsSeen.clear()
     this.wonders = []
     this.relicTipFor = -1
+    this.chestTipFor = -1
     this.pauseReasons.clear()
     this.paused = false
     this.world = new World(Math.floor(Math.random() * 2 ** 31))
@@ -660,6 +673,10 @@ export class Game {
         } else if (ev.type === 'dodge' && ev.playerId === LOCAL_ID) {
           this.hooks.onNotice?.('閃身！躲過了這一口')
           this.sfx.dash()
+        } else if (ev.type === 'chest' && ev.playerId === LOCAL_ID) {
+          this.renderer.pickup(ev.x, ev.y, 'relic')
+          this.sfx.unlock()
+          this.hooks.onChest?.(ev.kind)
         } else if (ev.type === 'relic' && ev.playerId === LOCAL_ID) {
           const seen = this.relicsSeen.get(ev.id)
           this.relicsSeen.set(ev.id, { id: ev.id, x: ev.x, y: ev.y, site: ev.site, taken: true })
@@ -819,6 +836,12 @@ export class Game {
           this.hooks.onTip?.('雷達上出現了金色的記號：附近有一塊古老的石碑')
         }
       }
+    }
+    for (const w of wrecksIn(me.x - sense, me.x + sense)) {
+      if (this.world.chestsTaken.has(w.seed) || this.chestTipFor === w.seed) continue
+      if (Math.abs(wreckChest(w).y - me.y) > sense) continue
+      this.chestTipFor = w.seed
+      this.hooks.onTip?.('雷達上出現了方形的記號：沉船深處的艙房裡好像有寶箱')
     }
   }
 
@@ -1063,6 +1086,17 @@ export class Game {
       ctx.lineTo(x, y + 3)
       ctx.lineTo(x - 2.4, y)
       ctx.fill()
+    }
+    // 沉船寶箱：金色的小方塊
+    ctx.strokeStyle = SONAR_CHEST
+    ctx.lineWidth = 1.5
+    for (const w of wrecksIn(me.x - range, me.x + range)) {
+      if (this.world.chestsTaken.has(w.seed)) continue
+      const c = wreckChest(w)
+      const dx = c.x - me.x
+      const dy = c.y - me.y
+      if (dx * dx + dy * dy > r2) continue
+      ctx.strokeRect(r + dx * scale - 2.5, r - dy * scale - 2.5, 5, 5)
     }
     // 海面
     ctx.strokeStyle = 'rgba(200, 240, 255, 0.5)'

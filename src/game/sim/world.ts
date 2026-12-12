@@ -27,6 +27,9 @@ import {
   inCave,
   SPAWN_POINT,
   waterSpan,
+  wreckChest,
+  wrecksIn,
+  type WreckKind,
 } from './terrain'
 import { baseMods, formOf, formSpecies, type FormId, type Mods, type Skill } from './forms'
 import { relicsIn, type RelicSite } from './relics'
@@ -248,6 +251,15 @@ export type WorldEvent =
       /** 玩家閃過了一口（演化天賦「閃身」）。 */
       type: 'dodge'
       playerId: string
+      x: number
+      y: number
+    }
+  | {
+      /** 玩家打開了沉船裡的寶箱；id 是那艘沉船的編號。 */
+      type: 'chest'
+      playerId: string
+      id: number
+      kind: WreckKind
       x: number
       y: number
     }
@@ -694,6 +706,8 @@ export class World {
   private events: WorldEvent[] = []
   /** 這一局已經被碰過的遺跡（遺跡 id）。 */
   readonly relicsTaken = new Set<number>()
+  /** 打開過的沉船寶箱（沉船編號）。 */
+  readonly chestsTaken = new Set<number>()
   /** 玩家讀完了全部遠古記憶（深淵之母才會出現）。 */
   loreComplete = false
   /** 圖鑑已經集滿的生態域：玩家在裡面有專精加成。 */
@@ -1658,6 +1672,24 @@ export class World {
           site: relic.site,
           x: relic.x,
           y: relic.y,
+        })
+      }
+      // 沉船寶箱：游到旁邊就打開，撒出一些道具
+      for (const w of wrecksIn(f.x - rr, f.x + rr)) {
+        if (this.chestsTaken.has(w.seed)) continue
+        const c = wreckChest(w)
+        if ((c.x - f.x) ** 2 + (c.y - f.y) ** 2 > rr * rr) continue
+        this.chestsTaken.add(w.seed)
+        ps.score += 300
+        this.scatterItems('nutrient', 3, c.x, c.y + 1, 2)
+        this.scatterItems('glowalgae', 1, c.x, c.y + 1, 1)
+        events.push({
+          type: 'chest',
+          playerId: f.playerId!,
+          id: w.seed,
+          kind: w.kind,
+          x: c.x,
+          y: c.y,
         })
       }
     }

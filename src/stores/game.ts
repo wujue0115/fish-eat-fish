@@ -3,7 +3,7 @@ import { computed, reactive, ref } from 'vue'
 import type { DeathInfo, HudState, Loadout, RunSave } from '@/game/Game'
 import { PLAYER_SPECIES, SPECIES } from '@/game/sim/species'
 import { biomeProgress, DEX_BIOME_NAMES, DEX_BIOMES } from '@/game/biomeInfo'
-import type { Biome } from '@/game/sim/terrain'
+import type { Biome, WreckKind } from '@/game/sim/terrain'
 import type { ItemKind } from '@/game/sim/items'
 import { ACHIEVEMENTS, achieved, type Progress } from '@/game/achievements'
 import type { RelicSite } from '@/game/sim/relics'
@@ -55,6 +55,9 @@ interface Record_ {
   forms: string[]
   /** 珍珠：商店的貨幣。 */
   pearls: number
+  /** 打開過的沉船寶箱數量、開過寶箱的沉船種類。 */
+  chests: number
+  chestKinds: WreckKind[]
   /** 買過的永久升級與等級。 */
   upgrades: UpgradeLevels
   /** 買好、下一次出發時帶著的補給。 */
@@ -73,6 +76,8 @@ function readRecord(): Record_ {
     legends: [],
     forms: [],
     pearls: 0,
+    chests: 0,
+    chestKinds: [],
     upgrades: {},
     supplies: [],
   }
@@ -243,6 +248,8 @@ export const useGameStore = defineStore('game', () => {
     wonders: Object.keys(record.wonders).length,
     legends: record.legends.length,
     forms: unlockedForms.value.length,
+    chests: record.chests,
+    chestKinds: record.chestKinds.length,
   }))
   /** 可以繼續的進度。 */
   const run = ref<RunSave | null>(readRun())
@@ -433,6 +440,18 @@ export const useGameStore = defineStore('game', () => {
     checkAchievements()
   }
 
+  /** 打開沉船寶箱：拿珍珠。 */
+  function openChest(kind: WreckKind): void {
+    record.chests++
+    if (!record.chestKinds.includes(kind)) record.chestKinds.push(kind)
+    const n = PEARL_REWARD[kind]
+    earn(n)
+    showTip(
+      `${kind === 'galleon' ? '古帆船' : '貨輪'}的寶箱打開了！裡面有 ${n} 顆珍珠，還飄出一些營養團`,
+    )
+    checkAchievements()
+  }
+
   function recordWonder(kind: PhenomenonKind): void {
     record.wonders[kind] = (record.wonders[kind] ?? 0) + 1
     saveRecord()
@@ -598,6 +617,7 @@ export const useGameStore = defineStore('game', () => {
     clearPerkOffer,
     memory,
     readRelic,
+    openChest,
     recordWonder,
     recordLegend,
     runPearls,

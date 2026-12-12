@@ -250,7 +250,7 @@ export class Environment {
   private readonly fogColor = new THREE.Color()
   private readonly kinds: Record<string, PropKind>
   private readonly seabed: Seabed
-  private readonly wrecks: Wrecks
+  readonly wrecks: Wrecks
   private readonly col: Column = newColumn()
   private readonly fgRock: PropKind
   private readonly fgKelp: PropKind

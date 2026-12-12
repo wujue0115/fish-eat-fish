@@ -13,7 +13,7 @@ import {
 } from '../terrain'
 import { World } from '../world'
 import { SPECIES } from '../species'
-import { inCave } from '../terrain'
+import { inCave, wreckChest } from '../terrain'
 
 const ALL = () => wrecksIn(-30000, 30000)
 
@@ -141,5 +141,26 @@ describe('沉船艙的生物', () => {
       return sp.biomes !== undefined && !sp.biomes.includes('wreckhold')
     })
     expect(stray).toEqual([])
+  })
+})
+
+describe('沉船寶箱', () => {
+  it('寶箱在船艙裡面，游到旁邊就打開，只開得了一次', () => {
+    const w = wrecksIn(-30000, 30000).sort((a, b) => Math.abs(a.x0) - Math.abs(b.x0))[0]!
+    const c = wreckChest(w)
+    expect(inCave(c.x, c.y)).toBe(true)
+    expect(hasRoof(column(c.x))).toBe(true)
+    const world = new World(5, { targetPopulation: 0, targetItems: 0 })
+    const p = world.addPlayer('p1')
+    p.size = 0.4
+    const opened: number[] = []
+    for (let i = 0; i < 120; i++) {
+      p.x = p.px = c.x
+      p.y = p.py = c.y + 0.5
+      p.shield = 1
+      for (const ev of world.step(1 / 60)) if (ev.type === 'chest') opened.push(ev.id)
+    }
+    expect(opened).toEqual([w.seed])
+    expect(world.chestsTaken.has(w.seed)).toBe(true)
   })
 })

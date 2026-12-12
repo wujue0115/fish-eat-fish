@@ -1139,3 +1139,12 @@ function wreckDarkness(w: WreckDef, x: number): number {
   for (const o of w.hatches) d = Math.min(d, Math.max(0, Math.abs(s - o.s) - o.w))
   return smoothstep(6, 35, d)
 }
+
+/**
+ * 沉船的寶箱：放在最裡面那間艙房（船尾樓底下的下層）的地板上，
+ * 要穿過一道道窄門才拿得到。
+ */
+export function wreckChest(w: WreckDef): { x: number; y: number } {
+  const x = wreckX(w, (w.stern + WRECK_WALL + w.castle.len) / 2)
+  return { x, y: column(x).floor + 0.6 }
+}
