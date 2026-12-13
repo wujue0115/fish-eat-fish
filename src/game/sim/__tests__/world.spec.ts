@@ -9,6 +9,7 @@ import {
   GUARD_TIME,
   growSize,
   leapHeight,
+  mouthTouches,
   PLAYER_START_SIZE,
   playerSpeed,
   screenHalfWidth,
@@ -87,6 +88,23 @@ describe('World', () => {
     expect(attackSpeed).toBeGreaterThan(approachSpeed * 1.5)
     expect(died).toBe(true)
     expect(w.playerFish('p1')).toBeUndefined()
+  })
+
+  it('細長的大型掠食者要真的用嘴碰到才吃得到', () => {
+    // 30 公尺長的管水母、5 公尺長的鯙：獵物在吻端上方離頭兩公尺，看起來沒碰到
+    for (const [k, size] of [['siphonophore', 30], ['moray', 5], ['great-white', 5]] as const) {
+      const w = emptyWorld()
+      const a = w.spawnFish(key(k), 0, -300, size, 1)
+      a.vx = 1
+      a.vy = 0
+      const prey = w.spawnFish(sardine, 0, -300, 0.3, 1)
+      prey.x = a.x + snoutReach(SPECIES[a.species]!) * size
+      prey.y = a.y + 2.2
+      expect(mouthTouches(a, prey), k).toBe(false)
+      // 正對著嘴就咬得到
+      prey.y = a.y
+      expect(mouthTouches(a, prey), k).toBe(true)
+    }
   })
 
   it('躲在海底的玩家還是會被撲下來的掠食者吃掉', () => {

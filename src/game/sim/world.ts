@@ -689,12 +689,33 @@ export function wouldEat(eater: Fish, prey: Fish): boolean {
   return true
 }
 
+const biteCache = new Map<string, number>()
+
+/**
+ * 嘴的判定圓半徑（體長 1 的座標）：照頭部實際的粗細，大嘴的魚（gulp）張得比較開。
+ * 不能只看體長，不然細長的鰻、管水母咬得到離頭好幾公尺遠、看起來根本沒碰到的東西。
+ */
+export function biteRadius(sp: Species): number {
+  let r = biteCache.get(sp.key)
+  if (r !== undefined) return r
+  const front = snoutReach(sp)
+  let hh = 0
+  for (let i = 0; i <= 10; i++) {
+    const z = front * (0.4 + 0.06 * i)
+    hh = Math.max(hh, profileHalfHeight(sp, z, 1), profileHalfHeight(sp, z, -1))
+  }
+  r = hasTrait(sp, 'gulp') ? Math.min(0.4, hh * 2.2) : Math.min(0.25, hh * 1.5)
+  r = Math.max(r, 0.03)
+  biteCache.set(sp.key, r)
+  return r
+}
+
 /** a 的嘴（吻端附近）有沒有碰到 b 的身體。大魚要用嘴咬到才算吃掉。 */
 export function mouthTouches(a: Fish, b: Fish): boolean {
   const sp = SPECIES[a.species]!
   const [hx, hy] = heading(a)
   const tip = snoutReach(sp) * a.size
-  const r = a.size * (hasTrait(sp, 'gulp') ? 0.4 : 0.25)
+  const r = a.size * biteRadius(sp)
   return touchesBody(b, a.x + hx * (tip - r * 0.5), a.y + hy * (tip - r * 0.5), r)
 }
 
