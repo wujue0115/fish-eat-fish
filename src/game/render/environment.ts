@@ -67,7 +67,6 @@ import {
   outlineMaterial,
   propMaterial,
   rayTexture,
-  silhouetteMaterial,
   softPlantMaterial,
   type StyleUniforms,
 } from './style'
@@ -284,9 +283,6 @@ export class Environment {
   private readonly seabed: Seabed
   readonly wrecks: Wrecks
   private readonly col: Column = newColumn()
-  private readonly fgRock: PropKind
-  private readonly fgKelp: PropKind
-  private readonly fgMats: THREE.MeshBasicMaterial[]
   private lastCell = Number.NaN
 
   constructor(
@@ -391,13 +387,6 @@ export class Environment {
       glassSponge: plant(withTip(glassSpongeGeometry(4), 0.25), 200, 0.01),
       caveRock: plant(withTip(rockGeometry(6, false), 0.1), 220),
     }
-
-    // 前景剪影：靠近鏡頭的深色石頭和海草，框住畫面下緣
-    const fgRockMat = silhouetteMaterial(u)
-    const fgKelpMat = silhouetteMaterial(u, 0.05)
-    this.fgMats = [fgRockMat, fgKelpMat]
-    this.fgRock = new PropKind(scene, this.kinds.rockPlain!.mesh.geometry, fgRockMat, 40, null)
-    this.fgKelp = new PropKind(scene, this.kinds.kelpS!.mesh.geometry, fgKelpMat, 60, null)
   }
 
   /** 淺海從海面斜射下來的光束，加法混合，越深越淡、到暮光層就消失。 */
@@ -479,8 +468,6 @@ export class Environment {
 
     const k = this.kinds
     for (const kd of Object.values(k)) kd.reset()
-    this.fgRock.reset()
-    this.fgKelp.reset()
 
     const m = new THREE.Matrix4()
     const q = new THREE.Quaternion()
@@ -1017,36 +1004,6 @@ export class Environment {
         this.caveProps(cx, x0, placeAt, pick)
         this.caveBoulders(cx, x0, placeAt)
       }
-
-      // 前景剪影：偶爾在鏡頭前方擺一塊石頭或一小叢海草（洞窟前面不擺，才看得到洞裡）
-      if (r(600) < 0.22 && !caveHere) {
-        const x = x0 + (r(601) - 0.5) * CLUSTER
-        const z = lerp(5, 10, r(602))
-        if (r(603) < 0.5 || depth > 140) {
-          const sc = 1.2 + r(604) * 1.8
-          place(
-            this.fgRock,
-            x,
-            z,
-            s.set(sc * 1.4, sc * 0.7, sc),
-            undefined,
-            sc * 0.2,
-            r(605) * 6.28,
-          )
-        } else {
-          for (let i = 0; i < 3; i++) {
-            place(
-              this.fgKelp,
-              x + i * 0.8,
-              z + i * 0.3,
-              s.setScalar(0.45 + r(606 + i) * 0.2),
-              undefined,
-              0.2,
-              r(610 + i) * 6.28,
-            )
-          }
-        }
-      }
     }
     this.placeWrecks(cell, placeAt)
     // 鯨落：深海平原上的一具鯨魚骨骸
@@ -1061,8 +1018,6 @@ export class Environment {
     this.placedWhale.clear()
 
     for (const kd of Object.values(k)) kd.commit()
-    this.fgRock.commit()
-    this.fgKelp.commit()
   }
 
   /**
@@ -1447,10 +1402,6 @@ export class Environment {
     this.snowMat.color.lerpColors(this.particleTmp, L.particle, L.custom)
     this.snowMat.size = lerp(0.16, 0.26, deep) * L.particleSize
     this.snowMat.opacity = Math.min(1, lerp(0.55, 0.85, deep) * L.particleAmount)
-
-    // 前景剪影比最近的背景層更暗
-    for (const mat of this.fgMats)
-      mat.color.copy(this.fogColor).multiplyScalar(lerp(0.35, 0.15, deep))
 
     this.backdrop.update(this.fogColor, deep, focus.x)
     this.surface.update(
