@@ -17,12 +17,14 @@ function firstSystem(): CaveSystem {
 function tunnelSpots(sys: CaveSystem, n: number): { x: number; y: number }[] {
   const rooms = sys.nodes.filter((r) => r.room)
   const out: { x: number; y: number }[] = []
-  for (let i = 0; i < sys.segs.length && out.length < n; i += 37) {
+  for (let i = 0; i < sys.segs.length && out.length < n; i += 17) {
     const s = sys.segs[i]!
     const far = rooms.every(
       (r) => ((s.ax - r.x) / (r.room!.rx + 30)) ** 2 + ((s.ay - r.y) / (r.room!.ry + 30)) ** 2 > 1,
     )
-    if (far && rockSdf(s.ax, s.ay) > 1.5) out.push({ x: s.ax, y: s.ay })
+    // 洞口的豎井本來就通到海面，不算
+    const door = sys.nodes.some((e) => e.kind === 'entrance' && Math.hypot(s.ax - e.x, s.ay - e.y) < 70)
+    if (far && !door && rockSdf(s.ax, s.ay) > 1.5) out.push({ x: s.ax, y: s.ay })
   }
   return out
 }

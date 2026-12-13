@@ -298,7 +298,7 @@ export interface CaveSystem {
 }
 
 /** 每 8 km 一格，最多一個洞窟系統。 */
-export const SYSTEM_CELL = 8000
+export const SYSTEM_CELL = 4000
 const GRID = 32
 /** 通道和洞窟上方至少留這麼厚的岩石。 */
 const ROOF_MIN = 5
@@ -352,7 +352,7 @@ function findWall(
 function makeSystem(c: number): CaveSystem | null {
   const h = (k: number) => terrainHash(c, k, 940)
   if (h(0) > 0.75) return null
-  const span = 2500 + h(1) * 3000
+  const span = 700 + h(1) * 900
   const x0 = c * SYSTEM_CELL + 150 + h(2) * (SYSTEM_CELL - span - 300)
   const x1 = x0 + span
   if (x1 > -600 && x0 < 600) return null
@@ -364,19 +364,19 @@ function makeSystem(c: number): CaveSystem | null {
     return node
   }
 
-  // 洞窟分好幾層往下疊：最上層離地面 20～50 m，往下每層再深 320～640 m。
+  // 洞窟分好幾層往下疊：最上層離地面 20～50 m，往下每層再深 70～150 m。
   // 有些洞窟就疊在上一間的正下方，中間用豎井連起來。
   const nLevels = 2 + Math.floor(h(30) * 3)
   const levelSink: number[] = [20 + h(31) * 30]
-  for (let k = 1; k < nLevels; k++) levelSink.push(levelSink[k - 1]! + 320 + h(31 + k) * 320)
-  const nRooms = 5 + Math.floor(h(3) * 7)
+  for (let k = 1; k < nLevels; k++) levelSink.push(levelSink[k - 1]! + 70 + h(31 + k) * 80)
+  const nRooms = 4 + Math.floor(h(3) * 5)
   const deepest = 1 + Math.floor(h(36) * (nRooms - 2))
   let prev: CaveNode | null = null
   for (let i = 0; i < nRooms; i++) {
     const hk = (k: number) => h(10 + i * 9 + k)
     const stacked = prev !== null && i !== nRooms - 1 && hk(6) < 0.35
     const x = stacked
-      ? prev!.x + (hk(0) - 0.5) * 120
+      ? prev!.x + (hk(0) < 0.5 ? -1 : 1) * (60 + hk(0) * 80)
       : lerp(x0 + span * 0.12, x1 - span * 0.12, (i + 0.2 + hk(0) * 0.6) / nRooms)
     const level =
       i === deepest
@@ -386,7 +386,7 @@ function makeSystem(c: number): CaveSystem | null {
           : stacked
             ? Math.min(nLevels - 1, levelOf.get(prev!.id)! + 1)
             : Math.floor(hk(7) * nLevels)
-    const big = level === nLevels - 1 && span > 3000 && hk(1) < 0.4
+    const big = level === nLevels - 1 && span > 1100 && hk(1) < 0.45
     const kind: RoomKind = big
       ? 'undersea'
       : hk(2) < 0.3
@@ -394,9 +394,9 @@ function makeSystem(c: number): CaveSystem | null {
         : hk(2) < 0.6
           ? 'cavern'
           : 'room'
-    const rx = big ? 350 + hk(3) * 350 : kind === 'cavern' ? 150 + hk(3) * 150 : 70 + hk(3) * 80
+    const rx = big ? 220 + hk(3) * 180 : kind === 'cavern' ? 110 + hk(3) * 90 : 55 + hk(3) * 55
     // 大洞窟可以很高：像地底的大廳
-    const ry = big ? 240 + hk(4) * 220 : kind === 'cavern' ? 130 + hk(4) * 150 : 60 + hk(4) * 70
+    const ry = big ? 140 + hk(4) * 120 : kind === 'cavern' ? 80 + hk(4) * 80 : 45 + hk(4) * 45
     const ground = minSeabed(x - rx, x + rx)
     const sink = levelSink[level]! + hk(5) * 20
     const node = add({
@@ -486,11 +486,11 @@ function makeSystem(c: number): CaveSystem | null {
     const from = rooms[Math.floor(hk(0) * rooms.length)]!
     // 一半是往旁邊的支洞，一半是往下掉的深井
     const well = hk(4) < 0.5
-    const dx = (hk(1) < 0.5 ? -1 : 1) * (well ? 50 + hk(2) * 100 : 150 + hk(2) * 250)
+    const dx = (hk(1) < 0.5 ? -1 : 1) * (well ? 40 + hk(2) * 50 : 60 + hk(2) * 80)
     const x = from.x + dx
     const ground = minSeabed(x - 10, x + 10)
     const y = Math.min(
-      well ? from.y - 100 - hk(3) * 250 : from.y + (hk(3) - 0.5) * 150,
+      well ? from.y - 40 - hk(3) * 60 : from.y + (hk(3) - 0.5) * 60,
       ground - ROOF_MIN - 8,
     )
     add({ kind: 'deadend', x, y, outcrop: -1 })
@@ -577,12 +577,16 @@ function entranceLegs(n: CaveNode): [number, number][] {
       const o = outcropInCell(n.outcrop)
       const cx = o ? o.x : n.x
       const base = o ? o.base : bareSeabedY(n.x)
-      pts.push([cx, n.y], [cx, base - ROOF_MIN - 8])
+      // 先水平鑽進岩體，再斜斜往下（不是直直掉下去）
+      const lean = cx >= n.x ? 1 : -1
+      pts.push([cx, n.y], [cx + lean * 12, base - ROOF_MIN - 8])
       break
     }
     case 'skylight': {
       const base = bareSeabedY(n.x)
-      pts.push([n.x, base - ROOF_MIN - 10])
+      // 天窗往下也帶一點斜度，角度每個洞口不同
+      const lean = (terrainHash(Math.round(n.x), 7, 951) - 0.5) * 2
+      pts.push([n.x + lean * 14, base - ROOF_MIN - 10])
       break
     }
     case 'wall': {
@@ -591,7 +595,7 @@ function entranceLegs(n: CaveNode): [number, number][] {
       break
     }
     default:
-      pts.push([n.x, bareSeabedY(n.x) - 8], [n.x + 18, bareSeabedY(n.x) - ROOF_MIN - 12])
+      pts.push([n.x + 4, bareSeabedY(n.x) - 8], [n.x + 26, bareSeabedY(n.x) - ROOF_MIN - 12])
   }
   return pts
 }
@@ -639,6 +643,9 @@ function tunnel(sys: CaveSystem, a: CaveNode, b: CaveNode, salt: number): void {
   sys.edges.push({ a: a.id, b: b.id, from, to: sys.segs.length })
 }
 
+/** 通道最陡的斜率（方向向量的垂直分量）：sin 55°。 */
+const MAX_SLOPE = 0.82
+
 /**
  * 從 (sx, sy) 走到 (ex, ey)，一步 6 m，每一步都轉一點方向。參考真實洞穴的三種形態，沿路交替出現：
  * - 蜿蜒的管道（潛水面下溶蝕出來的）：方向在目標方向左右大幅擺動，像河道的曲流
@@ -665,7 +672,7 @@ function walk(
   const len0 = Math.hypot(hx, hy) || 1
   hx /= len0
   hy /= len0
-  const maxSteps = Math.ceil((len0 / STEP) * 3) + 40
+  const maxSteps = Math.ceil((len0 / STEP) * 1.6) + 12
   let s = 0
   for (let k = 0; k < maxSteps; k++) {
     const dx = ex - x
@@ -676,13 +683,13 @@ function walk(
     const ty = dy / d
     // 這一段是哪一種形態：由沿路的雜訊決定，一段可以延續幾十到幾百米
     const mode = n(s * 0.006, 0)
-    const steep = Math.abs(dy) > 30 && mode > 0.2
+    const steep = Math.abs(dy) > 30 && mode > 0.35
     const bedding = !steep && mode < -0.15
     let wx: number
     let wy: number
     if (steep) {
-      // 節理：陡（60～80°），往目標的高度走，左右偏一點
-      const lean = 0.25 + Math.abs(n(s * 0.02, 1)) * 0.35
+      // 節理：斜斜的（大約 35～65°，每段不同），往目標的高度走
+      const lean = 0.75 + Math.abs(n(s * 0.02, 1)) * 1.1
       wx = (Math.sign(dx) || 1) * lean + n(s * 0.05, 2) * 0.3
       wy = Math.sign(dy)
     } else if (bedding) {
@@ -702,9 +709,18 @@ function walk(
     const pull = Math.max(0.12, smoothstep(140, 25, d), smoothstep(maxSteps * 0.5, maxSteps, k))
     wx = lerp(wx, tx, pull)
     wy = lerp(wy, ty, pull)
-    const wl = Math.hypot(wx, wy) || 1
+    let wl = Math.hypot(wx, wy) || 1
     wx /= wl
     wy /= wl
+    // 坡度有上限（約 55°）：要往下（上）很深就左右來回折返，不會變成一根垂直的井；
+    // 偏離終點太遠就往回折。快到終點才放開。
+    if (Math.abs(wy) > MAX_SLOPE && d > 40) {
+      const off = ex - x
+      const side = Math.abs(off) > 25 ? Math.sign(off) : Math.sign(hx) || 1
+      wy = Math.sign(wy) * MAX_SLOPE
+      wx = side * Math.sqrt(1 - MAX_SLOPE * MAX_SLOPE)
+      wl = 1
+    }
     // 每一步最多轉 20° 左右：轉彎是圓的
     const turn = clamp(Math.atan2(hx * wy - hy * wx, hx * wx + hy * wy), -0.35, 0.35)
     const c = Math.cos(turn)
@@ -976,7 +992,9 @@ function march(f: (y: number) => number, y: number, dir: 1 | -1, limit: number):
   let prev = y
   let t = y
   let d = f(t)
-  for (let i = 0; i < 400 && d > 0.02; i++) {
+  // 走到真的進了岩石才停（再二分貼齊）：擦過岩石邊、距離很小但還是水的地方不能當成邊界，
+  // 不然水裡會多出一道看不見的牆
+  for (let i = 0; i < 6000 && d > 0; i++) {
     const next = t + dir * clamp(d * 0.7, 0.25, 40)
     if (dir > 0 ? next >= limit : next <= limit) return limit
     prev = t
@@ -1065,6 +1083,15 @@ export function geoSpan(x: number, y: number, out: [number, number]): boolean {
     pickSpan(i, y, spanA)
     pickSpan(i + 1, y, spanB)
     if (spanA[0] < spanB[1] && spanB[0] < spanA[1]) {
+      if (Math.abs(spanA[0] - spanB[0]) > 1.5 || Math.abs(spanA[1] - spanB[1]) > 1.5) {
+        // 兩欄差很多（一欄擦過一小片岩石、或兩段不同的水）：內插會在水裡多出假的邊界，
+        // 直接在這個 x 上算
+        colField.x = x
+        const t = fieldAt(y) > 0 ? Math.min(y, -0.01) : escape(fieldAt, Math.min(y, -0.01))
+        out[0] = march(fieldAt, t, -1, -15000)
+        out[1] = march(fieldAt, t, 1, 0)
+        return true
+      }
       out[0] = lerp(spanA[0], spanB[0], w)
       out[1] = lerp(spanA[1], spanB[1], w)
     } else {
