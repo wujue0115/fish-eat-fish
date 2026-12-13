@@ -354,6 +354,9 @@ const SONAR_RED = '#ff4a4a'
 const SONAR_CHEST = '#ffd76a'
 const STEP = 1 / 60
 
+/** 每長到一個演化門檻，血量和體力的上限各提高多少。 */
+const GROW_HP = 20
+const GROW_STAMINA = 15
 /** 超過這一帶成長上限的幾倍（成長已經明顯變慢），而且持續幾秒，才提示往別處去。 */
 const STUCK_OVER = 1.15
 const STUCK_TIME = 20
@@ -463,6 +466,9 @@ export class Game {
     const m = applyUpgrades(computeMods(form, perks), this.upgrades)
     m.maxHp += VITAL_STEP * this.vitality.heart
     m.maxStamina += VITAL_STEP * this.vitality.current
+    // 長大到每一個演化門檻（50 公分、1 公尺、2 公尺……），血量和體力的上限都提高
+    m.maxHp += GROW_HP * this.perkStage
+    m.maxStamina += GROW_STAMINA * this.perkStage
     return m
   }
 
@@ -1034,6 +1040,14 @@ export class Game {
     const need = PERK_LENGTHS[this.perkStage]!
     if (realLength(me.size) < need) return
     this.perkStage++
+    // 上限提高，多出來的那一截直接補滿（其他部分保持一樣多）
+    if (me.mods) {
+      const next = this.mods(this.loadout.form, this.perks)
+      me.hp = Math.min(1, (me.hp * me.mods.maxHp + GROW_HP) / next.maxHp)
+      me.stamina = Math.min(1, (me.stamina * me.mods.maxStamina + GROW_STAMINA) / next.maxStamina)
+      me.mods = next
+    }
+    this.hooks.onNotice?.(`長大了：血量上限 +${GROW_HP}、體力上限 +${GROW_STAMINA}`)
     this.offerNow(need)
   }
 
