@@ -83,6 +83,70 @@ function waveMaterial(
 }
 
 /**
+ * 雨打在海面上，從水下看：水線上一點一點濺開的亮點，雨滴鑽進水裡拉出一小段亮線，
+ * 後面跟著幾顆往上浮的小氣泡。座標以畫面半高為單位，跟著海水走（不跟鏡頭）。
+ */
+const RAIN_FX_VERT = `
+  uniform float uTime;
+  uniform float uWaveAmp;
+  uniform float uDepth;
+  varying vec2 vW;
+  varying float vD;
+  ${WAVE_GLSL}
+  void main() {
+    vec3 p = position;
+    // 帶子上緣 y = 0、下緣 y = -1：往下拉成 uDepth 公尺
+    vD = -p.y * uDepth;
+    p.y *= uDepth;
+    p.y += wave(p.x + modelMatrix[3].x);
+    vW = (modelMatrix * vec4(p, 1.0)).xy;
+    gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(p, 1.0);
+  }`
+
+const RAIN_FX_FRAG = `
+  uniform float uTime;
+  uniform float uRain;
+  uniform float uH;
+  varying vec2 vW;
+  varying float vD;
+  float hash1(float n) { return fract(sin(n) * 43758.5453); }
+  void main() {
+    float H = max(uH, 1.0);
+    float u = vW.x / H;
+    float d = vD / H;
+    float a = 0.0;
+    for (int L = 0; L < 3; L++) {
+      float fl = float(L);
+      float cw = 0.05 + fl * 0.02;
+      float ci = floor(u / cw) + fl * 1000.0;
+      if (hash1(ci * 1.31) > uRain * 0.85) continue;
+      float rate = 0.7 + hash1(ci * 2.7) * 0.6;
+      float p = fract(uTime * rate + hash1(ci * 5.3));
+      float dx = u - (floor(u / cw) + 0.2 + hash1(ci * 3.9) * 0.6) * cw;
+      // 水線上濺開：一小段亮線往兩邊散開、變淡
+      float spread = 0.006 + p * 0.04;
+      a += smoothstep(0.008, 0.002, d) * smoothstep(spread, spread * 0.6, abs(dx))
+        * (1.0 - smoothstep(0.0, 0.4, p)) * 1.4;
+      // 雨滴鑽進水裡：一小段往下的亮線，越深越淡
+      float y = p * (0.1 + fl * 0.04);
+      float len = 0.025;
+      a += smoothstep(0.0035, 0.001, abs(dx)) * smoothstep(y - len, y, d) * step(d, y)
+        * (1.0 - p);
+      // 跟在後面的小氣泡往上浮
+      for (int b = 0; b < 2; b++) {
+        float fb = float(b);
+        float by = y * (0.45 + fb * 0.25) - p * 0.01;
+        vec2 q = vec2(dx + (hash1(ci + fb * 9.1) - 0.5) * 0.012, d - by);
+        float r = 0.004 + fb * 0.0015;
+        a += smoothstep(r, r * 0.5, length(q)) * (1.0 - p) * 0.7;
+      }
+    }
+    // 越深越看不清楚
+    a *= clamp(uRain * 1.5, 0.0, 1.0) * (1.0 - smoothstep(0.05, 0.16, d));
+    gl_FragColor = vec4(vec3(0.85, 0.95, 1.0) * min(a, 1.0) * 0.8, 1.0);
+  }`
+
+/**
  * 天空的風景：天色漸層、太陽、兩層會飄動的卡通積雲、遠方的海平面與島嶼剪影。
  * 全部在 shader 裡依世界座標畫出來，尺寸以畫面半高為單位，鏡頭拉遠拉近時看起來一樣大；
  * 越遠的東西跟著鏡頭走得越多（視差），看起來才有遠近。
@@ -174,7 +238,8 @@ const SKY_FRAG = `
     float y0 = vW.y / H;
     // 遠方的景色幾乎不動：鏡頭跟著魚跳出水面往上移時，海平線、島、雲、太陽也跟著升高，
     // 在畫面上看起來停在原處，只有近處的水線往下掉（和左右的視差一樣）
-    float hz = h0 + uLift * 0.9 / H;
+    // 海平線最多只往上升一點：不然跳出水面時，水線和海平線之間的遠方海面會變成很厚的一層
+    float hz = h0 + min(uLift * 0.9 / H, 0.05);
     float y = y0 - (hz - h0);
     // 天色：海平線附近偏白，往上越來越藍
     vec3 col = mix(uHorizon, uZenith, smoothstep(h0, 0.85, y));
@@ -346,6 +411,7 @@ export class WaterSurface {
   private readonly sky: THREE.ShaderMaterial
   private readonly lineMat: THREE.MeshBasicMaterial
   private readonly glowMat: THREE.MeshBasicMaterial
+  private readonly rainFx: THREE.ShaderMaterial
 
   constructor(scene: THREE.Scene, u: StyleUniforms) {
     // 天空：底邊貼著水線
@@ -403,13 +469,34 @@ export class WaterSurface {
       ),
     )
     glow.position.z = -0.5
+    // 雨打在海面上，從水下看得到的濺點和氣泡
+    const rainFx = new THREE.Mesh(
+      strip(0, -1, new THREE.Color(0xffffff), new THREE.Color(0xffffff)),
+      new THREE.ShaderMaterial({
+        vertexShader: RAIN_FX_VERT,
+        fragmentShader: RAIN_FX_FRAG,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        uniforms: {
+          uTime: u.uTime,
+          uWaveAmp: this.waveAmp,
+          uWaveK: this.waveK,
+          uDepth: { value: 10 },
+          uRain: { value: 0 },
+          uH: { value: 10 },
+        },
+      }),
+    )
+    rainFx.position.z = 0.02
+    this.rainFx = rainFx.material as THREE.ShaderMaterial
     sky.renderOrder = -10
     this.sky = sky.material as THREE.ShaderMaterial
     this.lineMat = line.material as THREE.MeshBasicMaterial
     this.glowMat = glow.material as THREE.MeshBasicMaterial
-    this.meshes = [sky, line, glow]
+    this.meshes = [sky, line, glow, rainFx]
     for (const m of this.meshes) m.frustumCulled = false
-    scene.add(sky, line, glow)
+    scene.add(sky, line, glow, rainFx)
   }
 
   /**
@@ -449,6 +536,11 @@ export class WaterSurface {
     this.waveK.value = clamp(30 / dist, 1, 8)
     this.lineThick.value = dist * 0.011
     this.glowThick.value = dist * 0.06
+    const fx = this.rainFx.uniforms
+    fx.uRain!.value = weather.rain * (1 - snow)
+    fx.uH!.value = halfH
+    fx.uDepth!.value = halfH * 0.18
+    this.meshes[3]!.visible = fx.uRain!.value > 0.01
   }
 
   /** 天色依時刻在白天、黃昏、夜晚三組顏色之間混合；太陽和月亮沿弧線劃過天空。 */
