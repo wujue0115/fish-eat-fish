@@ -436,6 +436,7 @@ export class GameRenderer {
     this.view.halfW = halfW
     this.view.halfH = halfH
     this.env.wrecks.chestsTaken = world.chestsTaken
+    this.env.clams.taken = world.clamsTaken
     this.env.update(
       this.camera,
       this.lastFocus,

@@ -58,6 +58,7 @@ import {
   withTip,
 } from './plants'
 import { Seabed } from './seabed'
+import { Clams } from './clam'
 import { Wrecks } from './wreck'
 import { WaterSurface } from './surface'
 import {
@@ -282,6 +283,7 @@ export class Environment {
   private readonly kinds: Record<string, PropKind>
   private readonly seabed: Seabed
   readonly wrecks: Wrecks
+  readonly clams: Clams
   private readonly col: Column = newColumn()
   private lastCell = Number.NaN
 
@@ -292,6 +294,7 @@ export class Environment {
     scene.add(this.hemi, this.sun, this.sun.target, this.lamp)
     this.seabed = new Seabed(scene, u)
     this.wrecks = new Wrecks(scene)
+    this.clams = new Clams(scene)
     this.backdrop = new Backdrop(scene, u)
     this.surface = new WaterSurface(scene, u)
 
@@ -458,6 +461,7 @@ export class Environment {
     this.lastCell = Number.NaN
     this.seabed.reset()
     this.wrecks.reset()
+    this.clams.reset()
     this.backdrop.reset()
   }
 
@@ -1419,6 +1423,7 @@ export class Environment {
     )
     this.seabed.update(focus.x)
     this.wrecks.update(focus.x, focus.y, dt)
+    this.clams.update(focus.x, dt)
     this.updateRays(
       focus,
       depth,

@@ -6,6 +6,7 @@ import { clamp, hash2, lerp, mulberry32, smoothstep } from './math'
 import { hasTrait, PACE, PLAYER_SPECIES, sizeAt, SPECIES, type Species } from './species'
 import { SpatialHash } from './spatialHash'
 import { ESCAPES } from './escape'
+import { clamCenter, clamsIn, CLAM_RADIUS } from './clams'
 import {
   GLOW_TIME,
   GUARD_SHIELD,
@@ -274,6 +275,14 @@ export type WorldEvent =
       playerId: string
       id: number
       kind: WreckKind
+      x: number
+      y: number
+    }
+  | {
+      /** 玩家衝刺撞開了海底的巨蚌；id 是巨蚌的編號。 */
+      type: 'clam'
+      playerId: string
+      id: number
       x: number
       y: number
     }
@@ -772,6 +781,8 @@ export class World {
   private spawnTemp: number | null = null
   /** 打開過的沉船寶箱（沉船編號）。 */
   readonly chestsTaken = new Set<number>()
+  /** 撞開過的巨蚌（巨蚌編號）。 */
+  readonly clamsTaken = new Set<number>()
   /** 這一局撿走的永久道具。 */
   readonly vitalsTaken = new Set<number>()
   /** 已經撿滿的永久道具種類：碰到也不會撿起來，留在原地。 */
@@ -1832,6 +1843,17 @@ export class World {
           x: c.x,
           y: c.y,
         })
+      }
+      // 巨蚌：慢慢碰不會開，要衝刺撞上去
+      if (f.boosting) {
+        for (const clam of clamsIn(f.x - rr, f.x + rr)) {
+          if (this.clamsTaken.has(clam.id)) continue
+          const c = clamCenter(clam)
+          if (!touchesBody(f, c.x, c.y, CLAM_RADIUS)) continue
+          this.clamsTaken.add(clam.id)
+          ps.score += 100
+          events.push({ type: 'clam', playerId: f.playerId!, id: clam.id, x: c.x, y: c.y })
+        }
       }
     }
     this.removeDeadItems()

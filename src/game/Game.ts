@@ -45,6 +45,7 @@ import { findOrigin, type OriginId } from './sim/origins'
 import { relicsIn, type RelicSite } from './sim/relics'
 import { EXPLORE_CELL, fromColumns, revealAround } from './explore'
 import { VITAL_MAX, VITAL_STEP, vitalsIn, type VitalKind } from './sim/vitals'
+import { clamCenter, clamsIn } from './sim/clams'
 import { VITAL_INFO } from './vitalInfo'
 import { PHENOMENON_INFO, type PhenomenonKind } from './sim/phenomena'
 import { LEGEND_RULES } from './sim/legends'
@@ -188,6 +189,8 @@ export interface GameHooks {
   onRelic?(site: RelicSite): void
   /** 打開了沉船寶箱。 */
   onChest?(kind: WreckKind): void
+  /** 撞開了海底的巨蚌。 */
+  onClam?(): void
   /** 撿到永久道具（赤心珊瑚、海流結晶）。 */
   onVital?(kind: VitalKind): void
   /** 自然奇景開始了。 */
@@ -225,6 +228,8 @@ export interface RunSave {
   /** 這一局打開過的沉船寶箱（沉船編號）、撿走的永久道具。 */
   chestsTaken?: number[]
   vitalsTaken?: number[]
+  /** 這一局撞開過的巨蚌。 */
+  clamsTaken?: number[]
   legends?: string[]
   wonders?: { x: number; y: number; kind: PhenomenonKind }[]
 }
@@ -387,6 +392,8 @@ export class Game {
   private readonly vitalTips = new Set<number>()
   /** 最近提示過的沉船寶箱（沉船編號）。 */
   private chestTipFor = -1
+  /** 提示過怎麼打開巨蚌了沒（一局只講一次）。 */
+  private clamTipped = false
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -490,6 +497,7 @@ export class Game {
     this.world.time = save.time
     for (const id of save.relicsTaken ?? []) this.world.relicsTaken.add(id)
     for (const id of save.chestsTaken ?? []) this.world.chestsTaken.add(id)
+    for (const id of save.clamsTaken ?? []) this.world.clamsTaken.add(id)
     for (const id of save.vitalsTaken ?? []) this.world.vitalsTaken.add(id)
     for (const k of save.legends ?? []) this.world.legendsMet.add(k)
     const f = this.world.respawnPlayer(LOCAL_ID, loadout.form, this.mods(loadout.form, this.perks))
@@ -532,6 +540,7 @@ export class Game {
       relicsTaken: [...this.world.relicsTaken],
       relicsSeen: [...this.relicsSeen.values()],
       chestsTaken: [...this.world.chestsTaken],
+      clamsTaken: [...this.world.clamsTaken],
       vitalsTaken: [...this.world.vitalsTaken],
       legends: [...this.world.legendsMet],
       wonders: this.wonders,
@@ -554,6 +563,7 @@ export class Game {
     this.wonders = []
     this.relicTipFor = -1
     this.chestTipFor = -1
+    this.clamTipped = false
     this.vitalTips.clear()
     this.pauseReasons.clear()
     this.paused = false
@@ -745,6 +755,10 @@ export class Game {
             else f.stamina = Math.min(1, f.stamina + VITAL_STEP / f.mods.maxStamina)
           }
           this.hooks.onVital?.(ev.kind)
+        } else if (ev.type === 'clam' && ev.playerId === LOCAL_ID) {
+          this.renderer.pickup(ev.x, ev.y, 'relic')
+          this.sfx.unlock()
+          this.hooks.onClam?.()
         } else if (ev.type === 'chest' && ev.playerId === LOCAL_ID) {
           this.renderer.pickup(ev.x, ev.y, 'relic')
           this.sfx.unlock()
@@ -914,6 +928,13 @@ export class Game {
       this.chestTipFor = w.seed
       this.hooks.onTip?.('雷達上出現了方形的記號：沉船深處的艙房裡好像有寶箱')
     }
+    if (!this.clamTipped)
+      for (const clam of clamsIn(me.x - sense * 0.6, me.x + sense * 0.6)) {
+        if (this.world.clamsTaken.has(clam.id) || Math.abs(clam.y - me.y) > sense * 0.6) continue
+        this.clamTipped = true
+        this.hooks.onTip?.('海底躺著一顆大蚌殼：衝刺撞上去，它就會打開，裡面有珍珠')
+        break
+      }
     for (const v of vitalsIn(me.x - sense, me.x + sense)) {
       if (this.world.vitalsTaken.has(v.id) || this.vitalTips.has(v.id)) continue
       if (Math.abs(v.y - me.y) > sense) continue
@@ -1235,6 +1256,19 @@ export class Game {
       const dy = c.y - me.y
       if (dx * dx + dy * dy > r2) continue
       ctx.strokeRect(r + dx * scale - 2.5, r - dy * scale - 2.5, 5, 5)
+    }
+    // 巨蚌：白色的小圓圈
+    ctx.strokeStyle = 'rgba(240, 236, 255, 0.85)'
+    ctx.lineWidth = 1.2
+    for (const clam of clamsIn(me.x - range, me.x + range)) {
+      if (this.world.clamsTaken.has(clam.id)) continue
+      const c = clamCenter(clam)
+      const dx = c.x - me.x
+      const dy = c.y - me.y
+      if (dx * dx + dy * dy > r2) continue
+      ctx.beginPath()
+      ctx.arc(r + dx * scale, r - dy * scale, 2.2, 0, Math.PI * 2)
+      ctx.stroke()
     }
     // 海面
     ctx.strokeStyle = 'rgba(200, 240, 255, 0.5)'

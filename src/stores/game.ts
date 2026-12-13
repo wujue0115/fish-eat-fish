@@ -472,6 +472,13 @@ export const useGameStore = defineStore('game', () => {
     checkAchievements()
   }
 
+  /** 撞開了海底的巨蚌：拿一顆珍珠。 */
+  function openClam(): void {
+    const n = PEARL_REWARD.clam
+    earn(n)
+    showTip(`巨蚌被撞開了！裡面有 ${n} 顆珍珠`)
+  }
+
   function recordWonder(kind: PhenomenonKind): void {
     record.wonders[kind] = (record.wonders[kind] ?? 0) + 1
     saveRecord()
@@ -635,6 +642,7 @@ export const useGameStore = defineStore('game', () => {
     memory,
     readRelic,
     openChest,
+    openClam,
     gainVital,
     recordWonder,
     recordLegend,

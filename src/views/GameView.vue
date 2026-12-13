@@ -57,6 +57,7 @@ onMounted(() => {
         onPerkOffer: store.offerPerks,
         onRelic: store.readRelic,
         onChest: store.openChest,
+        onClam: store.openClam,
         onVital: store.gainVital,
         onPhenomenon: store.recordWonder,
       },
