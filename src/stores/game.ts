@@ -22,6 +22,13 @@ import {
   type UnlockContext,
 } from '@/game/meta'
 import {
+  defaultLayout,
+  readLayout,
+  type HudLayout,
+  type HudPart,
+  type PartLayout,
+} from '@/game/hudLayout'
+import {
   PEARL_REWARD,
   SUPPLY_BY_ID,
   UPGRADE_BY_ID,
@@ -93,18 +100,19 @@ function readRecord(): Record_ {
   }
 }
 
-/** 聲音設定：背景音樂與音效各自的開關。 */
+/** 設定：背景音樂與音效各自的開關、遊戲介面的版面。 */
 interface Settings {
   music: boolean
   sfx: boolean
+  layout: HudLayout
 }
 
 function readSettings(): Settings {
   try {
     const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? 'null') as Partial<Settings> | null
-    return { music: raw?.music ?? true, sfx: raw?.sfx ?? true }
+    return { music: raw?.music ?? true, sfx: raw?.sfx ?? true, layout: readLayout(raw?.layout) }
   } catch {
-    return { music: true, sfx: true }
+    return { music: true, sfx: true, layout: defaultLayout() }
   }
 }
 
@@ -292,6 +300,25 @@ export const useGameStore = defineStore('game', () => {
 
   function toggleSfx(): void {
     settings.sfx = !settings.sfx
+    saveSettings()
+  }
+
+  /** 正在拖曳、縮放介面元件（遊戲暫停）。 */
+  const editingLayout = ref(false)
+
+  function setLayout(patch: Partial<Pick<HudLayout, 'scale' | 'opacity'>>): void {
+    Object.assign(settings.layout, patch)
+    saveSettings()
+  }
+
+  function setPart(id: HudPart, patch: Partial<PartLayout>): void {
+    const cur = settings.layout.parts[id] ?? { x: 0, y: 0, scale: 1 }
+    settings.layout.parts[id] = { ...cur, ...patch }
+    saveSettings()
+  }
+
+  function resetLayout(): void {
+    Object.assign(settings.layout, defaultLayout())
     saveSettings()
   }
   /** 遊戲中剛發現的魚種，HUD 用來跳出提示；id 每次遞增，同一種魚也能重新觸發。 */
@@ -579,17 +606,20 @@ export const useGameStore = defineStore('game', () => {
 
   function play(): void {
     phase.value = 'playing'
+    editingLayout.value = false
     death.value = null
     runPearls.value = 0
   }
 
   function toHome(): void {
     phase.value = 'menu'
+    editingLayout.value = false
   }
 
   function die(info: DeathInfo): void {
     death.value = info
     phase.value = 'dead'
+    editingLayout.value = false
     newBest.value = info.score > best.value
     if (newBest.value) {
       best.value = info.score
@@ -617,6 +647,10 @@ export const useGameStore = defineStore('game', () => {
     saveRun,
     toggleMusic,
     toggleSfx,
+    editingLayout,
+    setLayout,
+    setPart,
+    resetLayout,
     discovery,
     notice,
     warn,

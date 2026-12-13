@@ -2,7 +2,10 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import type { Controls } from '@/game/input/controls'
 import { clamp } from '@/game/sim/math'
+import { partStyle } from '@/game/hudLayout'
+import { useGameStore } from '@/stores/game'
 
+const store = useGameStore()
 const props = defineProps<{
   controls: Controls
   tired: boolean
@@ -195,7 +198,12 @@ onBeforeUnmount(() => {
         />
       </div>
     </div>
-    <div v-if="skill" class="buttons">
+    <div
+      v-if="skill"
+      class="buttons"
+      data-part="actions"
+      :style="partStyle(store.settings.layout, 'actions')"
+    >
       <button
         type="button"
         class="skill"

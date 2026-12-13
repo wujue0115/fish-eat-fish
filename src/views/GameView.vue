@@ -22,6 +22,7 @@ import DeathScreen from '@/components/DeathScreen.vue'
 import DexScreen from '@/components/DexScreen.vue'
 import JournalScreen from '@/components/JournalScreen.vue'
 import SoundToggles from '@/components/SoundToggles.vue'
+import LayoutEditor from '@/components/LayoutEditor.vue'
 import { PLAYER_SPECIES, SPECIES } from '@/game/sim/species'
 
 const store = useGameStore()
@@ -217,6 +218,7 @@ function closeCollection(): void {
         @reroll="game.rerollPerks()"
       />
       <MapScreen v-if="mapData" :data="mapData" @close="closeMap" />
+      <LayoutEditor v-if="store.editingLayout && !mapData && !store.perkOffer" :game="game" />
     </template>
     <MenuScreen
       v-if="store.phase === 'menu' && !collection"

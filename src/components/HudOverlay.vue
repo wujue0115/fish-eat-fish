@@ -6,10 +6,12 @@ import { SPECIES } from '@/game/sim/species'
 import { BIOME_INTRO } from '@/game/biomeInfo'
 import { BIOME_NAMES, type Biome } from '@/game/sim/terrain'
 import { useGameStore } from '@/stores/game'
+import { partStyle, type HudPart } from '@/game/hudLayout'
 import UiIcon from './UiIcon.vue'
 
 const props = defineProps<{ game: Game; isTouch: boolean }>()
 const store = useGameStore()
+const part = (id: HudPart) => partStyle(store.settings.layout, id)
 const sonar = useTemplateRef<HTMLCanvasElement>('sonar')
 const isDev = import.meta.env.DEV
 
@@ -157,7 +159,7 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
     </div>
 
     <!-- 狀態資訊保持緊湊，避免遮住遊戲視野。 -->
-    <section class="status">
+    <section class="status" data-part="status" :style="part('status')">
       <div class="top">
         <span class="size"
           ><b class="num">{{ sizeText }}</b
@@ -245,10 +247,12 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
     </section>
 
     <!-- 右上：雷達 -->
-    <div class="radar-tools"><canvas ref="sonar" class="sonar" /><slot /></div>
+    <div class="radar-tools" data-part="radar" :style="part('radar')">
+      <canvas ref="sonar" class="sonar" /><slot />
+    </div>
 
     <!-- 左側：深度計 -->
-    <div class="gauge" aria-hidden="true">
+    <div class="gauge" aria-hidden="true" data-part="gauge" :style="part('gauge')">
       <div class="rail">
         <i v-for="t in ticks" :key="t" class="tick" :style="{ top: t + '%' }" />
         <div class="marker" :style="{ top: depthPct + '%' }">
@@ -258,7 +262,11 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
     </div>
 
     <!-- 上方中間：提示 -->
-    <div class="center-stack">
+    <div class="center-stack" data-part="notices" :style="part('notices')">
+      <!-- 調整介面時，沒有提示也要有東西可以拖 -->
+      <div v-if="store.editingLayout" class="pill tip">
+        <UiIcon name="compass" :size="16" />提示訊息會出現在這裡
+      </div>
       <div
         v-if="banner"
         :key="'b' + banner.id"
