@@ -66,6 +66,14 @@ export const LEGEND_RULES: readonly LegendRule[] = [
     omen: '海面上的月光好亮，遠方傳來一段很低、很長的歌聲',
   },
   {
+    key: 'legend-cave-wyrm',
+    biomes: ['undersea', 'cavern'],
+    minDepth: 400,
+    minLength: 1.5,
+    chance: 0.15,
+    omen: '洞裡的水滴聲忽然全停了……黑暗深處，有什麼很長很長的東西在呼吸',
+  },
+  {
     key: 'legend-abyss-mother',
     biomes: ['hadal'],
     minDepth: 2500,

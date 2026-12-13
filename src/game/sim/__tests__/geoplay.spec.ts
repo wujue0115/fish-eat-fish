@@ -7,7 +7,8 @@ import { mulberry32 } from '../math'
 import { springsIn } from '../oxygen'
 import { relicsIn } from '../relics'
 import { caveBiomeAt, caveDarkness, inCave, setMapSeed, waterSpan } from '../terrain'
-import { World, type PlayerInput } from '../world'
+import { SPECIES } from '../species'
+import { World, type PlayerInput, type WorldEvent } from '../world'
 
 /** 離出生點最近的洞窟系統。 */
 function firstSystem(): CaveSystem {
@@ -105,6 +106,37 @@ describe('新洞窟可以游', () => {
       hoards += hoardsIn(sys.x0, sys.x1).filter((h) => h.id >= 1_000_000).length
     }
     expect(hoards).toBeGreaterThan(0)
+  })
+
+  it('很深的大洞室裡，洞淵之主會先有預兆，再從黑暗裡游出來', () => {
+    setMapSeed(0)
+    const hall = systemsIn(-40000, 40000)
+      .flatMap((s) => s.nodes)
+      .find(
+        (n) =>
+          n.room &&
+          n.y < -500 &&
+          ['undersea', 'cavern'].includes(caveBiomeAt(n.x, n.y) ?? '') &&
+          n.room.ry > 90,
+      )!
+    expect(hall).toBeDefined()
+    const world = new World(4, { targetPopulation: 0, targetItems: 0 })
+    const p = world.addPlayer('p1')
+    const input = new Map([['p1', { x: 0, y: 0, boost: false }]])
+    const ev: WorldEvent[] = []
+    for (let i = 0; i < 60 * 900 && !ev.some((e) => e.type === 'legend'); i++) {
+      p.x = p.px = hall.x
+      p.y = p.py = hall.y
+      p.size = 3.2
+      p.shield = 999
+      p.oxygen = 1
+      ev.push(...world.step(1 / 60, input))
+    }
+    const legend = ev.find((e) => e.type === 'legend')
+    expect(ev.some((e) => e.type === 'omen' && e.legend !== undefined)).toBe(true)
+    expect(legend && legend.type === 'legend' && SPECIES[legend.species]?.key).toBe(
+      'legend-cave-wyrm',
+    )
   })
 
   it('洞窟系統半路上的洞窟裡立著石碑，在洞底', () => {

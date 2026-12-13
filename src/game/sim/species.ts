@@ -3,6 +3,7 @@ import { realMotion } from './motion'
 import { CAVES } from './fauna/caves'
 import { CAVES_MORE } from './fauna/cavesMore'
 import { CAVE_HUNTERS } from './fauna/caveHunters'
+import { CAVE_GIANTS } from './fauna/caveGiants'
 import { CEPHALOPODS } from './fauna/cephalopods'
 import { CETACEANS } from './fauna/cetaceans'
 import { CRUSTACEANS } from './fauna/crustaceans'
@@ -451,6 +452,7 @@ export const SPECIES: readonly Species[] = [
   ...WRECK_HOLD,
   ...CAVES_MORE,
   ...CAVE_HUNTERS,
+  ...CAVE_GIANTS,
 ].map(define)
 
 export function hasTrait(sp: Species, t: Trait): boolean {
