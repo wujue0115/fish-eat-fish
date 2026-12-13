@@ -39,10 +39,15 @@ import {
 interface Pose {
   yaw: number
   pitch: number
+  /** 平滑過的實際移動速度（公尺／秒）。 */
+  mvx: number
+  mvy: number
 }
 
 /** 一般魚種一次最多畫幾隻；玩家另外算。 */
 const CAPACITY = 240
+/** 模擬一步的時間（秒）：px、py 是上一步的位置。 */
+const SIM_STEP = 1 / 60
 
 interface SpeciesMesh {
   mesh: THREE.InstancedMesh
@@ -412,7 +417,7 @@ export class GameRenderer {
       this.lastFocus.x = this.lerpX(focusFish)
       this.lastFocus.y = this.lerpY(focusFish)
       this.lastFocus.size = focusFish.size
-      this.lastFocus.vx = focusFish.vx
+      this.lastFocus.vx = (focusFish.x - focusFish.px) / SIM_STEP
       // 發光藻的光慢慢亮起、快用完時慢慢暗下
       const glow = Math.max(Math.min(1, focusFish.glowTime / 3), focusFish.mods?.lamp ?? 0)
       this.lastFocus.glow =
@@ -510,7 +515,7 @@ export class GameRenderer {
       // 轉身時繞 y 軸轉半圈（先背對鏡頭再轉過來），看起來像真的掉頭；螃蟹永遠面向鏡頭橫著走
       let pose = this.poses.get(f.id)
       if (!pose) {
-        pose = { yaw: f.vx < 0 && !style.front ? Math.PI : 0, pitch: 0 }
+        pose = { yaw: f.vx < 0 && !style.front ? Math.PI : 0, pitch: 0, mvx: f.vx, mvy: f.vy }
         this.poses.set(f.id, pose)
       }
       // 掉頭要一點時間（小魚快一點，大魚慢慢轉）
@@ -524,11 +529,18 @@ export class GameRenderer {
       // 在空中時身體完全順著拋物線轉，水裡則限制在比較平的角度
       const air = f.playerId !== null && isAirborne(f)
       const maxPitch = air ? 1.45 : style.maxPitch
+      // 抬頭低頭看的是這一步真的移動了多少：卡在岩壁的角落時，速度會在「往牆裡推」和
+      // 「被牆擋住歸零」之間每一步來回跳，用速度算的話魚會一直抖
+      // 沿著陡壁一步滑上去、一步被擋住時，實際的移動也是一頓一頓的：平滑大約 0.1 秒
+      const ks = 1 - Math.exp(-dt * 10)
+      pose.mvx += (clamp((f.x - f.px) / SIM_STEP, -40, 40) - pose.mvx) * ks
+      pose.mvy += (clamp((f.y - f.py) / SIM_STEP, -40, 40) - pose.mvy) * ks
+      const { mvx, mvy } = pose
       // 游得慢的時候身體不會跟著速度方向大角度抬頭低頭
-      const spd = Math.hypot(f.vx, f.vy)
+      const spd = Math.hypot(mvx, mvy)
       const settle = air ? 1 : Math.min(1, spd / (0.3 + f.size * 1.5))
       const targetPitch =
-        clamp(Math.atan2(f.vy, Math.max(Math.abs(f.vx), 0.05)), -maxPitch, maxPitch) * settle
+        clamp(Math.atan2(mvy, Math.max(Math.abs(mvx), 0.05)), -maxPitch, maxPitch) * settle
       // 上下轉向有角速度上限：從朝上轉到朝下要將近一秒，不會一瞬間翻過去
       const pitchRate = air ? 8 : 1.2 + 0.8 / Math.sqrt(f.size)
       const dp = targetPitch - pose.pitch
@@ -576,7 +588,8 @@ export class GameRenderer {
         haloN++
       }
 
-      const speed = Math.hypot(f.vx, f.vy)
+      // 擺尾的快慢也看真的移動的速度（卡在牆角時不會一下快一下慢）
+      const speed = Math.hypot(pose.mvx, pose.mvy)
       const p =
         (this.phases.get(f.id) ?? Math.random() * 10) +
         (dt * (4 + speed * 1.6)) / Math.sqrt(Math.max(0.3, f.size))
