@@ -1,0 +1,711 @@
+import { clamp, lerp, smoothstep } from './math'
+import { biomeAt, getMapSeed, seabedY, terrainHash, terrainNoise, type Biome } from './terrain'
+
+/**
+ * 地質（新一代地形，目前只在地圖上預覽）：海床上凸起的岩體，以及地底的洞窟網路。
+ *
+ * 地形用一個 2D 的「岩石距離場」描述：負的是岩石，正的是水，絕對值大約是到岩壁的距離。
+ * 它由三層合成：海床（高度場）∪ 凸起的岩體（礁丘、岩脊、尖塔、海丘）− 洞窟（通道與洞室）。
+ * 所以岩體可以有懸垂的岩簷，洞窟可以有岔路、迴圈、死路，洞口可以開在岩丘側面、頂上的天窗、
+ * 陡坡或藍洞、海溝的壁上。全部由地圖種子決定，走多遠都能即時算出來。
+ */
+
+// ---------------------------------------------------------------- 凸起的岩體
+
+export type OutcropKind = 'bommie' | 'ridge' | 'pinnacle' | 'knoll'
+
+export interface Lobe {
+  x: number
+  y: number
+  rx: number
+  ry: number
+}
+
+export interface Outcrop {
+  id: number
+  kind: OutcropKind
+  /** 中心 x、底部（海床）高度、頂端高度。 */
+  x: number
+  base: number
+  top: number
+  /** 半寬（底部附近）。 */
+  w: number
+  lobes: readonly Lobe[]
+  /** 範圍（含雜訊的餘裕）。 */
+  x0: number
+  x1: number
+  y0: number
+  y1: number
+}
+
+/** 每一格最多一個岩體。 */
+export const OUTCROP_CELL = 160
+/** 出生點附近不放：新手一開始不會卡在岩石中間。 */
+const SPAWN_CLEAR = 140
+/** 岩體頂端離海面至少這麼深（露出水面就是島了，先不做）。 */
+const SURFACE_CLEAR = 3
+
+/** 每種生態域有岩體的機率。 */
+const OUTCROP_CHANCE: Partial<Record<Biome, number>> = {
+  reef: 0.75,
+  rocky: 0.8,
+  kelp: 0.6,
+  wreck: 0.3,
+  meadow: 0.25,
+  sand: 0.2,
+  ice: 0.5,
+  slope: 0.35,
+  sponge: 0.4,
+  coldcoral: 0.5,
+  plain: 0.2,
+  vents: 0.35,
+  seep: 0.25,
+  hadal: 0.1,
+}
+
+let cacheSeed = NaN
+const outcropCache = new Map<number, Outcrop | null>()
+const systemCache = new Map<number, CaveSystem | null>()
+
+function checkSeed(): void {
+  const s = getMapSeed()
+  if (s === cacheSeed) return
+  cacheSeed = s
+  outcropCache.clear()
+  systemCache.clear()
+}
+
+/** 第 c 格的岩體。 */
+export function outcropInCell(c: number): Outcrop | null {
+  checkSeed()
+  const hit = outcropCache.get(c)
+  if (hit !== undefined) return hit
+  const out = makeOutcrop(c)
+  if (outcropCache.size > 6000) outcropCache.clear()
+  outcropCache.set(c, out)
+  return out
+}
+
+function makeOutcrop(c: number): Outcrop | null {
+  const h = (k: number) => terrainHash(c, k, 910)
+  const x = (c + 0.25 + h(0) * 0.5) * OUTCROP_CELL
+  if (Math.abs(x) < SPAWN_CLEAR) return null
+  const biome = biomeAt(x)
+  if (h(1) > (OUTCROP_CHANCE[biome] ?? 0)) return null
+  const depth = -seabedY(x)
+  const shallow = depth < 150
+  const r = h(2)
+  const kind: OutcropKind = shallow
+    ? r < 0.6
+      ? 'bommie'
+      : r < 0.9
+        ? 'ridge'
+        : 'pinnacle'
+    : r < 0.65
+      ? 'knoll'
+      : 'pinnacle'
+  let w: number
+  let tall: number
+  switch (kind) {
+    case 'bommie':
+      w = 5 + h(3) * 7
+      tall = 4 + h(4) * 8
+      break
+    case 'ridge':
+      w = 15 + h(3) * 15
+      tall = 3 + h(4) * 6
+      break
+    case 'pinnacle':
+      w = 4 + h(3) * 5
+      tall = (shallow ? 12 : 25) + h(4) * (shallow ? 18 : 45)
+      break
+    case 'knoll':
+      w = 30 + h(3) * 50
+      tall = 20 + h(4) * 40
+      break
+  }
+  // 底部取兩側較低的海床，岩體才不會懸在斜坡上
+  // 高度從中心的海床算起；斜坡上下坡那側另外補一塊「腳」，岩體才不會懸空或整個埋進上坡
+  const base = seabedY(x)
+  const low = Math.min(seabedY(x - w), base, seabedY(x + w))
+  const top = Math.min(base + tall, -SURFACE_CLEAR)
+  tall = top - base
+  if (tall < 2.5) return null
+  // 幾個橢圓疊成的形狀：底部埋進海床；礁丘上寬下窄（像蘑菇），底下就有岩簷
+  const lobes: Lobe[] = []
+  const n = kind === 'ridge' ? 5 : kind === 'knoll' ? 6 : 3 + Math.floor(h(5) * 2)
+  for (let i = 0; i < n; i++) {
+    const t = n === 1 ? 0.5 : i / (n - 1)
+    const hk = (k: number) => h(20 + i * 7 + k)
+    if (kind === 'pinnacle') {
+      // 尖塔：一節一節往上縮
+      const ry = tall / n
+      lobes.push({
+        x: x + (hk(0) - 0.5) * w * 0.4,
+        y: base + ry * (i + 0.5),
+        rx: w * lerp(1, 0.45, t) * (0.85 + hk(1) * 0.3),
+        ry: ry * 0.75,
+      })
+    } else if (kind === 'bommie') {
+      // 頂上那一團最寬
+      const up = i === n - 1
+      lobes.push({
+        x: x + (hk(0) - 0.5) * w * 0.6,
+        y: up ? top - tall * 0.3 : base + tall * (0.15 + t * 0.4),
+        rx: up ? w * (1.05 + hk(1) * 0.25) : w * (0.55 + hk(1) * 0.3),
+        ry: up ? tall * 0.32 : tall * 0.45,
+      })
+    } else {
+      // 岩脊、海丘：沿著寬度排開，中間最高
+      const along = (t - 0.5) * 2
+      const k = 1 - along * along * 0.6
+      lobes.push({
+        x: x + along * w * 0.7,
+        y: base + tall * 0.5 * k,
+        rx: w * (0.35 + hk(1) * 0.2),
+        ry: tall * 0.55 * k,
+      })
+    }
+  }
+  if (low < base - 1) lobes.push({ x, y: (low + base) / 2, rx: w * 0.9, ry: (base - low) / 2 + 2 })
+  let x0 = Infinity
+  let x1 = -Infinity
+  for (const l of lobes) {
+    x0 = Math.min(x0, l.x - l.rx)
+    x1 = Math.max(x1, l.x + l.rx)
+  }
+  const pad = 3
+  return {
+    id: c,
+    kind,
+    x,
+    base,
+    top,
+    w,
+    lobes,
+    x0: x0 - pad,
+    x1: x1 + pad,
+    y0: low - 6,
+    y1: top + pad,
+  }
+}
+
+/** [x0, x1] 範圍裡的岩體。 */
+export function outcropsIn(x0: number, x1: number): Outcrop[] {
+  const out: Outcrop[] = []
+  for (let c = Math.floor(x0 / OUTCROP_CELL) - 1; c <= Math.floor(x1 / OUTCROP_CELL) + 1; c++) {
+    const o = outcropInCell(c)
+    if (o && o.x1 >= x0 && o.x0 <= x1) out.push(o)
+  }
+  return out
+}
+
+/** 橢圓的近似距離（負的在裡面）。 */
+function ellipse(x: number, y: number, l: Lobe): number {
+  return (Math.hypot((x - l.x) / l.rx, (y - l.y) / l.ry) - 1) * Math.min(l.rx, l.ry)
+}
+
+/** 平滑的聯集：接縫是圓的。 */
+function smin(a: number, b: number, k: number): number {
+  const h = clamp(0.5 + (0.5 * (b - a)) / k, 0, 1)
+  return b + (a - b) * h - k * h * (1 - h)
+}
+
+/** 岩體的距離（負的在岩石裡）。 */
+function outcropSdf(o: Outcrop, x: number, y: number): number {
+  const wx = x + terrainNoise(x * 0.09, y * 0.09, 921) * 1.4
+  const wy = y + terrainNoise(x * 0.09 + 50, y * 0.09, 922) * 1.4
+  let d = Infinity
+  const k = Math.max(1.5, o.w * 0.25)
+  for (const l of o.lobes) d = d === Infinity ? ellipse(wx, wy, l) : smin(d, ellipse(wx, wy, l), k)
+  return d + terrainNoise(x * 0.35, y * 0.35, 923) * 0.35
+}
+
+// ---------------------------------------------------------------- 洞窟網路
+
+export type EntranceKind = 'side' | 'skylight' | 'wall' | 'pit'
+export type RoomKind = 'room' | 'crystal' | 'cavern' | 'undersea'
+
+export interface CaveNode {
+  id: number
+  kind: 'entrance' | 'room' | 'deadend'
+  x: number
+  y: number
+  entrance?: EntranceKind
+  room?: { kind: RoomKind; rx: number; ry: number }
+  /** 入口開在哪個岩體上（沒有就是 -1）。 */
+  outcrop: number
+}
+
+/** 通道的一小段：膠囊（兩端半徑可以不同）。 */
+export interface Seg {
+  ax: number
+  ay: number
+  bx: number
+  by: number
+  r0: number
+  r1: number
+}
+
+export interface CaveEdge {
+  a: number
+  b: number
+  /** 這條通道是第幾段到第幾段（在 segs 裡）。 */
+  from: number
+  to: number
+}
+
+export interface CaveSystem {
+  id: number
+  x0: number
+  x1: number
+  y0: number
+  y1: number
+  nodes: CaveNode[]
+  edges: CaveEdge[]
+  segs: Seg[]
+  /** 32 m 一格的加速格子：格子 → 會影響這格的段。 */
+  grid: Map<number, number[]>
+}
+
+/** 每 3 km 一格，最多一個洞窟系統。 */
+export const SYSTEM_CELL = 3000
+const GRID = 32
+/** 通道和洞室上方至少留這麼厚的岩石。 */
+const ROOF_MIN = 5
+
+export function systemInCell(c: number): CaveSystem | null {
+  checkSeed()
+  const hit = systemCache.get(c)
+  if (hit !== undefined) return hit
+  const sys = makeSystem(c)
+  if (systemCache.size > 200) systemCache.clear()
+  systemCache.set(c, sys)
+  return sys
+}
+
+/** [x0, x1] 範圍裡的洞窟系統。 */
+export function systemsIn(x0: number, x1: number): CaveSystem[] {
+  const out: CaveSystem[] = []
+  for (let c = Math.floor(x0 / SYSTEM_CELL) - 1; c <= Math.floor(x1 / SYSTEM_CELL) + 1; c++) {
+    const s = systemInCell(c)
+    if (s && s.x1 >= x0 && s.x0 <= x1) out.push(s)
+  }
+  return out
+}
+
+/** 一段範圍裡最低的海床。 */
+function minSeabed(x0: number, x1: number): number {
+  let m = Infinity
+  for (let x = x0; x <= x1; x += 4) m = Math.min(m, seabedY(x))
+  return Math.min(m, seabedY(x1))
+}
+
+/** 找一處陡坡（藍洞壁、海溝壁、大陸坡）：回傳坡上的點與往岩石裡的方向。 */
+function findWall(
+  x0: number,
+  x1: number,
+  pick: number,
+): { x: number; y: number; into: number } | null {
+  const found: { x: number; y: number; into: number }[] = []
+  for (let x = x0; x <= x1; x += 6) {
+    const a = seabedY(x - 3)
+    const b = seabedY(x + 3)
+    const slope = (b - a) / 6
+    // 坡度大於 1（45°）、深度至少 25 m 才算壁
+    if (Math.abs(slope) < 1 || seabedY(x) > -25) continue
+    if (found.length && x - found[found.length - 1]!.x < 60) continue
+    found.push({ x, y: seabedY(x), into: slope > 0 ? 1 : -1 })
+  }
+  return found.length ? found[Math.floor(pick * found.length)]! : null
+}
+
+function makeSystem(c: number): CaveSystem | null {
+  const h = (k: number) => terrainHash(c, k, 940)
+  if (h(0) > 0.6) return null
+  const span = 900 + h(1) * 1300
+  const x0 = c * SYSTEM_CELL + 150 + h(2) * (SYSTEM_CELL - span - 300)
+  const x1 = x0 + span
+  if (x1 > -600 && x0 < 600) return null
+  const nodes: CaveNode[] = []
+  const add = (n: Omit<CaveNode, 'id'>): CaveNode => {
+    const node = { ...n, id: nodes.length }
+    nodes.push(node)
+    return node
+  }
+
+  // 洞室：埋在地下，上面至少留 ROOF_MIN 的岩石；越往系統中間越深
+  const nRooms = 2 + Math.floor(h(3) * 4)
+  for (let i = 0; i < nRooms; i++) {
+    const hk = (k: number) => h(10 + i * 9 + k)
+    const x = lerp(x0 + span * 0.12, x1 - span * 0.12, (i + 0.2 + hk(0) * 0.6) / nRooms)
+    const big = span > 1400 && i === Math.floor(nRooms / 2) && hk(1) < 0.25
+    const kind: RoomKind = big
+      ? 'undersea'
+      : hk(2) < 0.3
+        ? 'crystal'
+        : hk(2) < 0.6
+          ? 'cavern'
+          : 'room'
+    const rx = big ? 120 + hk(3) * 120 : kind === 'cavern' ? 30 + hk(3) * 30 : 12 + hk(3) * 18
+    const ry = big ? 35 + hk(4) * 35 : kind === 'cavern' ? 14 + hk(4) * 12 : 7 + hk(4) * 8
+    const ground = minSeabed(x - rx, x + rx)
+    const sink =
+      10 + hk(5) * (40 + Math.min(200, -ground * 0.4)) * Math.sin(((i + 0.5) / nRooms) * Math.PI)
+    add({ kind: 'room', x, y: ground - ROOF_MIN - ry - sink, room: { kind, rx, ry }, outcrop: -1 })
+  }
+
+  // 洞口：2～4 個，種類盡量不同；優先開在岩體側面和陡坡上
+  const wantEntrances = 2 + Math.floor(h(4) * 3)
+  // 洞口只開在夠大的岩體上：太小的礁丘一挖就空了
+  const outcrops = outcropsIn(x0, x1).filter((o) => o.top - o.base >= 8 && o.w >= 6)
+  const wall = findWall(x0, x1, h(5))
+  const kinds: EntranceKind[] = []
+  if (outcrops.length) kinds.push('side')
+  if (wall) kinds.push('wall')
+  kinds.push(outcrops.length && h(6) < 0.5 ? 'skylight' : 'pit')
+  while (kinds.length < wantEntrances)
+    kinds.push(h(7 + kinds.length) < 0.5 && outcrops.length ? 'side' : 'skylight')
+  const used = new Set<number>()
+  for (let i = 0; i < Math.min(wantEntrances, kinds.length); i++) {
+    const kind = kinds[i]!
+    const hk = (k: number) => h(80 + i * 5 + k)
+    if (kind === 'wall' && wall) {
+      add({
+        kind: 'entrance',
+        entrance: 'wall',
+        x: wall.x - wall.into * 3,
+        y: wall.y + 2,
+        outcrop: -1,
+      })
+      continue
+    }
+    if ((kind === 'side' || kind === 'skylight') && outcrops.length) {
+      // 天窗只開在頂部夠寬的岩體上，細尖塔一挖就空了
+      const free = outcrops.filter(
+        (o) => !used.has(o.id) && (kind === 'side' || o.kind !== 'pinnacle'),
+      )
+      const o = free.length ? free[Math.floor(hk(0) * free.length)]! : null
+      if (o) {
+        used.add(o.id)
+        if (kind === 'side') {
+          const side = hk(1) < 0.5 ? -1 : 1
+          const y = o.base + (o.top - o.base) * (0.2 + hk(2) * 0.2) + 2
+          add({
+            kind: 'entrance',
+            entrance: 'side',
+            x: side > 0 ? o.x1 + 2 : o.x0 - 2,
+            y,
+            outcrop: o.id,
+          })
+        } else {
+          add({
+            kind: 'entrance',
+            entrance: 'skylight',
+            x: o.x + (hk(1) - 0.5) * o.w * 0.4,
+            y: o.top + 3,
+            outcrop: o.id,
+          })
+        }
+        continue
+      }
+    }
+    // 平地上的坑或天窗：避開岩體，不要把礁丘挖空
+    let x = lerp(x0 + 40, x1 - 40, hk(3))
+    for (let tries = 1; tries <= 8 && outcropsIn(x - 15, x + 15).length; tries++)
+      x = lerp(x0 + 40, x1 - 40, (hk(3) + tries * 0.137) % 1)
+    add({
+      kind: 'entrance',
+      entrance: kind === 'skylight' ? 'skylight' : 'pit',
+      x,
+      y: seabedY(x) + 3,
+      outcrop: -1,
+    })
+  }
+
+  // 死路：從洞室往旁邊伸出去一小段，盡頭藏東西
+  const rooms = nodes.filter((n) => n.kind === 'room')
+  const nDead = 1 + Math.floor(h(8) * 3)
+  for (let i = 0; i < nDead; i++) {
+    const hk = (k: number) => h(120 + i * 5 + k)
+    const from = rooms[Math.floor(hk(0) * rooms.length)]!
+    const dx = (hk(1) < 0.5 ? -1 : 1) * (60 + hk(2) * 100)
+    const x = from.x + dx
+    const ground = minSeabed(x - 10, x + 10)
+    const y = Math.min(from.y + (hk(3) - 0.5) * 60, ground - ROOF_MIN - 8)
+    add({ kind: 'deadend', x, y, outcrop: -1 })
+  }
+
+  // 連線：洞室之間用最小生成樹連起來，再多一條形成迴圈；每個洞口接到最近的洞室；死路接回它的洞室
+  const pairs: [number, number][] = []
+  const inTree = new Set([rooms[0]!.id])
+  while (inTree.size < rooms.length) {
+    let best: [number, number] | null = null
+    let bestD = Infinity
+    for (const a of rooms) {
+      if (!inTree.has(a.id)) continue
+      for (const b of rooms) {
+        if (inTree.has(b.id)) continue
+        const d = Math.hypot(a.x - b.x, (a.y - b.y) * 2)
+        if (d < bestD) {
+          bestD = d
+          best = [a.id, b.id]
+        }
+      }
+    }
+    pairs.push(best!)
+    inTree.add(best![1])
+  }
+  if (rooms.length >= 3 && h(9) < 0.7) {
+    const a = rooms[0]!
+    const b = rooms[rooms.length - 1]!
+    if (!pairs.some(([p, q]) => (p === a.id && q === b.id) || (p === b.id && q === a.id)))
+      pairs.push([a.id, b.id])
+  }
+  for (const e of nodes.filter((n) => n.kind === 'entrance')) {
+    let best = rooms[0]!
+    for (const r of rooms) if (Math.abs(r.x - e.x) < Math.abs(best.x - e.x)) best = r
+    pairs.push([e.id, best.id])
+  }
+  nodes.forEach((n, i) => {
+    if (n.kind !== 'deadend') return
+    let best = rooms[0]!
+    for (const r of rooms)
+      if (Math.hypot(r.x - n.x, r.y - n.y) < Math.hypot(best.x - n.x, best.y - n.y)) best = r
+    pairs.push([best.id, i])
+  })
+
+  const sys: CaveSystem = {
+    id: c,
+    x0,
+    x1,
+    y0: 0,
+    y1: 0,
+    nodes,
+    edges: [],
+    segs: [],
+    grid: new Map(),
+  }
+  pairs.forEach(([a, b], k) => tunnel(sys, nodes[a]!, nodes[b]!, c * 100 + k))
+  index(sys)
+  return sys
+}
+
+/** 洞口往裡面的頭幾個轉折點：側面先水平鑽進岩體再往下，天窗直直往下，坑斜斜往下。 */
+function entranceLegs(n: CaveNode): [number, number][] {
+  const pts: [number, number][] = [[n.x, n.y]]
+  switch (n.entrance) {
+    case 'side': {
+      const o = outcropInCell(n.outcrop)
+      const cx = o ? o.x : n.x
+      const base = o ? o.base : seabedY(n.x)
+      pts.push([cx, n.y], [cx, base - ROOF_MIN - 8])
+      break
+    }
+    case 'skylight': {
+      const base = seabedY(n.x)
+      pts.push([n.x, base - ROOF_MIN - 10])
+      break
+    }
+    case 'wall': {
+      const into = seabedY(n.x + 3) > seabedY(n.x - 3) ? 1 : -1
+      pts.push([n.x + into * 25, n.y - 4])
+      break
+    }
+    default:
+      pts.push([n.x, seabedY(n.x) - 8], [n.x + 18, seabedY(n.x) - ROOF_MIN - 12])
+  }
+  return pts
+}
+
+/** 在兩個節點之間挖一條彎彎曲曲的通道，加進系統的 segs。 */
+function tunnel(sys: CaveSystem, a: CaveNode, b: CaveNode, salt: number): void {
+  const from = sys.segs.length
+  const head = a.kind === 'entrance' ? entranceLegs(a) : [[a.x, a.y] as [number, number]]
+  const tail = b.kind === 'entrance' ? entranceLegs(b).reverse() : [[b.x, b.y] as [number, number]]
+  const radius = 2.5 + terrainHash(salt, 1, 950) * 3
+  /** 洞口那一段的半徑：開在岩體上時不能比岩體粗，不然整塊被挖空。 */
+  const doorR = (n: CaveNode) => {
+    const o = n.outcrop >= 0 ? outcropInCell(n.outcrop) : null
+    if (!o) return radius * 1.1
+    return Math.min(radius * 1.1, Math.max(1.8, Math.min(o.top - o.base, o.w * 2) * 0.22))
+  }
+  let px = head[0]![0]
+  let py = head[0]![1]
+  let pr = a.kind === 'entrance' ? doorR(a) : radius
+  const push = (x: number, y: number, r: number) => {
+    sys.segs.push({ ax: px, ay: py, bx: x, by: y, r0: pr, r1: r })
+    px = x
+    py = y
+    pr = r
+  }
+  // 洞口那幾段：直的
+  for (let i = 1; i < head.length; i++) {
+    const [x, y] = head[i]!
+    const n = Math.max(1, Math.ceil(Math.hypot(x - px, y - py) / 6))
+    const sx = px
+    const sy = py
+    for (let j = 1; j <= n; j++) push(lerp(sx, x, j / n), lerp(sy, y, j / n), doorR(a))
+  }
+  // 中間那段：蜿蜒、粗細變化，而且要埋在地下
+  const [ex, ey] = tail[0]!
+  const sx = px
+  const sy = py
+  const len = Math.hypot(ex - sx, ey - sy)
+  const n = Math.max(2, Math.ceil(len / 6))
+  const nxp = -(ey - sy) / (len || 1)
+  const nyp = (ex - sx) / (len || 1)
+  const wobble = Math.min(len * 0.18, 45)
+  for (let j = 1; j <= n; j++) {
+    const t = j / n
+    const bend = terrainNoise(t * 3.2, salt * 0.17, 951) * wobble * Math.sin(Math.PI * t)
+    let x = lerp(sx, ex, t) + nxp * bend
+    let y = lerp(sy, ey, t) + nyp * bend
+    // 偶爾收成窄縫
+    const pinch = smoothstep(0.55, 0.8, terrainNoise(t * 5, salt * 0.31, 952))
+    const r = radius * (1 + terrainNoise(t * 7, salt * 0.23, 953) * 0.3) * lerp(1, 0.45, pinch)
+    const ground = seabedY(x)
+    const lim = ground - ROOF_MIN - r
+    if (y > lim) y = lim
+    x = clamp(x, sys.x0 - 200, sys.x1 + 200)
+    push(x, y, r)
+  }
+  for (let i = 1; i < tail.length; i++) {
+    const [x, y] = tail[i]!
+    const m = Math.max(1, Math.ceil(Math.hypot(x - px, y - py) / 6))
+    const qx = px
+    const qy = py
+    for (let j = 1; j <= m; j++)
+      push(lerp(qx, x, j / m), lerp(qy, y, j / m), b.kind === 'entrance' ? doorR(b) : radius * 1.1)
+  }
+  sys.edges.push({ a: a.id, b: b.id, from, to: sys.segs.length })
+}
+
+/** 建加速格子與範圍。 */
+function index(sys: CaveSystem): void {
+  let y0 = Infinity
+  let y1 = -Infinity
+  let x0 = Infinity
+  let x1 = -Infinity
+  const touch = (gx0: number, gx1: number, gy0: number, gy1: number, i: number) => {
+    for (let gx = gx0; gx <= gx1; gx++)
+      for (let gy = gy0; gy <= gy1; gy++) {
+        const key = gx * 100003 + gy
+        let l = sys.grid.get(key)
+        if (!l) sys.grid.set(key, (l = []))
+        l.push(i)
+      }
+  }
+  sys.segs.forEach((s, i) => {
+    const pad = Math.max(s.r0, s.r1) + 8
+    const a = Math.min(s.ax, s.bx) - pad
+    const b = Math.max(s.ax, s.bx) + pad
+    const c = Math.min(s.ay, s.by) - pad
+    const d = Math.max(s.ay, s.by) + pad
+    x0 = Math.min(x0, a)
+    x1 = Math.max(x1, b)
+    y0 = Math.min(y0, c)
+    y1 = Math.max(y1, d)
+    touch(Math.floor(a / GRID), Math.floor(b / GRID), Math.floor(c / GRID), Math.floor(d / GRID), i)
+  })
+  // 洞室用負的編號登記：-(節點編號 + 1)
+  sys.nodes.forEach((n) => {
+    if (!n.room) return
+    const pad = 8
+    const a = n.x - n.room.rx - pad
+    const b = n.x + n.room.rx + pad
+    const c = n.y - n.room.ry - pad
+    const d = n.y + n.room.ry + pad
+    x0 = Math.min(x0, a)
+    x1 = Math.max(x1, b)
+    y0 = Math.min(y0, c)
+    y1 = Math.max(y1, d)
+    touch(
+      Math.floor(a / GRID),
+      Math.floor(b / GRID),
+      Math.floor(c / GRID),
+      Math.floor(d / GRID),
+      -(n.id + 1),
+    )
+  })
+  sys.x0 = x0
+  sys.x1 = x1
+  sys.y0 = y0
+  sys.y1 = y1
+}
+
+/** 洞窟的距離（負的在洞裡）；離所有通道都很遠時回傳一個大的正值。 */
+function systemSdf(sys: CaveSystem, x: number, y: number): number {
+  if (x < sys.x0 || x > sys.x1 || y < sys.y0 || y > sys.y1) return 50
+  // 洞壁的扭曲
+  const wx = x + terrainNoise(x * 0.06, y * 0.06, 961) * 1.6
+  const wy = y + terrainNoise(x * 0.06 + 70, y * 0.06, 962) * 1.6
+  const l = sys.grid.get(Math.floor(wx / GRID) * 100003 + Math.floor(wy / GRID))
+  if (!l) return 50
+  let d = 50
+  for (const i of l) {
+    let e: number
+    if (i < 0) {
+      const n = sys.nodes[-i - 1]!
+      const r = n.room!
+      // 洞室：底部平一點（地板）、頂上拱起
+      const ry = wy < n.y ? r.ry * 0.7 : r.ry
+      e = ellipse(wx, wy, { x: n.x, y: n.y, rx: r.rx, ry })
+    } else {
+      const s = sys.segs[i]!
+      const dx = s.bx - s.ax
+      const dy = s.by - s.ay
+      const t = clamp(((wx - s.ax) * dx + (wy - s.ay) * dy) / (dx * dx + dy * dy || 1), 0, 1)
+      e = Math.hypot(wx - s.ax - dx * t, wy - s.ay - dy * t) - lerp(s.r0, s.r1, t)
+    }
+    d = smin(d, e, 3)
+  }
+  return d + terrainNoise(x * 0.25, y * 0.25, 963) * 0.5
+}
+
+// ---------------------------------------------------------------- 合成
+
+/**
+ * 岩石距離場：負的是岩石、正的是水（海面以上不管）。
+ * 海床 ∪ 岩體，再挖掉洞窟。
+ */
+export function rockSdf(x: number, y: number): number {
+  let d = y - seabedY(x)
+  for (const o of outcropsNear(x)) {
+    if (x < o.x0 || x > o.x1 || y < o.y0 || y > o.y1) continue
+    d = smin(d, outcropSdf(o, x, y), 1.5)
+  }
+  for (const s of systemsNear(x)) {
+    const cave = systemSdf(s, x, y)
+    if (cave < 10) d = Math.max(d, -cave)
+  }
+  return d
+}
+
+const nearOut: Outcrop[] = []
+function outcropsNear(x: number): Outcrop[] {
+  nearOut.length = 0
+  const c = Math.floor(x / OUTCROP_CELL)
+  for (let k = c - 1; k <= c + 1; k++) {
+    const o = outcropInCell(k)
+    if (o) nearOut.push(o)
+  }
+  return nearOut
+}
+
+const nearSys: CaveSystem[] = []
+function systemsNear(x: number): CaveSystem[] {
+  nearSys.length = 0
+  const c = Math.floor(x / SYSTEM_CELL)
+  for (let k = c - 1; k <= c + 1; k++) {
+    const s = systemInCell(k)
+    if (s && x >= s.x0 && x <= s.x1) nearSys.push(s)
+  }
+  return nearSys
+}
+
+/** 某點在不在新洞窟網路裡（洞窟距離為負，而且在地下）。 */
+export function inGeoCave(x: number, y: number): boolean {
+  for (const s of systemsNear(x)) if (systemSdf(s, x, y) < 0) return true
+  return false
+}

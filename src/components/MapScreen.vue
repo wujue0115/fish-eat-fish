@@ -14,6 +14,7 @@ import {
 import { PHENOMENON_INFO } from '@/game/sim/phenomena'
 import { useGameStore } from '@/stores/game'
 import { cellKey, keyCol, keyRow } from '@/game/explore'
+import { drawGeoPreview, geoPreviewDepth } from '@/game/geoPreview'
 import UiIcon from './UiIcon.vue'
 
 /**
@@ -91,7 +92,17 @@ const cx = ref(view.cx)
 const span = ref(view.span)
 
 /** 探索過的地方最深到哪裡（決定縱軸的範圍）。 */
-const maxDepth = Math.max(60, -props.data.player.y + 20, (deepestRow + 1) * props.data.cell) * 1.1
+const exploredDepth =
+  Math.max(60, -props.data.player.y + 20, (deepestRow + 1) * props.data.cell) * 1.1
+let maxDepth = exploredDepth
+
+/** 開發用：預覽新一代的地質（岩體與洞窟網路），不管探索迷霧。 */
+const isDev = import.meta.env.DEV
+const preview = ref(false)
+function togglePreview(): void {
+  preview.value = !preview.value
+  draw()
+}
 
 /** 深度換成畫面 y：開根號的刻度，淺海分得細，深溝也放得下。 */
 function depthToY(depth: number, top: number, h: number): number {
@@ -115,6 +126,9 @@ function draw(): void {
   const top = 18
   const h = H - top - 6
   const toX = (x: number) => ((x - cx.value) / span.value + 0.5) * W
+  maxDepth = preview.value
+    ? geoPreviewDepth(cx.value - span.value / 2, cx.value + span.value / 2)
+    : exploredDepth
   // 天空
   ctx.fillStyle = 'rgba(120, 190, 230, 0.18)'
   ctx.fillRect(0, 0, W, top)
@@ -128,7 +142,7 @@ function draw(): void {
   for (let px = 0; px < W; px += step) {
     const x = cx.value + (px / W - 0.5) * span.value
     const cell = Math.floor(x / props.data.cell)
-    if (!columns.has(cell)) {
+    if (!preview.value && !columns.has(cell)) {
       ctx.fillStyle = FOG
       ctx.fillRect(px, top, step, h + 6)
       continue
@@ -143,7 +157,7 @@ function draw(): void {
     ctx.fillStyle = BIOME_COLOR[biomeAt(x)]
     ctx.fillRect(px, sy - 1, step, 3)
     const col = column(x)
-    if (hasRoof(col)) {
+    if (!preview.value && hasRoof(col)) {
       const y0 = depthToY(-col.ceil, top, h)
       const y1 = depthToY(-col.floor, top, h)
       ctx.fillStyle = '#0d2a40'
@@ -151,6 +165,7 @@ function draw(): void {
       ctx.fillStyle = BIOME_COLOR[caveBiomeAt(x)]
       ctx.fillRect(px, y1 - 1, step, 2)
     }
+    if (preview.value) continue
     // 這一欄沒看過的深度蓋上一片黑：連續沒看過的格子合成一塊畫
     ctx.fillStyle = FOG
     let run = -1
@@ -168,6 +183,15 @@ function draw(): void {
       }
     }
   }
+  if (preview.value)
+    drawGeoPreview(ctx, {
+      W,
+      top,
+      h,
+      x0: cx.value - span.value / 2,
+      x1: cx.value + span.value / 2,
+      maxDepth,
+    })
   // 海面
   ctx.strokeStyle = 'rgba(220, 245, 255, 0.6)'
   ctx.lineWidth = 1
@@ -305,7 +329,8 @@ function onKey(e: KeyboardEvent): void {
   if (e.code === 'KeyM') {
     e.preventDefault()
     emit('close')
-  } else if (e.code === 'Equal' || e.code === 'NumpadAdd') zoom(1 / 1.3)
+  } else if (isDev && e.code === 'KeyG') togglePreview()
+  else if (e.code === 'Equal' || e.code === 'NumpadAdd') zoom(1 / 1.3)
   else if (e.code === 'Minus' || e.code === 'NumpadSubtract') zoom(1.3)
 }
 let observer: ResizeObserver | null = null
@@ -334,6 +359,16 @@ onBeforeUnmount(() => {
       <div class="tools">
         <button class="icon-btn" aria-label="放大" @click="zoom(1 / 1.3)">＋</button>
         <button class="icon-btn" aria-label="縮小" @click="zoom(1.3)">－</button>
+        <button
+          v-if="isDev"
+          class="icon-btn geo"
+          :class="{ on: preview }"
+          aria-label="地質預覽（開發用）"
+          title="地質預覽（G）"
+          @click="togglePreview"
+        >
+          地
+        </button>
         <button class="icon-btn" aria-label="回到我的位置" @click="locate">
           <UiIcon name="compass" :size="18" />
         </button>
@@ -356,7 +391,10 @@ onBeforeUnmount(() => {
       <span><i class="home" />出生點</span>
       <span><i class="relic" />遠古石碑</span>
       <span><i class="wonder" />自然奇景</span>
-      <span class="tip">沒去過的地方是黑的；游過去就會畫出來</span>
+      <span v-if="preview" class="tip"
+        >地質預覽：棕色是凸起的岩體、深藍是洞窟；綠點洞口（側／天／壁／坑）、白字洞室、金點死路</span
+      >
+      <span v-else class="tip">沒去過的地方是黑的；游過去就會畫出來</span>
     </div>
     <ul class="legend" aria-label="生態域">
       <li v-for="l in legend" :key="l.b" :class="{ unseen: !l.seen }">
@@ -405,6 +443,13 @@ h2 {
 .tools .icon-btn {
   font-size: 18px;
   font-weight: 700;
+}
+.tools .geo {
+  font-size: 14px;
+}
+.tools .geo.on {
+  background: var(--aqua);
+  color: #021018;
 }
 .chart {
   flex: 1;

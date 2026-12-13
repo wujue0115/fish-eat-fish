@@ -30,6 +30,14 @@ function hash2(ix: number, iz: number, salt: number): number {
 function valueNoise2(x: number, z: number, salt: number): number {
   return noiseRaw(x, z + mapSeed * 13.37, salt)
 }
+/** 加了地圖種子的格子雜湊（0..1），給其他地形模組用。 */
+export function terrainHash(ix: number, iz: number, salt: number): number {
+  return hash2(ix, iz, salt)
+}
+/** 加了地圖種子的平滑雜訊（-1..1），給其他地形模組用。 */
+export function terrainNoise(x: number, z: number, salt: number): number {
+  return valueNoise2(x, z, salt)
+}
 function fbm2(x: number, z: number, octaves: number, salt: number): number {
   return fbm2Raw(x, z + mapSeed * 13.37, octaves, salt)
 }
