@@ -20,7 +20,11 @@ import {
   whaleFallAt,
   getMapSeed,
   type Column,
+  GEO_BACK_Z,
+  inCave,
+  waterSpan,
 } from '../sim/terrain'
+import { systemAt, type CaveSystem } from '../sim/geo'
 import { Backdrop } from './backdrop'
 import {
   barrelSpongeGeometry,
@@ -147,6 +151,8 @@ type CaveProp =
   | 'tuft'
   | 'rock'
   | 'none'
+/** 新洞窟系統裡，一個區塊試著放幾個造景（有的位置不合適會跳過）。 */
+const GEO_PROPS_PER_CLUSTER = 40
 /** 每種洞窟一個區塊裡最多放幾個造景。 */
 const CAVE_PROP_COUNT: Readonly<Record<CaveBiome, number>> = {
   cave: 26,
@@ -1057,6 +1063,8 @@ export class Environment {
         this.caveProps(cx, x0, placeAt, pick)
         this.caveBoulders(cx, x0, placeAt)
       }
+      const sys = systemAt(x0)
+      if (sys) this.geoCaveProps(cx, x0, sys, placeAt, pick)
     }
     this.placeWrecks(cell, placeAt)
     // 鯨落：深海平原上的一具鯨魚骨骸
@@ -1230,6 +1238,100 @@ export class Environment {
       } else if (kindOf === 'rock') {
         const sc = 0.5 + r(3) * 0.8
         stand(k.rockPlain!, x, behind(sc, 1.4), sc, 1.2, 1, undefined, rot)
+      }
+    }
+  }
+
+  /**
+   * 新洞窟系統的造景：在這一段裡挑通道、洞窟的位置，找到那裡的洞底和洞頂，
+   * 依洞窟種類長出水晶、發光蕈、發光絲、鐘乳石、石筍，洞底散著貝殼和碎石。
+   * 岩壁是從遊玩平面直直往後擠出去的，所以背後的地板、洞頂和遊玩平面上一樣高。
+   */
+  private geoCaveProps(
+    cx: number,
+    x0: number,
+    sys: CaveSystem,
+    placeAt: (
+      kind: PropKind,
+      x: number,
+      y: number,
+      z: number,
+      scale: THREE.Vector3,
+      color?: THREE.Color,
+      rotY?: number,
+    ) => void,
+    pick: <T>(arr: readonly T[], t: number) => T,
+  ): void {
+    const k = this.kinds
+    const s = new THREE.Vector3()
+    const span: [number, number] = [0, 0]
+    // 這一段裡有水的高度：通道的中心線、洞窟的中心
+    const ys: number[] = []
+    const half = CLUSTER / 2 + 4
+    for (let i = 0; i < sys.segs.length; i += 2) {
+      const g = sys.segs[i]!
+      if (Math.abs(g.ax - x0) < half) ys.push(g.ay)
+    }
+    for (const n of sys.nodes)
+      if (n.room && Math.abs(n.x - x0) < n.room.rx) {
+        ys.push(n.y, n.y - n.room.ry * 0.5, n.y + n.room.ry * 0.4)
+      }
+    if (!ys.length) return
+    const back = GEO_BACK_Z + 0.6
+    for (let i = 0; i < GEO_PROPS_PER_CLUSTER; i++) {
+      const r = (j: number) => hash2(cx, i * 16 + j, 560 + mapSalt())
+      const x = x0 + (r(0) - 0.5) * CLUSTER
+      const y0 = ys[Math.floor(r(1) * ys.length)]!
+      const [lo, hi] = waterSpan(x, y0, span)
+      // 通到海面的（洞口）不放
+      if (hi >= 0 || !inCave(x, (lo + hi) / 2)) continue
+      const height = hi - lo
+      if (height < 2) continue
+      const biome = caveBiomeAt(x, (lo + hi) / 2)
+      const rot = r(4) * 6.28
+      const z = lerp(back, -1.2, r(2) * r(2))
+      const ice = biome === 'icecave' ? pick(ICE_COLORS, r(5)) : undefined
+      // 洞底散落的小東西：貝殼、碎石
+      if (r(12) < 0.18) {
+        if (r(13) < 0.6)
+          placeAt(k.shell!, x, lo + 0.05, Math.max(back, -0.8 - r(14) * 3), s.setScalar(0.5 + r(15) * 0.6), undefined, rot)
+        else
+          placeAt(k.rockPlain!, x, lo - 0.1, z, s.setScalar(0.3 + r(15) * 0.5), undefined, rot)
+        continue
+      }
+      const kindOf = CAVE_PROP_MIX[biome](r(3))
+      const variant = r(9) < 0.5
+      if (kindOf === 'stalactite' || kindOf === 'bell') {
+        const sc = Math.min(0.5 + r(6) * 0.9, (height * 0.15) / 2.4)
+        if (sc > 0.25) placeAt(variant ? k.stalactite! : k.stalactite2!, x, hi + 0.1, z, s.setScalar(sc), ice, rot)
+      } else if (kindOf === 'stalagmite') {
+        const big = biome === 'cavern' || biome === 'undersea' ? 2.2 : 1
+        const sc = Math.min((0.6 + r(6)) * big, (height * 0.3) / 2.4)
+        if (sc > 0.25) placeAt(variant ? k.stalagmite! : k.stalagmite2!, x, lo - 0.1, z, s.setScalar(sc), ice, rot)
+      } else if (kindOf === 'crystal') {
+        const big = biome === 'crystal' ? 2 : biome === 'icecave' ? 1.5 : 1
+        const sc = Math.min((0.7 + r(6) * 0.9) * big, (height * 0.35) / 2)
+        const color =
+          ice ?? (biome === 'glowcave' ? pick(GLOW_COLORS, r(5)) : pick(CRYSTAL_COLORS, r(5)))
+        if (sc > 0.25) {
+          placeAt(variant ? k.crystal! : k.crystal2!, x, lo - 0.1, z, s.setScalar(sc), color, rot)
+          this.glowSpots.push({ x, y: lo + sc * 1.2, z, color })
+        }
+      } else if (kindOf === 'mushroom' || kindOf === 'tuft') {
+        const tuft = kindOf === 'tuft'
+        const color = biome === 'glowcave' ? pick(GLOW_COLORS, r(5)) : pick(MUSHROOM_COLORS, r(5))
+        const n = 2 + Math.floor(r(8) * 3)
+        for (let j = 0; j < n; j++) {
+          const sc = Math.min(0.8 + r(10 + j) * 0.7, (height * 0.4) / 0.9)
+          const fx = x + (j - (n - 1) / 2) * 0.9 * sc
+          const [flo] = waterSpan(fx, lo + 0.5, span)
+          if (Math.abs(flo - lo) > 1.5) continue
+          const kind = tuft ? k.tuft! : r(40 + j) < 0.5 ? k.mushroom! : k.mushroom2!
+          placeAt(kind, fx, flo - 0.05, Math.max(back, z - r(30 + j) * 0.8), s.setScalar(sc), color, rot + j * 2.1)
+          if (j === 0) this.glowSpots.push({ x: fx, y: flo + sc * 0.6, z, color })
+        }
+      } else if (kindOf === 'rock') {
+        placeAt(k.rockPlain!, x, lo - 0.2, z, s.setScalar(0.5 + r(6) * 0.8), undefined, rot)
       }
     }
   }
