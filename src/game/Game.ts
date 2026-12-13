@@ -371,6 +371,11 @@ const EERIE_KINDS = Object.keys(EERIE_TEXT) as Exclude<EerieKind, 'heartbeat'>[]
 const LURK_RANGE: readonly [number, number] = [30, 90]
 const LURK_COOLDOWN = 60
 
+/** 長到過第幾個 25 公分。 */
+function growStepsOf(size: number): number {
+  return Math.min(GROW_MAX_STEPS, Math.floor(realLength(size) / GROW_EVERY + 1e-6))
+}
+
 function moodFor(biome: Biome, depth: number, dark = 0): MoodName {
   // 洞窟深處（光照不到的地方）：很深的大洞室和地底海是 depths，其他是 dread
   if (dark >= DREAD_DARK && !BRIGHT_CAVES.has(biome))
@@ -386,9 +391,11 @@ const SONAR_RED = '#ff4a4a'
 const SONAR_CHEST = '#ffd76a'
 const STEP = 1 / 60
 
-/** 每長到一個演化門檻，血量和體力的上限各提高多少。 */
-const GROW_HP = 20
-const GROW_STAMINA = 15
+/** 每長 25 公分，血量和體力的上限各小小提高一點（最多算到 15 公尺）。 */
+const GROW_EVERY = 0.25
+const GROW_MAX_STEPS = 60
+const GROW_HP = 3
+const GROW_STAMINA = 2
 /** 超過這一帶成長上限的幾倍（成長已經明顯變慢），而且持續幾秒，才提示往別處去。 */
 const STUCK_OVER = 1.15
 const STUCK_TIME = 20
@@ -441,6 +448,8 @@ export class Game {
   private offerLength = 0
   /** 已經過了幾個天賦門檻（起始天賦不算）。 */
   private perkStage = 0
+  /** 這一局長到過第幾個 25 公分（縮水了也不會變少）。 */
+  private growSteps = 0
   /** 研究員等級給的能力，與這一局還能重抽幾次。 */
   private research: Research = researchOf(0)
   /** 商店買的永久升級。 */
@@ -499,8 +508,8 @@ export class Game {
     m.maxHp += VITAL_STEP * this.vitality.heart
     m.maxStamina += VITAL_STEP * this.vitality.current
     // 長大到每一個演化門檻（50 公分、1 公尺、2 公尺……），血量和體力的上限都提高
-    m.maxHp += GROW_HP * this.perkStage
-    m.maxStamina += GROW_STAMINA * this.perkStage
+    m.maxHp += GROW_HP * this.growSteps
+    m.maxStamina += GROW_STAMINA * this.growSteps
     return m
   }
 
@@ -560,6 +569,7 @@ export class Game {
     setSpawnPoint(home.x, home.y)
     this.perks = [...(save.perks ?? [])]
     this.perkStage = save.perkStage ?? this.perks.length
+    this.growSteps = growStepsOf(save.size)
     this.rerolls = save.rerolls ?? 0
     this.offer = null
     this.explored.clear()
@@ -637,6 +647,7 @@ export class Game {
     this.loadout = loadout
     this.perks = []
     this.perkStage = 0
+    this.growSteps = 0
     this.offer = null
     this.explored.clear()
     this.revealedAt.x = this.revealedAt.y = Infinity
@@ -922,6 +933,7 @@ export class Game {
     if (focus) this.lastFish = focus
     if (focus && this.active && !this.paused) {
       this.explore(focus)
+      this.checkGrowth(focus)
       this.checkPerk(focus)
     }
     this.renderer.render(this.world, focus, dt, this.acc / STEP, !this.active)
@@ -1072,15 +1084,27 @@ export class Game {
     const need = PERK_LENGTHS[this.perkStage]!
     if (realLength(me.size) < need) return
     this.perkStage++
-    // 上限提高，多出來的那一截直接補滿（其他部分保持一樣多）
-    if (me.mods) {
-      const next = this.mods(this.loadout.form, this.perks)
-      me.hp = Math.min(1, (me.hp * me.mods.maxHp + GROW_HP) / next.maxHp)
-      me.stamina = Math.min(1, (me.stamina * me.mods.maxStamina + GROW_STAMINA) / next.maxStamina)
-      me.mods = next
-    }
-    this.hooks.onNotice?.(`長大了：血量上限 +${GROW_HP}、體力上限 +${GROW_STAMINA}`)
     this.offerNow(need)
+  }
+
+  /** 每長 25 公分：血量和體力的上限小小提高，多出來的那一截直接補上。 */
+  private checkGrowth(me: Fish): void {
+    const steps = growStepsOf(me.size)
+    if (steps <= this.growSteps || !me.mods) return
+    const gained = steps - this.growSteps
+    this.growSteps = steps
+    const next = this.mods(this.loadout.form, this.perks)
+    me.hp = Math.min(1, (me.hp * me.mods.maxHp + GROW_HP * gained) / next.maxHp)
+    me.stamina = Math.min(
+      1,
+      (me.stamina * me.mods.maxStamina + GROW_STAMINA * gained) / next.maxStamina,
+    )
+    me.mods = next
+    const len = steps * GROW_EVERY
+    const at = len >= 1 ? `${len} 公尺` : `${Math.round(len * 100)} 公分`
+    this.hooks.onNotice?.(
+      `長到 ${at}：血量上限 +${GROW_HP * gained}、體力上限 +${GROW_STAMINA * gained}`,
+    )
   }
 
   /** 暫停，給玩家幾個天賦選（length 是門檻的體長，0 是出發前的起始天賦）。 */
