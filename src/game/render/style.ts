@@ -157,6 +157,24 @@ export const SWAY_GLSL = `
   transformed.x += sin(uTime * 0.9 + swayIp.x * 0.13 + swayIp.z * 0.21 + swayH * 0.35) * swayH * uSway;
   transformed.z += cos(uTime * 0.7 + swayIp.x * 0.07 + swayH * 0.3) * swayH * uSway * 0.5;`
 
+/**
+ * 造景不能擋到鏡頭：植物、珊瑚的根在遊玩平面後面，但長得高、會彎、會擺，又隨機轉向，
+ * 小魚的鏡頭很近時，枝葉會伸到魚前面蓋住整個畫面。這裡把每個頂點在世界座標裡往後壓，
+ * 最多到 PROP_FRONT_Z（模型原點本來就在前面的，例如洞口前緣的岩塊，就壓在原點的平面上）。
+ */
+export const PROP_FRONT_Z = -0.4
+const KEEP_BEHIND_GLSL = `
+  vec4 mvPosition = vec4( transformed, 1.0 );
+  float keepZ = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).z;
+  #ifdef USE_INSTANCING
+    mvPosition = instanceMatrix * mvPosition;
+    keepZ = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).z;
+  #endif
+  vec4 keepW = modelMatrix * mvPosition;
+  keepW.z = min(keepW.z, max(keepZ, ${PROP_FRONT_Z.toFixed(2)}));
+  mvPosition = viewMatrix * keepW;
+  gl_Position = projectionMatrix * mvPosition;`
+
 export interface OutlineOptions {
   /** 淺海時的外框顏色。 */
   dark: THREE.Color
@@ -202,6 +220,7 @@ export function outlineMaterial(u: StyleUniforms, o: OutlineOptions): THREE.Mate
         transformed += normal * mix(uThick.x, uThick.y, uDeep);
         ${o.masked ? 'if (aOutline < 0.5) transformed = vec3(0.0);' : ''}`,
       )
+      .replace('#include <project_vertex>', o.deform === 'fish' ? '#include <project_vertex>' : KEEP_BEHIND_GLSL)
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
@@ -216,7 +235,7 @@ export function outlineMaterial(u: StyleUniforms, o: OutlineOptions): THREE.Mate
       )
   }
   // 不同設定產生的 shader 不同，要告訴 three.js 分開快取
-  mat.customProgramCacheKey = () => `outline-${o.deform}-${o.masked ? 1 : 0}`
+  mat.customProgramCacheKey = () => `outline-${o.deform}-${o.masked ? 1 : 0}-behind`
   return mat
 }
 
@@ -242,6 +261,7 @@ export function propMaterial(u: StyleUniforms, sway = 0): THREE.MeshToonMaterial
         ${sway > 0 ? SWAY_GLSL : ''}
         vGlow = aGlow;`,
       )
+      .replace('#include <project_vertex>', KEEP_BEHIND_GLSL)
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
@@ -255,7 +275,7 @@ export function propMaterial(u: StyleUniforms, sway = 0): THREE.MeshToonMaterial
         totalEmissiveRadiance += vColor.rgb * vGlow * (0.3 + uDeep * 1.4);`,
       )
   }
-  mat.customProgramCacheKey = () => `prop-${sway > 0 ? 'sway' : 'static'}`
+  mat.customProgramCacheKey = () => `prop-${sway > 0 ? 'sway' : 'static'}-behind`
   return mat
 }
 
@@ -330,6 +350,7 @@ export function softPlantMaterial(u: StyleUniforms, sway = 0): THREE.MeshToonMat
         vGlow = aGlow;
         vTip = aTip;`,
       )
+      .replace('#include <project_vertex>', KEEP_BEHIND_GLSL)
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
@@ -351,6 +372,6 @@ export function softPlantMaterial(u: StyleUniforms, sway = 0): THREE.MeshToonMat
         totalEmissiveRadiance += vColor.rgb * vGlow * (0.3 + uDeep * 1.4);`,
       )
   }
-  mat.customProgramCacheKey = () => `soft-plant-${sway > 0 ? 'sway' : 'static'}`
+  mat.customProgramCacheKey = () => `soft-plant-${sway > 0 ? 'sway' : 'static'}-behind`
   return mat
 }
