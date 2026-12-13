@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { clamCenter, clamsIn } from '../clams'
-import { column, hasRoof, seabedY, setMapSeed } from '../terrain'
+import { column, hasRoof, seabedY, setMapSeed, waterSpan } from '../terrain'
 import { World } from '../world'
 
 describe('巨蚌', () => {
@@ -9,10 +9,20 @@ describe('巨蚌', () => {
     const a = clamsIn(-20000, 20000)
     expect(a.length).toBeGreaterThan(20)
     expect(clamsIn(-20000, 20000)).toEqual(a)
+    const span: [number, number] = [0, 0]
     for (const c of a) {
+      expect(Math.abs(c.x)).toBeGreaterThan(300)
+      if (c.id >= 2_000_000) continue
       expect(c.y).toBeCloseTo(seabedY(c.x))
       expect(hasRoof(column(c.x))).toBe(false)
-      expect(Math.abs(c.x)).toBeGreaterThan(300)
+    }
+    // 洞窟系統的洞窟地板上也有：貼著洞底、上面有岩頂
+    const cave = a.filter((c) => c.id >= 2_000_000)
+    expect(cave.length).toBeGreaterThan(3)
+    for (const c of cave) {
+      const [lo, hi] = waterSpan(c.x, c.y + 1, span)
+      expect(c.y).toBeCloseTo(lo, 1)
+      expect(hi).toBeLessThan(0)
     }
     setMapSeed(0)
   })

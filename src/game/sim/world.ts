@@ -2072,7 +2072,8 @@ export class World {
       // 營養團回滿體力，太常見就不用管體力了：比例壓低
       nutrient: 0.45,
       bubbles: !cave && (depth < 30 || biome === 'vents') ? 0.5 : 0,
-      shell: !cave && depth < 200 ? 0.35 : 0,
+      // 洞底也常撿到貝殼：洞窟裡危險，多一層護殼值得鑽進去找
+      shell: cave ? 0.4 : depth < 200 ? 0.35 : 0,
       // 洞窟越深處越常見：黑暗裡要靠它照路
       glowalgae: cave ? 0.7 + caveDarkness(x, y) * 0.9 : depth > 200 ? 0.7 : 0,
     }

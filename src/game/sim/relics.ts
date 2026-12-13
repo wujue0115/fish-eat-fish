@@ -1,3 +1,4 @@
+import { systemsIn, type CaveSystem } from './geo'
 import {
   biomeAt,
   caveBiomeAt,
@@ -8,6 +9,7 @@ import {
   mapHash,
   seabedY,
   SPAWN_POINT,
+  waterSpan,
   wreckAt,
 } from './terrain'
 
@@ -76,12 +78,52 @@ function relicInCell(cell: number): Relic | null {
   return relic
 }
 
+/** 洞窟系統裡的遺跡編號從這裡開始（不和格子編號重複）。 */
+const GEO_ID = 3_000_000
+const geoCache = new Map<number, Relic | null>()
+
+/**
+ * 洞窟系統裡的石碑：大部分系統有一塊，立在半路上的一間洞窟裡（不是放寶藏的最深處），
+ * 游到一半就讀得到一段洞窟的記憶。
+ */
+function relicInSystem(sys: CaveSystem): Relic | null {
+  if (cacheSeed !== getMapSeed()) {
+    cache.clear()
+    geoCache.clear()
+    cacheSeed = getMapSeed()
+  }
+  const hit = geoCache.get(sys.id)
+  if (hit !== undefined) return hit
+  let relic: Relic | null = null
+  const id = GEO_ID + sys.id + 100_000
+  const rooms = sys.nodes.filter((n) => n.room)
+  if (rooms.length > 1 && mapHash(id, 912) < 0.8) {
+    const doors = sys.nodes.filter((n) => n.kind === 'entrance')
+    const far = (n: { x: number; y: number }) =>
+      Math.min(...doors.map((d) => Math.hypot(d.x - n.x, d.y - n.y)))
+    rooms.sort((a, b) => far(a) - far(b))
+    // 離洞口第二近到中間的那幾間挑一間
+    const pick = rooms[1 + Math.floor(mapHash(id, 913) * Math.max(1, rooms.length / 2 - 1))]!
+    const span: [number, number] = [0, 0]
+    const x = pick.x + (mapHash(id, 914) - 0.5) * pick.room!.rx * 0.6
+    const [lo, hi] = waterSpan(x, pick.y, span)
+    if (hi - lo > 5 && hi < 0) relic = { id, x, y: lo + 1.2, site: 'caves' }
+  }
+  if (geoCache.size > 50) geoCache.clear()
+  geoCache.set(sys.id, relic)
+  return relic
+}
+
 /** x0..x1 之間的遺跡。 */
 export function relicsIn(x0: number, x1: number): Relic[] {
   const out: Relic[] = []
   for (let c = Math.floor(x0 / RELIC_CELL); c <= Math.floor(x1 / RELIC_CELL); c++) {
     const r = relicInCell(c)
     if (r && r.x >= x0 && r.x <= x1 && Math.abs(r.x - SPAWN_POINT.x) > 200) out.push(r)
+  }
+  for (const sys of systemsIn(x0, x1)) {
+    const r = relicInSystem(sys)
+    if (r && r.x >= x0 && r.x <= x1) out.push(r)
   }
   return out
 }

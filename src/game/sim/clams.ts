@@ -1,4 +1,14 @@
-import { biomeAt, column, getMapSeed, hasRoof, mapHash, seabedY, type Biome } from './terrain'
+import { systemsIn, type CaveSystem } from './geo'
+import {
+  biomeAt,
+  column,
+  getMapSeed,
+  hasRoof,
+  mapHash,
+  seabedY,
+  waterSpan,
+  type Biome,
+} from './terrain'
 
 /**
  * 巨蚌：躺在海底的大蚌殼，裡面有一顆珍珠。慢慢游過去碰它不會開，要衝刺撞上去才會打開。
@@ -13,6 +23,8 @@ export interface Clam {
   y: number
   /** 外觀：0..1，決定大小與顏色。 */
   look: number
+  /** 底下地面的坡度（洞窟裡的；沒有就看海床）。 */
+  slope?: number
 }
 
 export const CLAM_CELL = 260
@@ -62,6 +74,42 @@ function makeClam(c: number): Clam | null {
   return { id: c, x, y: seabedY(x), look: mapHash(c, 1303) }
 }
 
+/** 洞窟系統裡的巨蚌編號從這裡開始（不和海底的重複）。 */
+const GEO_ID = 2_000_000
+const geoCache = new Map<number, Clam[]>()
+
+/**
+ * 洞窟系統裡的巨蚌：大約六成的洞窟地板上躺著一個，找得到就是一顆珍珠，
+ * 讓游進洞窟除了最深處的寶藏，一路上也有東西可以撿。
+ */
+function clamsInSystem(sys: CaveSystem): Clam[] {
+  if (cacheSeed !== getMapSeed()) {
+    cache.clear()
+    geoCache.clear()
+    cacheSeed = getMapSeed()
+  }
+  const hit = geoCache.get(sys.id)
+  if (hit) return hit
+  const out: Clam[] = []
+  const span: [number, number] = [0, 0]
+  sys.nodes.forEach((n, k) => {
+    if (!n.room) return
+    const id = GEO_ID + (sys.id + 100_000) * 100 + k
+    if (mapHash(id, 1304) > 0.6) return
+    const x = n.x + (mapHash(id, 1305) - 0.5) * n.room.rx
+    const [lo, hi] = waterSpan(x, n.y, span)
+    if (hi - lo < 4 || hi >= 0) return
+    const [l1] = waterSpan(x + 1, lo + 1, span)
+    const [l0] = waterSpan(x - 1, lo + 1, span)
+    const slope = (l1 - l0) / 2
+    if (Math.abs(slope) > 1) return
+    out.push({ id, x, y: lo, look: mapHash(id, 1303), slope })
+  })
+  if (geoCache.size > 50) geoCache.clear()
+  geoCache.set(sys.id, out)
+  return out
+}
+
 /** [x0, x1] 範圍裡的巨蚌。 */
 export function clamsIn(x0: number, x1: number): Clam[] {
   const out: Clam[] = []
@@ -69,6 +117,8 @@ export function clamsIn(x0: number, x1: number): Clam[] {
     const clam = clamInCell(c)
     if (clam && clam.x >= x0 && clam.x <= x1) out.push(clam)
   }
+  for (const sys of systemsIn(x0, x1))
+    for (const clam of clamsInSystem(sys)) if (clam.x >= x0 && clam.x <= x1) out.push(clam)
   return out
 }
 

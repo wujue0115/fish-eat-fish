@@ -5,6 +5,7 @@ import { geoOutcropsIn, rockSdf, systemsIn, type CaveSystem } from '../geo'
 import { hoardsIn } from '../hoards'
 import { mulberry32 } from '../math'
 import { springsIn } from '../oxygen'
+import { relicsIn } from '../relics'
 import { caveBiomeAt, caveDarkness, inCave, setMapSeed, waterSpan } from '../terrain'
 import { World, type PlayerInput } from '../world'
 
@@ -104,6 +105,18 @@ describe('新洞窟可以游', () => {
       hoards += hoardsIn(sys.x0, sys.x1).filter((h) => h.id >= 1_000_000).length
     }
     expect(hoards).toBeGreaterThan(0)
+  })
+
+  it('洞窟系統半路上的洞窟裡立著石碑，在洞底', () => {
+    setMapSeed(0)
+    const relics = relicsIn(-40000, 40000).filter((r) => r.id >= 3_000_000)
+    expect(relics.length).toBeGreaterThan(3)
+    for (const r of relics) {
+      expect(r.site).toBe('caves')
+      const [lo, hi] = waterSpan(r.x, r.y, [0, 0])
+      expect(r.y - lo).toBeCloseTo(1.2, 1)
+      expect(hi).toBeLessThan(0)
+    }
   })
 
   it('畫成整片實心岩石的那幾塊，裡面真的沒有水（不會蓋住通道和魚）', () => {

@@ -167,7 +167,7 @@ export class Clams {
     const flip = c.look > 0.5 ? -1 : 1
     group.scale.set(size * flip, size, size)
     group.position.set(c.x - SX * size * flip, c.y + SY * size * 0.6, CLAM_Z)
-    const slope = (seabedY(c.x + 1) - seabedY(c.x - 1)) / 2
+    const slope = c.slope ?? (seabedY(c.x + 1) - seabedY(c.x - 1)) / 2
     group.rotation.z = Math.atan(slope) * flip
     this.scene.add(group)
     this.built.set(c.id, {

@@ -1278,6 +1278,16 @@ export class Environment {
       }
     if (!ys.length) return
     const back = GEO_BACK_Z + 0.6
+    // 大洞室和地底海的地上躺著一具巨大的骨骸：不知道是什麼東西死在這裡
+    for (const n of sys.nodes) {
+      if (!n.room || (n.room.kind !== 'cavern' && n.room.kind !== 'undersea')) continue
+      const bx = n.x + (hash2(n.id, sys.id, 571) - 0.5) * n.room.rx * 0.6
+      if (Math.floor(bx / CLUSTER) !== cx || hash2(n.id, sys.id, 572) > 0.6) continue
+      const [lo, hi] = waterSpan(bx, n.y, span)
+      if (hi - lo < 20 || hi >= 0) continue
+      const z = Math.max(back, -9)
+      placeAt(k.whale!, bx, lo - 0.3, z, s.setScalar(0.9 + hash2(n.id, sys.id, 573) * 0.5), undefined, hash2(n.id, sys.id, 574) * 0.6 - 0.3)
+    }
     for (let i = 0; i < GEO_PROPS_PER_CLUSTER; i++) {
       const r = (j: number) => hash2(cx, i * 16 + j, 560 + mapSalt())
       const x = x0 + (r(0) - 0.5) * CLUSTER

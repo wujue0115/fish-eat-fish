@@ -297,7 +297,7 @@ export interface CaveSystem {
   grid: Map<number, number[]>
 }
 
-/** 每 8 km 一格，最多一個洞窟系統。 */
+/** 每 4 km 一格，最多一個洞窟系統。 */
 export const SYSTEM_CELL = 4000
 const GRID = 32
 /** 通道和洞窟上方至少留這麼厚的岩石。 */
