@@ -17,7 +17,7 @@ export interface GeoView {
 
 const ROCK = '#5c4a3a'
 const ROCK_EDGE = '#8a7058'
-const CAVE = '#0d2c48'
+const CAVE = '#0a2034'
 const ENTRANCE_LABEL: Record<string, string> = { side: '側', skylight: '天', wall: '壁', pit: '坑' }
 const ROOM_LABEL: Record<string, string> = {
   room: '洞窟',

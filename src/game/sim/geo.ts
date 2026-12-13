@@ -597,53 +597,9 @@ function tunnel(sys: CaveSystem, a: CaveNode, b: CaveNode, salt: number): void {
     const sy = py
     for (let j = 1; j <= n; j++) push(lerp(sx, x, j / n), lerp(sy, y, j / n), doorR(a))
   }
-  // 中間那段：蜿蜒、粗細變化，而且要埋在地下。
-  // 高低差大的時候拆成「橫向通道＋豎井」：洞口那頭直接往下掉，兩間洞窟之間則在半路上往下
+  // 中間那段：像真實的洞穴一樣一邊走一邊轉彎，而不是直線。
   const [ex, ey] = tail[0]!
-  const legs: [number, number][] = []
-  const ddx = ex - px
-  const ddy = ey - py
-  if (Math.abs(ddy) > 40 && Math.abs(ddy) > Math.abs(ddx) * 0.5) {
-    const f =
-      a.kind === 'entrance'
-        ? 0.05
-        : b.kind === 'entrance'
-          ? 0.95
-          : 0.25 + terrainHash(salt, 2, 950) * 0.5
-    const sx = px + ddx * f
-    const drift = (terrainHash(salt, 3, 950) - 0.5) * Math.min(80, Math.abs(ddy) * 0.15)
-    legs.push([sx, py], [sx + drift, ey], [ex, ey])
-  } else legs.push([ex, ey])
-  legs.forEach(([lx, ly], li) => {
-    const sx = px
-    const sy = py
-    const len = Math.hypot(lx - sx, ly - sy)
-    if (len < 1) return
-    const shaft = Math.abs(ly - sy) > Math.abs(lx - sx) * 2
-    const n = Math.max(2, Math.ceil(len / 6))
-    const nxp = -(ly - sy) / len
-    const nyp = (lx - sx) / len
-    // 豎井彎得少一點，橫向通道彎得多
-    const wobble = Math.min(len * (shaft ? 0.08 : 0.18), shaft ? 40 : 110)
-    for (let j = 1; j <= n; j++) {
-      const t = j / n
-      const bend =
-        terrainNoise(t * 3.2, salt * 0.17 + li * 5.3, 951) * wobble * Math.sin(Math.PI * t)
-      let x = lerp(sx, lx, t) + nxp * bend
-      let y = lerp(sy, ly, t) + nyp * bend
-      // 偶爾收成窄縫；豎井稍微粗一點
-      const pinch = smoothstep(0.55, 0.8, terrainNoise(t * 5, salt * 0.31 + li * 2.1, 952))
-      const r =
-        radius *
-        (shaft ? 1.25 : 1) *
-        (1 + terrainNoise(t * 7, salt * 0.23 + li * 1.7, 953) * 0.3) *
-        lerp(1, 0.45, pinch)
-      const lim = seabedY(x) - ROOF_MIN - r
-      if (y > lim) y = lim
-      x = clamp(x, sys.x0 - 400, sys.x1 + 400)
-      push(x, y, r)
-    }
-  })
+  walk(sys, px, py, ex, ey, radius, salt, push)
   for (let i = 1; i < tail.length; i++) {
     const [x, y] = tail[i]!
     const m = Math.max(1, Math.ceil(Math.hypot(x - px, y - py) / 6))
@@ -653,6 +609,99 @@ function tunnel(sys: CaveSystem, a: CaveNode, b: CaveNode, salt: number): void {
       push(lerp(qx, x, j / m), lerp(qy, y, j / m), b.kind === 'entrance' ? doorR(b) : radius * 1.1)
   }
   sys.edges.push({ a: a.id, b: b.id, from, to: sys.segs.length })
+}
+
+/**
+ * 從 (sx, sy) 走到 (ex, ey)，一步 6 m，每一步都轉一點方向。參考真實洞穴的三種形態，沿路交替出現：
+ * - 蜿蜒的管道（潛水面下溶蝕出來的）：方向在目標方向左右大幅擺動，像河道的曲流
+ * - 順層通道：沿著岩層走，幾乎水平、只帶一點傾斜，常常先往旁邊繞一大段
+ * - 節理豎井：沿著裂隙陡陡地往下（或往上），但不會完全垂直，而且一段一段錯開
+ * 每一步能轉的角度有限，所以轉彎是圓滑的；越接近終點越會往終點收。
+ */
+function walk(
+  sys: CaveSystem,
+  sx: number,
+  sy: number,
+  ex: number,
+  ey: number,
+  radius: number,
+  salt: number,
+  push: (x: number, y: number, r: number) => void,
+): void {
+  const STEP = 6
+  const n = (t: number, k: number) => terrainNoise(t, salt * 0.37 + k * 13.1, 955 + k)
+  let x = sx
+  let y = sy
+  let hx = ex - sx
+  let hy = ey - sy
+  const len0 = Math.hypot(hx, hy) || 1
+  hx /= len0
+  hy /= len0
+  const maxSteps = Math.ceil((len0 / STEP) * 3) + 40
+  let s = 0
+  for (let k = 0; k < maxSteps; k++) {
+    const dx = ex - x
+    const dy = ey - y
+    const d = Math.hypot(dx, dy)
+    if (d < STEP * 1.5) break
+    const tx = dx / d
+    const ty = dy / d
+    // 這一段是哪一種形態：由沿路的雜訊決定，一段可以延續幾十到幾百米
+    const mode = n(s * 0.006, 0)
+    const steep = Math.abs(dy) > 30 && mode > 0.2
+    const bedding = !steep && mode < -0.15
+    let wx: number
+    let wy: number
+    if (steep) {
+      // 節理：陡（60～80°），往目標的高度走，左右偏一點
+      const lean = 0.25 + Math.abs(n(s * 0.02, 1)) * 0.35
+      wx = (Math.sign(dx) || 1) * lean + n(s * 0.05, 2) * 0.3
+      wy = Math.sign(dy)
+    } else if (bedding) {
+      // 順層：幾乎水平，岩層的傾角慢慢變；水平方向有時候先往反方向繞
+      const away = n(s * 0.004, 3) > 0.45 ? -1 : 1
+      wx = (Math.sign(dx) || 1) * away
+      wy = n(s * 0.01, 4) * 0.3 + Math.sign(dy) * 0.08
+    } else {
+      // 曲流：朝目標，但左右擺動最多將近 80°
+      const a = (n(s * 0.012, 5) + n(s * 0.035, 6) * 0.5) * 1.5
+      const c = Math.cos(a)
+      const sn = Math.sin(a)
+      wx = tx * c - ty * sn
+      wy = tx * sn + ty * c
+    }
+    // 越接近終點、或已經走太久，越往終點收
+    const pull = Math.max(0.12, smoothstep(140, 25, d), smoothstep(maxSteps * 0.5, maxSteps, k))
+    wx = lerp(wx, tx, pull)
+    wy = lerp(wy, ty, pull)
+    const wl = Math.hypot(wx, wy) || 1
+    wx /= wl
+    wy /= wl
+    // 每一步最多轉 20° 左右：轉彎是圓的
+    const turn = clamp(Math.atan2(hx * wy - hy * wx, hx * wx + hy * wy), -0.35, 0.35)
+    const c = Math.cos(turn)
+    const sn = Math.sin(turn)
+    const nhx = hx * c - hy * sn
+    const nhy = hx * sn + hy * c
+    hx = nhx
+    hy = nhy
+    s += STEP
+    const vertical = Math.abs(hy)
+    const pinch = smoothstep(0.55, 0.8, n(s * 0.03, 7))
+    const r = radius * lerp(1, 1.3, vertical) * (1 + n(s * 0.05, 8) * 0.3) * lerp(1, 0.45, pinch)
+    let nx = clamp(x + hx * STEP, sys.x0 - 400, sys.x1 + 400)
+    let ny = y + hy * STEP
+    // 不能穿出地面：碰到岩頂就往下轉
+    const lim = seabedY(nx) - ROOF_MIN - r
+    if (ny > lim) {
+      ny = lim
+      if (hy > -0.3) hy = -0.3
+    }
+    x = nx
+    y = ny
+    push(x, y, r)
+  }
+  push(ex, ey, radius)
 }
 
 /** 建加速格子與範圍。 */
