@@ -354,6 +354,9 @@ const SONAR_RED = '#ff4a4a'
 const SONAR_CHEST = '#ffd76a'
 const STEP = 1 / 60
 
+/** 超過這一帶成長上限的幾倍（成長已經明顯變慢），而且持續幾秒，才提示往別處去。 */
+const STUCK_OVER = 1.15
+const STUCK_TIME = 20
 /** 雷達上事件方向提示顯示多久（毫秒）。 */
 const EVENT_HINT_MS = 3000
 
@@ -379,6 +382,8 @@ export class Game {
   private wasNight: boolean | null = null
   /** 下次可以再提示「往外探索」的倒數（秒）。 */
   private exploreTipIn = 20
+  /** 已經長不太大的狀態持續了幾秒。 */
+  private stuckFor = 0
   private wasBoost = false
   private birdTimer = 0
   private lastSize = 1
@@ -906,10 +911,13 @@ export class Game {
    */
   private exploreTip(me: Fish, dt: number): void {
     this.exploreTipIn -= dt
-    if (this.exploreTipIn > 0 || inCave(me.x, me.y)) return
     const depth = Math.max(0, -me.y)
-    if (me.size < growthCapAt(me.x, depth)) return
-    this.exploreTipIn = 60
+    // 剛到上限時還是照常長大（超過上限才越長越慢）：超過一成五、成長慢到剩兩成左右，
+    // 而且一直待在這種地方二十秒以上，才提示該換地方了
+    const stuck = !inCave(me.x, me.y) && me.size >= growthCapAt(me.x, depth) * STUCK_OVER
+    this.stuckFor = stuck ? this.stuckFor + dt : 0
+    if (this.exploreTipIn > 0 || this.stuckFor < STUCK_TIME) return
+    this.exploreTipIn = 90
     const deeper = -floorY(me.x) > depth + 60
     this.hooks.onTip?.(
       deeper
