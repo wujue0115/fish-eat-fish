@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { HYPOXIA_KILLER, oxygenRate, springsIn } from '../oxygen'
-import { caveDarkness, column, hasRoof, inCave, setMapSeed } from '../terrain'
+import { caveDarkness, column, hasRoof, inCave, setMapSeed, wreckAt } from '../terrain'
 import { World } from '../world'
 
 /** 找一個洞窟深處、沒有湧流口在旁邊的點。 */
 function deepCaveSpot(): { x: number; y: number } {
   for (let x = 2000; x < 200000; x += 7) {
-    if (caveDarkness(x) < 0.99) continue
+    if (caveDarkness(x) < 0.99 || wreckAt(x)) continue
     const c = column(x)
     if (!c.cave || !hasRoof(c) || c.isle || c.ceil - c.floor < 4) continue
     const y = (c.ceil + c.floor) / 2
@@ -29,7 +29,7 @@ describe('洞窟深處的氧氣', () => {
     const all = springsIn(-60000, 60000)
     expect(all.length).toBeGreaterThan(10)
     for (const s of all) {
-      expect(caveDarkness(s.x)).toBeGreaterThanOrEqual(0.4)
+      expect(caveDarkness(s.x, s.y)).toBeGreaterThanOrEqual(0.4)
       expect(inCave(s.x, s.y + 0.5)).toBe(true)
     }
   })

@@ -1,3 +1,4 @@
+import { GeoRock } from './geoRock'
 import * as THREE from 'three'
 import { SNOW_TEMP, type Weather } from '../sim/weather'
 import { clamp, hash2, lerp, smoothstep } from '../sim/math'
@@ -297,6 +298,7 @@ export class Environment {
   private readonly fogColor = new THREE.Color()
   private readonly kinds: Record<string, PropKind>
   private readonly seabed: Seabed
+  private readonly geoRock: GeoRock
   readonly wrecks: Wrecks
   readonly clams: Clams
   private readonly springs: Springs
@@ -310,6 +312,7 @@ export class Environment {
   ) {
     scene.add(this.hemi, this.sun, this.sun.target, this.lamp, ...this.caveLights)
     this.seabed = new Seabed(scene, u)
+    this.geoRock = new GeoRock(scene)
     this.wrecks = new Wrecks(scene)
     this.clams = new Clams(scene)
     this.springs = new Springs(scene)
@@ -501,6 +504,7 @@ export class Environment {
   resetTerrain(): void {
     this.lastCell = Number.NaN
     this.seabed.reset()
+    this.geoRock.reset()
     this.wrecks.reset()
     this.clams.reset()
     this.springs.reset()
@@ -1482,6 +1486,14 @@ export class Environment {
       bolt,
     )
     this.seabed.update(focus.x)
+    this.geoRock.update(
+      camera.position.x,
+      camera.position.y - dist * CAMERA_TILT,
+      halfW,
+      halfH,
+      focus.x,
+      focus.y,
+    )
     this.wrecks.update(focus.x, focus.y, dt)
     this.clams.update(focus.x, dt)
     this.springs.update(focus.x, dt)

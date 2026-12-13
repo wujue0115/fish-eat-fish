@@ -4,15 +4,15 @@ import { caveDarkness, inCave, setMapSeed } from '../terrain'
 import { World } from '../world'
 
 describe('洞窟深處的遠古寶藏', () => {
-  it('藏在洞窟最黑的地方，給 3～5 顆珍珠', () => {
+  it('藏在洞窟最黑的地方，給 3～6 顆珍珠', () => {
     setMapSeed(2)
     const all = hoardsIn(-80000, 80000)
     expect(all.length).toBeGreaterThan(10)
     for (const h of all) {
-      expect(caveDarkness(h.x)).toBeGreaterThanOrEqual(0.95)
+      expect(caveDarkness(h.x, h.y + 1)).toBeGreaterThanOrEqual(0.95)
       expect(inCave(h.x, h.y + 1)).toBe(true)
       expect(h.pearls).toBeGreaterThanOrEqual(3)
-      expect(h.pearls).toBeLessThanOrEqual(5)
+      expect(h.pearls).toBeLessThanOrEqual(6)
     }
     setMapSeed(0)
   })

@@ -1,0 +1,104 @@
+import { describe, expect, it } from 'vitest'
+import { geoOutcropsIn, rockSdf, systemsIn, type CaveSystem } from '../geo'
+import { hoardsIn } from '../hoards'
+import { mulberry32 } from '../math'
+import { springsIn } from '../oxygen'
+import { caveBiomeAt, caveDarkness, inCave, setMapSeed, waterSpan } from '../terrain'
+import { World, type PlayerInput } from '../world'
+
+/** 離出生點最近的洞窟系統。 */
+function firstSystem(): CaveSystem {
+  return systemsIn(-40000, 40000).sort((a, b) => Math.abs(a.x0) - Math.abs(b.x0))[0]!
+}
+
+/** 不在任何洞窟裡、只在通道裡的幾個點。 */
+function tunnelSpots(sys: CaveSystem, n: number): { x: number; y: number }[] {
+  const rooms = sys.nodes.filter((r) => r.room)
+  const out: { x: number; y: number }[] = []
+  for (let i = 0; i < sys.segs.length && out.length < n; i += 37) {
+    const s = sys.segs[i]!
+    const far = rooms.every(
+      (r) => ((s.ax - r.x) / (r.room!.rx + 30)) ** 2 + ((s.ay - r.y) / (r.room!.ry + 30)) ** 2 > 1,
+    )
+    if (far && rockSdf(s.ax, s.ay) > 1.5) out.push({ x: s.ax, y: s.ay })
+  }
+  return out
+}
+
+describe('新洞窟可以游', () => {
+  it('通道裡的水域上下緣貼著岩壁，算是在洞窟裡', () => {
+    setMapSeed(0)
+    const sys = firstSystem()
+    const spots = tunnelSpots(sys, 12)
+    expect(spots.length).toBeGreaterThan(5)
+    const span: [number, number] = [0, 0]
+    for (const { x, y } of spots) {
+      const [lo, hi] = waterSpan(x, y, span)
+      expect(lo).toBeLessThan(y)
+      expect(hi).toBeGreaterThan(y)
+      // 通道不會通到海面：有岩頂
+      expect(hi).toBeLessThan(0)
+      // 上下緣外面一點就是岩石、裡面一點是水
+      expect(rockSdf(x, lo - 0.15)).toBeLessThan(0.05)
+      expect(rockSdf(x, hi + 0.15)).toBeLessThan(0.05)
+      expect(rockSdf(x, lo + 0.15)).toBeGreaterThan(-0.05)
+      expect(inCave(x, y)).toBe(true)
+      expect(caveBiomeAt(x, y)).toBeTruthy()
+    }
+  })
+
+  it('凸起的岩體擋住魚：岩體上方的水從岩體頂上開始', () => {
+    setMapSeed(0)
+    const o = geoOutcropsIn(300, 20000).find((o) => o.kind === 'bommie' || o.kind === 'knoll')!
+    const span: [number, number] = [0, 0]
+    const [lo] = waterSpan(o.x, o.top + 2, span)
+    expect(lo).toBeGreaterThan(o.base + (o.top - o.base) * 0.4)
+  })
+
+  it('魚在通道裡亂游一陣子，不會穿進岩石', () => {
+    setMapSeed(0)
+    const world = new World(0, { targetPopulation: 0, targetItems: 0 })
+    const sys = firstSystem()
+    const start = tunnelSpots(sys, 1)[0]!
+    const p = world.addPlayer('p1')
+    p.x = p.px = start.x
+    p.y = p.py = start.y
+    p.shield = 9999
+    const rng = mulberry32(7)
+    const input: PlayerInput = { x: 1, y: 0, boost: false }
+    const inputs = new Map([['p1', input]])
+    let worst = Infinity
+    for (let i = 0; i < 60 * 40; i++) {
+      if (i % 45 === 0) {
+        const a = rng() * Math.PI * 2
+        input.x = Math.cos(a)
+        input.y = Math.sin(a)
+        input.boost = rng() < 0.3
+      }
+      p.oxygen = 1
+      world.step(1 / 60, inputs)
+      worst = Math.min(worst, rockSdf(p.x, p.y))
+    }
+    // 魚的中心最多貼著岩壁（距離場的雜訊讓邊界有幾公分的誤差）
+    expect(worst).toBeGreaterThan(-0.2)
+    expect(Math.hypot(p.x - start.x, p.y - start.y)).toBeGreaterThan(3)
+  })
+
+  it('系統裡有湧流口可以補氧氣，最深處藏著寶藏', () => {
+    setMapSeed(0)
+    let hoards = 0
+    for (const sys of systemsIn(-40000, 40000)) {
+      const springs = springsIn(sys.x0, sys.x1).filter((s) => s.id >= 1_000_000)
+      // 系統又深又長：湧流口夠多，而且都在黑暗的洞底
+      expect(springs.length).toBeGreaterThan(10)
+      for (const s of springs.slice(0, 20)) {
+        expect(inCave(s.x, s.y)).toBe(true)
+        expect(caveDarkness(s.x, s.y)).toBeGreaterThanOrEqual(0.4)
+        const [lo] = waterSpan(s.x, s.y, [0, 0])
+        expect(s.y - lo).toBeLessThan(1)
+      }
+      hoards += hoardsIn(sys.x0, sys.x1).filter((h) => h.id >= 1_000_000).length
+    }
+    expect(hoards).toBeGreaterThan(0)
+  })
+})

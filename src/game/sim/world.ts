@@ -28,7 +28,6 @@ import {
   waterBiomeAt,
   column,
   floorY,
-  hasRoof,
   inCave,
   SPAWN_POINT,
   waterSpan,
@@ -442,7 +441,7 @@ const SCHOOL_WEIGHT = 0.4
 export function richnessAt(x: number, y: number): number {
   const depth = Math.max(0, -y)
   const [, hi] = waterSpan(x, y, span)
-  const biome = hi < 0 ? caveBiomeAt(x) : waterBiomeAt(x, depth)
+  const biome = hi < 0 ? caveBiomeAt(x, y) : waterBiomeAt(x, depth)
   const floor = biomeAt(x)
   // 靠近海床時算海床的生態域（珊瑚礁上方的水），離海床遠的是開闊水層
   const nearFloor = -floorY(x) - depth < 40
@@ -763,7 +762,7 @@ export function habitatAllows(sp: Species, x: number, y: number): boolean {
   const cave = inCave(x, y)
   if (sp.habitat === 'cave' && !cave) return false
   if (!sp.biomes) return true
-  const here = cave ? caveBiomeAt(x) : sp.bottom ? biomeAt(x) : waterBiomeAt(x, -y)
+  const here = cave ? caveBiomeAt(x, y) : sp.bottom ? biomeAt(x) : waterBiomeAt(x, -y)
   return sp.biomes.includes(here)
 }
 
@@ -1616,7 +1615,7 @@ export class World {
     if (hi < 0) {
       // 在洞窟裡：洞穴魚不出洞，其他魚不在意深度
       // 前方快到洞口（沒有岩頂了）就掉頭
-      if (caveFish && !hasRoof(column(f.x + f.wanderDir * 25))) f.wanderDir = -f.wanderDir
+      if (caveFish && !inCave(f.x + f.wanderDir * 25, f.y)) f.wanderDir = -f.wanderDir
     } else if (f.targetId < 0 && !stalk) {
       // 追獵物（或盯著玩家）時不管偏好的深度
       const [minD, maxD] = this.depthRange(sp)
@@ -2022,7 +2021,7 @@ export class World {
     const cave = hi < 0
     let y = clamp(wantY, lo + 0.8, hi - 0.8)
     const depth = -y
-    const biome = cave ? caveBiomeAt(x) : biomeAt(x)
+    const biome = cave ? caveBiomeAt(x, y) : biomeAt(x)
     // 依環境挑道具：氣泡在淺海或熱泉、貝殼躺在淺海的海底、發光藻在洞窟和深海
     const w: Record<ItemKind, number> = {
       // 營養團回滿體力，太常見就不用管體力了：比例壓低
@@ -2030,7 +2029,7 @@ export class World {
       bubbles: !cave && (depth < 30 || biome === 'vents') ? 0.5 : 0,
       shell: !cave && depth < 200 ? 0.35 : 0,
       // 洞窟越深處越常見：黑暗裡要靠它照路
-      glowalgae: cave ? 0.7 + caveDarkness(x) * 0.9 : depth > 200 ? 0.7 : 0,
+      glowalgae: cave ? 0.7 + caveDarkness(x, y) * 0.9 : depth > 200 ? 0.7 : 0,
     }
     let pick = this.rng() * (w.nutrient + w.bubbles + w.shell + w.glowalgae)
     let kind: ItemKind = 'nutrient'
@@ -2772,7 +2771,7 @@ export class World {
     if (!cave && anchor.y > -80 && this.rng() < 0.025 * (0.15 + 0.85 * this.light))
       return this.spawnBirds(anchor, x, anywhere, anchors)
     // 游泳的看所在水層的生態域（深海上方的表層是外洋），底棲的看海床的
-    const biome = cave ? caveBiomeAt(x) : waterBiomeAt(x, -y)
+    const biome = cave ? caveBiomeAt(x, y) : waterBiomeAt(x, -y)
     const floorBiome = cave ? biome : biomeAt(x)
     // 危險的海域保證有一定比例是吃得下玩家的掠食者（出生點附近約 2%，遠方深海約兩成），
     // 不然玩家一長大，附近就只剩獵物，後面完全沒有挑戰
@@ -2791,7 +2790,7 @@ export class World {
     let species = -1
     this.spawnTemp = surfaceTemp(x)
     if (!cave && this.rng() < lerp(0.02, 0.2, danger)) species = this.pickSpecies(...args, true)
-    if (species < 0) species = this.pickSpecies(...args, false, cave ? caveDarkness(x) : 0)
+    if (species < 0) species = this.pickSpecies(...args, false, cave ? caveDarkness(x, y) : 0)
     this.spawnTemp = null
     if (species < 0) return 0
     const sp = SPECIES[species]!

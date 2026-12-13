@@ -1,3 +1,4 @@
+import { systemsIn, type CaveSystem } from './geo'
 import {
   CAVE_CELL,
   caveOfCell,
@@ -7,6 +8,7 @@ import {
   hasRoof,
   inCave,
   mapHash,
+  waterSpan,
   wreckAt,
 } from './terrain'
 
@@ -31,7 +33,7 @@ export const SPRING_RADIUS = 1.6
 /** 這個位置每秒氧氣的變化（負的是在消耗）。 */
 export function oxygenRate(x: number, y: number): number {
   if (!inCave(x, y) || wreckAt(x)) return 1 / OXYGEN_REFILL
-  const dark = caveDarkness(x)
+  const dark = caveDarkness(x, y)
   // 洞口的微光區還有新鮮的水
   if (dark < 0.2) return 1 / OXYGEN_REFILL
   return -dark / OXYGEN_TIME
@@ -72,10 +74,51 @@ function springsInCell(c: number): Spring[] {
   return out
 }
 
+/** 新洞窟系統的湧流口編號從這裡開始（不和舊式洞窟的重複）。 */
+const GEO_ID = 1_000_000
+const geoCache = new Map<number, Spring[]>()
+
+/**
+ * 新洞窟系統的湧流口：每間洞窟的地板上一處，通道裡大約每 160 m 一處。
+ * 系統又深又長，沒有它們游不到深處。
+ */
+function springsInSystem(sys: CaveSystem): Spring[] {
+  if (cacheSeed !== getMapSeed()) {
+    cache.clear()
+    geoCache.clear()
+    cacheSeed = getMapSeed()
+  }
+  const hit = geoCache.get(sys.id)
+  if (hit) return hit
+  const out: Spring[] = []
+  const span: [number, number] = [0, 0]
+  const id = (k: number) => GEO_ID + (sys.id + 100_000) * 1000 + k
+  const add = (k: number, x: number, y: number) => {
+    const [lo, hi] = waterSpan(x, y, span)
+    if (hi - lo < 3 || !inCave(x, lo + 0.6) || caveDarkness(x, lo + 0.6) < 0.4) return
+    out.push({ id: id(k), x, y: lo + 0.6 })
+  }
+  sys.nodes.forEach((n, k) => {
+    if (n.room) add(k, n.x + (mapHash(id(k), 1402) - 0.5) * n.room.rx, n.y)
+  })
+  let run = 80
+  sys.segs.forEach((s, k) => {
+    run += Math.hypot(s.bx - s.ax, s.by - s.ay)
+    if (run < 160) return
+    run = 0
+    add(500 + (k % 490), s.ax, s.ay)
+  })
+  if (geoCache.size > 50) geoCache.clear()
+  geoCache.set(sys.id, out)
+  return out
+}
+
 /** [x0, x1] 範圍裡的湧流口。 */
 export function springsIn(x0: number, x1: number): Spring[] {
   const out: Spring[] = []
   for (let c = Math.floor(x0 / CAVE_CELL) - 1; c <= Math.floor(x1 / CAVE_CELL) + 1; c++)
     for (const s of springsInCell(c)) if (s.x >= x0 && s.x <= x1) out.push(s)
+  for (const sys of systemsIn(x0, x1))
+    for (const s of springsInSystem(sys)) if (s.x >= x0 && s.x <= x1) out.push(s)
   return out
 }

@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { boltX } from '../sim/weather'
 import { clamp, smoothstep } from '../sim/math'
 import { hasTrait, PLAYER_SPECIES, SPECIES, type Species } from '../sim/species'
-import { caveDarkness, floorY, inCave } from '../sim/terrain'
+import { caveDarkness, inCave, waterSpan } from '../sim/terrain'
 import { threatOf } from '../sim/threat'
 import {
   isAirborne,
@@ -218,6 +218,7 @@ export class GameRenderer {
   readonly view = { x: 0, y: 0, halfW: 1, halfH: 1 }
   private camReady = false
   private lead = 0
+  private readonly camSpan: [number, number] = [0, 0]
   private dist = 30
   /** 鏡頭跟隨的魚在洞窟裡的程度（平滑過渡，進出洞口時光線慢慢變化）。 */
   private cave = 0
@@ -419,7 +420,7 @@ export class GameRenderer {
     }
     // 洞口附近還透著微光，越往裡越暗（微光區 → 全黑）
     const caveTarget = inCave(this.lastFocus.x, this.lastFocus.y)
-      ? 0.35 + 0.65 * caveDarkness(this.lastFocus.x)
+      ? 0.35 + 0.65 * caveDarkness(this.lastFocus.x, this.lastFocus.y)
       : 0
     this.cave += (caveTarget - this.cave) * Math.min(1, dt * 1.5)
     // 洞窟裡和深海一樣暗，外框與發光部位也跟著亮起來
@@ -635,7 +636,8 @@ export class GameRenderer {
     // （一成畫面高度 = 0.2 個 halfH）
     const band = halfH * 0.2
     let ty = f.y
-    ty = Math.max(ty, floorY(tx) + halfH * 0.25)
+    // 魚所在那一層的地板（多層的洞窟裡不是最底下那層）
+    ty = Math.max(ty, waterSpan(tx, f.y, this.camSpan)[0] + halfH * 0.25)
     ty = Math.min(ty, -halfH * 0.3)
     ty = clamp(ty, f.y - band, f.y + band)
 

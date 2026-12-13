@@ -1,8 +1,21 @@
 import { clamp, lerp, smoothstep } from './math'
-import { biomeAt, getMapSeed, seabedY, terrainHash, terrainNoise, type Biome } from './terrain'
+import {
+  bareBiomeAt,
+  bareSeabedY,
+  column,
+  columnWaterSpan,
+  getMapSeed,
+  isIcy,
+  wreckAt,
+  terrainHash,
+  terrainNoise,
+  type Biome,
+  type CaveBiome,
+} from './terrain'
 
 /**
- * 地質（新一代地形，目前只在地圖上預覽）：海床上凸起的岩體，以及地底的洞窟網路。
+ * 地質（新一代地形）：海床上凸起的岩體，以及地底的洞窟網路。
+ * 碰撞、生態域與繪製都接在這上面（見 geoSpan、render/geoRock.ts）。
  *
  * 地形用一個 2D 的「岩石距離場」描述：負的是岩石，正的是水，絕對值大約是到岩壁的距離。
  * 它由三層合成：海床（高度場）∪ 凸起的岩體（礁丘、岩脊、尖塔、海丘）− 洞窟（通道與洞窟）。
@@ -73,6 +86,8 @@ function checkSeed(): void {
   cacheSeed = s
   outcropCache.clear()
   systemCache.clear()
+  usable.clear()
+  columns.clear()
 }
 
 /** 第 c 格的岩體。 */
@@ -90,9 +105,9 @@ function makeOutcrop(c: number): Outcrop | null {
   const h = (k: number) => terrainHash(c, k, 910)
   const x = (c + 0.25 + h(0) * 0.5) * OUTCROP_CELL
   if (Math.abs(x) < SPAWN_CLEAR) return null
-  const biome = biomeAt(x)
+  const biome = bareBiomeAt(x)
   if (h(1) > (OUTCROP_CHANCE[biome] ?? 0)) return null
-  const depth = -seabedY(x)
+  const depth = -bareSeabedY(x)
   const shallow = depth < 150
   const r = h(2)
   const kind: OutcropKind = shallow
@@ -126,8 +141,8 @@ function makeOutcrop(c: number): Outcrop | null {
   }
   // 底部取兩側較低的海床，岩體才不會懸在斜坡上
   // 高度從中心的海床算起；斜坡上下坡那側另外補一塊「腳」，岩體才不會懸空或整個埋進上坡
-  const base = seabedY(x)
-  const low = Math.min(seabedY(x - w), base, seabedY(x + w))
+  const base = bareSeabedY(x)
+  const low = Math.min(bareSeabedY(x - w), base, bareSeabedY(x + w))
   const top = Math.min(base + tall, -SURFACE_CLEAR)
   tall = top - base
   if (tall < 2.5) return null
@@ -298,8 +313,8 @@ export function systemsIn(x0: number, x1: number): CaveSystem[] {
 /** 一段範圍裡最低的海床。 */
 function minSeabed(x0: number, x1: number): number {
   let m = Infinity
-  for (let x = x0; x <= x1; x += 4) m = Math.min(m, seabedY(x))
-  return Math.min(m, seabedY(x1))
+  for (let x = x0; x <= x1; x += 4) m = Math.min(m, bareSeabedY(x))
+  return Math.min(m, bareSeabedY(x1))
 }
 
 /** 找一處陡坡（藍洞壁、海溝壁、大陸坡）：回傳坡上的點與往岩石裡的方向。 */
@@ -310,13 +325,13 @@ function findWall(
 ): { x: number; y: number; into: number } | null {
   const found: { x: number; y: number; into: number }[] = []
   for (let x = x0; x <= x1; x += 6) {
-    const a = seabedY(x - 3)
-    const b = seabedY(x + 3)
+    const a = bareSeabedY(x - 3)
+    const b = bareSeabedY(x + 3)
     const slope = (b - a) / 6
     // 坡度大於 1（45°）、深度至少 25 m 才算壁
-    if (Math.abs(slope) < 1 || seabedY(x) > -25) continue
+    if (Math.abs(slope) < 1 || bareSeabedY(x) > -25) continue
     if (found.length && x - found[found.length - 1]!.x < 60) continue
-    found.push({ x, y: seabedY(x), into: slope > 0 ? 1 : -1 })
+    found.push({ x, y: bareSeabedY(x), into: slope > 0 ? 1 : -1 })
   }
   return found.length ? found[Math.floor(pick * found.length)]! : null
 }
@@ -445,7 +460,7 @@ function makeSystem(c: number): CaveSystem | null {
       kind: 'entrance',
       entrance: kind === 'skylight' ? 'skylight' : 'pit',
       x,
-      y: seabedY(x) + 3,
+      y: bareSeabedY(x) + 3,
       outcrop: -1,
     })
   }
@@ -548,22 +563,22 @@ function entranceLegs(n: CaveNode): [number, number][] {
     case 'side': {
       const o = outcropInCell(n.outcrop)
       const cx = o ? o.x : n.x
-      const base = o ? o.base : seabedY(n.x)
+      const base = o ? o.base : bareSeabedY(n.x)
       pts.push([cx, n.y], [cx, base - ROOF_MIN - 8])
       break
     }
     case 'skylight': {
-      const base = seabedY(n.x)
+      const base = bareSeabedY(n.x)
       pts.push([n.x, base - ROOF_MIN - 10])
       break
     }
     case 'wall': {
-      const into = seabedY(n.x + 3) > seabedY(n.x - 3) ? 1 : -1
+      const into = bareSeabedY(n.x + 3) > bareSeabedY(n.x - 3) ? 1 : -1
       pts.push([n.x + into * 25, n.y - 4])
       break
     }
     default:
-      pts.push([n.x, seabedY(n.x) - 8], [n.x + 18, seabedY(n.x) - ROOF_MIN - 12])
+      pts.push([n.x, bareSeabedY(n.x) - 8], [n.x + 18, bareSeabedY(n.x) - ROOF_MIN - 12])
   }
   return pts
 }
@@ -692,7 +707,7 @@ function walk(
     let nx = clamp(x + hx * STEP, sys.x0 - 400, sys.x1 + 400)
     let ny = y + hy * STEP
     // 不能穿出地面：碰到岩頂就往下轉
-    const lim = seabedY(nx) - ROOF_MIN - r
+    const lim = bareSeabedY(nx) - ROOF_MIN - r
     if (ny > lim) {
       ny = lim
       if (hy > -0.3) hy = -0.3
@@ -797,16 +812,69 @@ function systemSdf(sys: CaveSystem, x: number, y: number): number {
  * 海床 ∪ 岩體，再挖掉洞窟。
  */
 export function rockSdf(x: number, y: number): number {
-  let d = y - seabedY(x)
+  return rockField(x, y).rock
+}
+
+/** rockField 的結果：rock 是挖掉洞窟以後的岩石，base 是還沒挖洞窟的海床 ∪ 岩體。 */
+export interface RockField {
+  rock: number
+  base: number
+}
+const field: RockField = { rock: 0, base: 0 }
+
+/**
+ * 岩石距離場的兩層（見 RockField）。lower 把海床往下壓一點：畫岩石剖面時用，
+ * 剖面的上緣才會藏在海床的網格底下，不會在地面上冒出一道稜線。
+ */
+export function rockField(x: number, y: number, lower = 0): RockField {
+  let d = y - bareSeabedY(x) + lower
   for (const o of outcropsNear(x)) {
     if (x < o.x0 || x > o.x1 || y < o.y0 || y > o.y1) continue
     d = smin(d, outcropSdf(o, x, y), 1.5)
   }
+  field.base = d
   for (const s of systemsNear(x)) {
     const cave = systemSdf(s, x, y)
     if (cave < 10) d = Math.max(d, -cave)
   }
-  return d
+  field.rock = d
+  return field
+}
+
+/** 執行時用得到的岩體（壓在沉船或舊式洞窟上的不算）。 */
+export function geoOutcropsIn(x0: number, x1: number): Outcrop[] {
+  return outcropsIn(x0, x1).filter(outcropUsable)
+}
+
+/**
+ * 洞口在地面上開了多大的缺口：x 附近的地面底下就是水（洞口、天窗、豎井）時回傳 1，
+ * 邊緣漸漸變 0。海床的網格在這裡往下凹，才看得到洞口。
+ */
+export function geoMouthAt(x: number): number {
+  if (!systemAt(x)) return 0
+  let open = 0
+  for (const dx of [-4, -2, 0, 2, 4]) {
+    const sx = x + dx
+    if (rockSdf(sx, bareSeabedY(sx) - 1.5) > 0) open = Math.max(open, 1 - Math.abs(dx) / 6)
+  }
+  return open
+}
+
+/**
+ * 執行時用得到的岩體：壓在沉船（和它整平的海床）或舊式洞窟上的不算，
+ * 那些地方還是照舊的地形。生成時不能查（沉船和洞窟反過來要避開新地形），所以第一次用到才算。
+ */
+const usable = new Map<number, boolean>()
+function outcropUsable(o: Outcrop): boolean {
+  let ok = usable.get(o.id)
+  if (ok === undefined) {
+    ok = true
+    for (let x = o.x0 - 10; x <= o.x1 + 10 && ok; x += 4)
+      if (wreckAt(x) || column(x).cave) ok = false
+    if (usable.size > 6000) usable.clear()
+    usable.set(o.id, ok)
+  }
+  return ok
 }
 
 const nearOut: Outcrop[] = []
@@ -815,7 +883,7 @@ function outcropsNear(x: number): Outcrop[] {
   const c = Math.floor(x / OUTCROP_CELL)
   for (let k = c - 1; k <= c + 1; k++) {
     const o = outcropInCell(k)
-    if (o) nearOut.push(o)
+    if (o && outcropUsable(o)) nearOut.push(o)
   }
   return nearOut
 }
@@ -835,4 +903,180 @@ function systemsNear(x: number): CaveSystem[] {
 export function inGeoCave(x: number, y: number): boolean {
   for (const s of systemsNear(x)) if (systemSdf(s, x, y) < 0) return true
   return false
+}
+
+// ---------------------------------------------------------------- 給遊戲用的查詢
+
+/** x 所在的洞窟系統（不在任何系統的範圍裡是 null）。 */
+export function systemAt(x: number): CaveSystem | null {
+  checkSeed()
+  const c = Math.floor(x / SYSTEM_CELL)
+  for (let k = c - 1; k <= c + 1; k++) {
+    const sys = systemInCell(k)
+    if (sys && x >= sys.x0 && x <= sys.x1) return sys
+  }
+  return null
+}
+
+/** [x0, x1] 有沒有碰到洞窟系統：舊式洞窟和沉船都要避開。 */
+export function geoOverlaps(x0: number, x1: number): boolean {
+  return systemsIn(x0, x1).length > 0
+}
+
+/** 只看岩體的距離（負的是岩體裡面）。 */
+function outcropField(outs: readonly Outcrop[], x: number, y: number): number {
+  let d = Infinity
+  for (const o of outs) {
+    if (y < o.y0 - 2 || y > o.y1 + 2) continue
+    d = Math.min(d, outcropSdf(o, x, y))
+  }
+  return d
+}
+
+/** 沿著垂直方向從水裡往 dir 走，找到岩石的邊界；limit 是最遠走到哪裡。 */
+function march(f: (y: number) => number, y: number, dir: 1 | -1, limit: number): number {
+  let prev = y
+  let t = y
+  let d = f(t)
+  for (let i = 0; i < 400 && d > 0.02; i++) {
+    const next = t + dir * clamp(d * 0.7, 0.25, 40)
+    if (dir > 0 ? next >= limit : next <= limit) return limit
+    prev = t
+    t = next
+    d = f(t)
+  }
+  if (d > 0) return t
+  // 最後一步穿進了岩石：在上一步（水）和這一步（岩石）之間二分貼齊邊界
+  let water = prev
+  let rock = t
+  for (let i = 0; i < 6; i++) {
+    const mid = (water + rock) / 2
+    if (f(mid) > 0) water = mid
+    else rock = mid
+  }
+  return water
+}
+
+/** 在岩石裡：往上、往下找最近的水。 */
+function escape(f: (y: number) => number, y: number): number {
+  let up = y
+  let down = y
+  for (let i = 0; i < 300; i++) {
+    const du = f(up)
+    if (du > 0) return up
+    const dd = f(down)
+    if (dd > 0) return down
+    up += clamp(-du * 0.7, 0.1, 4)
+    down -= clamp(-dd * 0.7, 0.1, 4)
+  }
+  return up
+}
+
+/** 洞窟系統裡的水域一欄一欄記起來：欄寬（公尺）。 */
+const COL_W = 0.5
+/** 每一欄已經找到的水域區間：[下緣, 上緣, 下緣, 上緣, ...]（上緣是 0 表示通到海面）。 */
+const columns = new Map<number, number[]>()
+const colField = { x: 0 }
+const fieldAt = (y: number) => rockSdf(colField.x, y)
+
+/**
+ * 在第 i 欄裡找包含 y 的水域區間（y 在岩石裡就找最近的水），存進 hit：[下緣, 上緣]。
+ * 先看這一欄已經找過的區間；沒有才從 y 沿距離場往上、往下走到岩石，記起來下次直接用。
+ * 魚通常一直待在同一段水裡，大部分查詢都不用再算距離場。
+ */
+function pickSpan(i: number, y: number, hit: [number, number]): void {
+  let col = columns.get(i)
+  if (!col) {
+    col = []
+    if (columns.size > 60000) columns.clear()
+    columns.set(i, col)
+  }
+  for (let k = 0; k + 1 < col.length; k += 2) {
+    if (y >= col[k]! - 0.01 && y <= col[k + 1]! + 0.01) {
+      hit[0] = col[k]!
+      hit[1] = col[k + 1]!
+      return
+    }
+  }
+  colField.x = i * COL_W
+  const y0 = Math.min(y, -0.01)
+  const t = fieldAt(y0) > 0 ? y0 : escape(fieldAt, y0)
+  hit[0] = march(fieldAt, t, -1, -15000)
+  hit[1] = march(fieldAt, t, 1, 0)
+  // 在岩石裡找到的水可能是已經記過的那段
+  for (let k = 0; k + 1 < col.length; k += 2)
+    if (Math.abs(col[k]! - hit[0]) < 0.05 && Math.abs(col[k + 1]! - hit[1]) < 0.05) return
+  if (col.length < 40) col.push(hit[0], hit[1])
+}
+
+const spanA: [number, number] = [0, 0]
+const spanB: [number, number] = [0, 0]
+
+/**
+ * 新地形的垂直水域：在洞窟系統的範圍裡完全看距離場；只有岩體的地方先看舊的地形，再用岩體切掉。
+ * 回傳 false 表示這裡新地形不管（照舊的地形）。out 的意思和 waterSpan 一樣：[下緣, 上緣]，
+ * 上緣是 0 表示一路通到海面。
+ */
+export function geoSpan(x: number, y: number, out: [number, number]): boolean {
+  if (systemAt(x)) {
+    // 左右兩欄各找包含 y 的那段水，是同一段水（上下有重疊）就內插，斜坡上才準；
+    // 不是同一段（中間隔著薄岩壁）就用近的那欄
+    checkSeed()
+    const i = Math.floor(x / COL_W)
+    const w = x / COL_W - i
+    pickSpan(i, y, spanA)
+    pickSpan(i + 1, y, spanB)
+    if (spanA[0] < spanB[1] && spanB[0] < spanA[1]) {
+      out[0] = lerp(spanA[0], spanB[0], w)
+      out[1] = lerp(spanA[1], spanB[1], w)
+    } else {
+      const s = w < 0.5 ? spanA : spanB
+      out[0] = s[0]
+      out[1] = s[1]
+    }
+    return true
+  }
+  const outs = outcropsNear(x).filter((o) => x >= o.x0 && x <= o.x1)
+  if (!outs.length) return false
+  columnWaterSpan(x, y, out)
+  const top = Math.max(...outs.map((o) => o.y1))
+  // 舊地形的洞窟裡（岩體底下）照舊
+  if (out[1] < 0 && out[1] < top - 30) return true
+  const f = (t: number) => outcropField(outs, x, t)
+  let t = clamp(y, out[0], out[1])
+  if (f(t) <= 0) t = Math.min(escape(f, t), out[1])
+  const lo = march(f, t, -1, out[0])
+  const hi = march(f, t, 1, out[1])
+  out[0] = lo
+  out[1] = hi
+  return true
+}
+
+/** 新洞窟網路裡、地面以下的地方（不在系統範圍是 null：照舊的地形判斷）。 */
+export function geoInCave(x: number, y: number): boolean | null {
+  const sys = systemAt(x)
+  if (!sys) return null
+  return y < bareSeabedY(x) - 1 && systemSdf(sys, x, y) < 0.5
+}
+
+/** 新洞窟裡有多暗（0..1）：離最近的洞口 15 m 開始變暗，70 m 外就全黑。 */
+export function geoCaveDarkness(x: number, y: number): number {
+  const sys = systemAt(x)
+  if (!sys) return 0
+  let best = Infinity
+  for (const n of sys.nodes)
+    if (n.kind === 'entrance') best = Math.min(best, Math.hypot(n.x - x, n.y - y))
+  return smoothstep(15, 70, best)
+}
+
+/** 新洞窟裡的生態域：在哪一間洞窟裡就是那一種；通道是一般的石灰岩洞（冰海底下是冰洞）。 */
+export function geoCaveBiome(x: number, y: number): CaveBiome {
+  const sys = systemAt(x)
+  if (sys)
+    for (const n of sys.nodes) {
+      if (!n.room) continue
+      if (((x - n.x) / n.room.rx) ** 2 + ((y - n.y) / n.room.ry) ** 2 > 1) continue
+      return n.room.kind === 'room' ? (isIcy(x) ? 'icecave' : 'cave') : n.room.kind
+    }
+  return isIcy(x) ? 'icecave' : 'cave'
 }

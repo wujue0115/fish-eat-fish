@@ -1,4 +1,13 @@
 import {
+  geoCaveBiome,
+  geoCaveDarkness,
+  geoInCave,
+  geoMouthAt,
+  geoOverlaps,
+  geoSpan,
+  systemAt,
+} from './geo'
+import {
   fbm2 as fbm2Raw,
   hash2 as hash2Raw,
   lerp,
@@ -280,7 +289,13 @@ function caveInCell(c: number): CaveDef | null {
     const x1 = x0 + len
     // 出生點附近和紅樹林的淺灘不放洞窟
     const shoal = Math.max(mangroveAt(x0), mangroveAt((x0 + x1) / 2), mangroveAt(x1)) > 0.05
-    if (len > 150 && (x1 < -SAFE_HALF * 0.5 || x0 > SAFE_HALF * 0.5) && !shoal)
+    // 新一代的洞窟網路那一段不放舊式洞窟
+    if (
+      len > 150 &&
+      (x1 < -SAFE_HALF * 0.5 || x0 > SAFE_HALF * 0.5) &&
+      !shoal &&
+      !geoOverlaps(x0 - 150, x1 + 150)
+    )
       def = makeCave(c, x0, x1)
   }
   if (caveCache.size > 4000) caveCache.clear()
@@ -571,7 +586,8 @@ export function caveThemeAt(x: number): CaveTheme | null {
  * 洞窟裡離最近的洞口有多深（0..1）：洞口附近還有微光，越往裡越暗，
  * 大約 60 公尺後就完全黑了。不在洞窟裡是 0。
  */
-export function caveDarkness(x: number): number {
+export function caveDarkness(x: number, y?: number): number {
+  if (y !== undefined && geoInCave(x, y)) return geoCaveDarkness(x, y)
   const wreck = wreckAt(x)
   if (wreck) return wreckDarkness(wreck, x)
   const cave = caveInCell(Math.floor(x / CAVE_CELL))
@@ -634,7 +650,8 @@ export function caveBounds(x: number): { x0: number; x1: number } | null {
 }
 
 /** 洞窟裡的生態域：看洞窟的種類，洞室裡則是晶洞、大洞室或地底海。 */
-export function caveBiomeAt(x: number): CaveBiome {
+export function caveBiomeAt(x: number, y?: number): CaveBiome {
+  if (y !== undefined && geoInCave(x, y)) return geoCaveBiome(x, y)
   if (wreckAt(x)) return 'wreckhold'
   const cave = caveInCell(Math.floor(x / CAVE_CELL))
   if (!cave || x <= cave.x0 || x >= cave.x1) return 'cave'
@@ -662,6 +679,13 @@ export function hasRoof(c: Column): boolean {
  * 有岩島的地方，洞窟裡再分成岩島下面 [地板, 岩島底] 和上面 [岩島頂, 洞頂] 兩段。
  */
 export function waterSpan(x: number, y: number, out: [number, number]): [number, number] {
+  // 新一代地形（洞窟網路與凸起的岩體）管的地方
+  if (geoSpan(x, y, out)) return out
+  return columnWaterSpan(x, y, out)
+}
+
+/** 只看舊式一欄一欄地形的垂直水域（新地形自己也拿它當底）。 */
+export function columnWaterSpan(x: number, y: number, out: [number, number]): [number, number] {
   const c = column(x)
   if (!hasRoof(c)) {
     out[0] = c.floor
@@ -680,6 +704,8 @@ export function waterSpan(x: number, y: number, out: [number, number]): [number,
 
 /** 在有岩頂的洞窟裡（y 在洞頂以下）。 */
 export function inCave(x: number, y: number): boolean {
+  const g = geoInCave(x, y)
+  if (g !== null) return g
   const c = column(x)
   return hasRoof(c) && y < (c.ceil + c.seabed) / 2
 }
@@ -788,8 +814,24 @@ export function whaleFallAt(x: number): number | null {
 
 /** 海床上（洞窟外）的生態域。 */
 export function biomeAt(x: number): Biome {
+  return biomeFor(x, -seabedY(x))
+}
+
+/**
+ * 用沒整平的原始海床算的生態域：新一代地形（geo.ts）生成時用，
+ * 才不會繞回沉船與洞窟（沉船和洞窟反過來要避開新地形）。
+ */
+export function bareBiomeAt(x: number): Biome {
+  return biomeFor(x, -baseSeabed(x))
+}
+
+/** 沒有被沉船整平過的原始海床高度（見 bareBiomeAt）。 */
+export function bareSeabedY(x: number): number {
+  return baseSeabed(x)
+}
+
+function biomeFor(x: number, depth: number): Biome {
   if (inBlueHole(x)) return 'bluehole'
-  const depth = -seabedY(x)
   if (isIcy(x) && depth < 900) return 'ice'
   if (depth < 150) {
     // 出生點附近是一片珊瑚礁；其他淺海生態域每片大約一兩百公尺，游一下就會換到下一區
@@ -832,13 +874,15 @@ export function waterBiomeAt(x: number, depth: number): Biome {
 
 /** 某個位置所在的生態域：洞窟裡就看洞窟的種類。 */
 export function biomeHere(x: number, y: number): Biome {
-  return inCave(x, y) ? caveBiomeAt(x) : waterBiomeAt(x, -y)
+  return inCave(x, y) ? caveBiomeAt(x, y) : waterBiomeAt(x, -y)
 }
 
 /** 洞窟背壁平均所在的 z：比它更靠鏡頭的海床就是洞窟地板。 */
 export const CAVE_BACK_Z = -7
 /** 洞頂岩層往後延伸到這裡，蓋住背壁的上半部。 */
 export const CAVE_ROOF_BACK_Z = -12.5
+/** 新一代地形的岩石剖面往後延伸到這裡（洞窟的背壁也在這裡）。 */
+export const GEO_BACK_Z = -10
 /** 洞頂岩層面向鏡頭的岩面平均所在的 z。 */
 export const CAVE_ROOF_FRONT_Z = 1.6
 
@@ -883,10 +927,19 @@ export function backdropFloorY(x: number, z: number): number {
       f = lerp(c.seabed, c.floor, smoothstep(wall - 2.5, wall, z))
     }
   }
+  // 新洞窟的洞口：遊玩平面前後的海床往下凹，才看得到洞口和底下的岩石剖面
+  if (z > GEO_BACK_Z - 3) {
+    const mouth = geoMouthAt(x)
+    if (mouth > 0) f -= mouth * 25 * smoothstep(GEO_BACK_Z - 3, GEO_BACK_Z - 1, z)
+  }
   if (z >= 0) return f - z * 0.15
   const back = -z
-  // 洞窟旁的海床要接得上洞頂岩層，起伏從岩層後方才開始
-  const calm = c.cave ? smoothstep(-CAVE_ROOF_BACK_Z, -CAVE_ROOF_BACK_Z + 20, back) : 1
+  // 洞窟旁的海床要接得上洞頂岩層（新洞窟則是岩石剖面），起伏從岩層後方才開始
+  const calm = c.cave
+    ? smoothstep(-CAVE_ROOF_BACK_Z, -CAVE_ROOF_BACK_Z + 20, back)
+    : systemAt(x)
+      ? smoothstep(-GEO_BACK_Z, -GEO_BACK_Z + 20, back)
+      : 1
   const hills = fbm2(x * 0.004, z * 0.01, 3, 51) * Math.min(1, back / 40) * 40 * calm
   return Math.min(-3, f + hills + smoothstep(20, 150, back) * 25 * calm)
 }
@@ -1005,7 +1058,8 @@ function tryWreck(c: number, k: number, roll: number): WreckDef | null {
     const d = baseSeabed(x) - lerp(s0, s1, clamp01((x - x0) / len))
     if (Math.abs(d) > bumpy) return null
   }
-  // 不和洞窟重疊
+  // 不和洞窟重疊（新一代的洞窟網路也是）
+  if (geoOverlaps(x0 - WRECK_BED - 60, x1 + WRECK_BED + 60)) return null
   for (let cc = Math.floor((x0 - 60) / CAVE_CELL); cc <= Math.floor((x1 + 60) / CAVE_CELL); cc++) {
     const cave = caveInCell(cc)
     if (cave && cave.x1 > x0 - 60 && cave.x0 < x1 + 60) return null

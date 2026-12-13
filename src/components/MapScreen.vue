@@ -15,6 +15,7 @@ import { PHENOMENON_INFO } from '@/game/sim/phenomena'
 import { useGameStore } from '@/stores/game'
 import { cellKey, keyCol, keyRow } from '@/game/explore'
 import { drawGeoPreview } from '@/game/geoPreview'
+import { systemsIn } from '@/game/sim/geo'
 import UiIcon from './UiIcon.vue'
 
 /**
@@ -117,6 +118,43 @@ function depthToY(depth: number, top: number, h: number): number {
   return top + Math.sqrt(Math.max(0, depth) / maxDepth) * h
 }
 
+/**
+ * 一般地圖上的新洞窟：洞窟畫成填色的形狀，通道畫成線（換算成地圖的深度刻度，形狀會被拉扁一點）。
+ * 沒探索過的地方之後會被迷霧蓋住。
+ */
+function drawGeoCaves(ctx: CanvasRenderingContext2D, W: number, toY: (y: number) => number): void {
+  const x0 = cx.value - span.value / 2
+  const x1 = cx.value + span.value / 2
+  const toX = (x: number) => ((x - x0) / span.value) * W
+  ctx.fillStyle = '#0d2a40'
+  ctx.strokeStyle = '#0d2a40'
+  ctx.lineCap = 'round'
+  for (const sys of systemsIn(x0, x1)) {
+    for (const n of sys.nodes) {
+      if (!n.room) continue
+      for (const l of n.room.lobes) {
+        ctx.beginPath()
+        for (let k = 0; k <= 24; k++) {
+          const a = (k / 24) * Math.PI * 2
+          const px = toX(n.x + l.x + Math.cos(a) * l.rx)
+          const py = toY(n.y + l.y + Math.sin(a) * l.ry)
+          if (k) ctx.lineTo(px, py)
+          else ctx.moveTo(px, py)
+        }
+        ctx.fill()
+      }
+    }
+    for (const sg of sys.segs) {
+      if (Math.max(sg.ax, sg.bx) < x0 || Math.min(sg.ax, sg.bx) > x1) continue
+      ctx.lineWidth = Math.max(1.5, ((sg.r0 + sg.r1) / span.value) * W)
+      ctx.beginPath()
+      ctx.moveTo(toX(sg.ax), toY(sg.ay))
+      ctx.lineTo(toX(sg.bx), toY(sg.by))
+      ctx.stroke()
+    }
+  }
+}
+
 function draw(): void {
   const c = canvas.value
   if (!c) return
@@ -176,7 +214,17 @@ function draw(): void {
       ctx.fillStyle = BIOME_COLOR[caveBiomeAt(x)]
       ctx.fillRect(px, y1 - 1, step, 2)
     }
-    if (preview.value) continue
+  }
+  // 新一代的洞窟網路（預覽時由 drawGeoPreview 畫）
+  if (!preview.value) drawGeoCaves(ctx, W, (y) => depthToY(-y, top, h))
+  for (let px = 0; px < W && !preview.value; px += step) {
+    const x = cx.value + (px / W - 0.5) * span.value
+    const cell = Math.floor(x / props.data.cell)
+    if (!columns.has(cell)) {
+      ctx.fillStyle = FOG
+      ctx.fillRect(px, top, step, h + 6)
+      continue
+    }
     // 這一欄沒看過的深度蓋上一片黑：連續沒看過的格子合成一塊畫
     ctx.fillStyle = FOG
     let run = -1

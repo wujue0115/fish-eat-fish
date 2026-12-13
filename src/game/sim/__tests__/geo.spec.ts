@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { outcropInCell, rockSdf, systemInCell, type CaveSystem } from '../geo'
+import { geoOutcropsIn, outcropInCell, rockSdf, systemInCell, type CaveSystem } from '../geo'
 import { biomeAt, seabedY, setMapSeed } from '../terrain'
 
 /** 前幾個有洞窟系統的格子。 */
@@ -84,6 +84,8 @@ describe('地質：凸起的岩體', () => {
     for (let c = 2; c < 200 && checked < 20; c++) {
       const o = outcropInCell(c)
       if (!o || biomeAt(o.x) === 'bluehole') continue
+      // 壓在沉船或舊式洞窟上的岩體不用（那裡照舊的地形）
+      if (!geoOutcropsIn(o.x, o.x).includes(o)) continue
       checked++
       let rock = false
       for (let y = o.base + 1; y < o.top && !rock; y += 0.5)

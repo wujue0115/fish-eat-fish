@@ -15,7 +15,7 @@ import { World } from '../world'
 import { SPECIES } from '../species'
 import { inCave, wreckChest } from '../terrain'
 
-const ALL = () => wrecksIn(-30000, 30000)
+const ALL = () => wrecksIn(-80000, 80000)
 
 /** 離船尾 s 公尺處是不是在甲板開口或船頭斷口（沒有頂）。 */
 function openAt(w: WreckDef, s: number): boolean {
@@ -116,7 +116,7 @@ describe('游進沉船', () => {
 
 describe('沉船艙的生物', () => {
   it.each([0, 1, 2, 3])('船艙裡會生成魚，而且都是住得了沉船艙的物種（第 %i 艘）', (n) => {
-    const w = wrecksIn(-30000, 30000).sort((a, b) => Math.abs(a.x0) - Math.abs(b.x0))[n]!
+    const w = wrecksIn(-80000, 80000).sort((a, b) => Math.abs(a.x0) - Math.abs(b.x0))[n]!
     const world = new World(5, { targetPopulation: 60, targetItems: 0 })
     const p = world.addPlayer('p1')
     p.size = 0.6
@@ -146,7 +146,7 @@ describe('沉船艙的生物', () => {
 
 describe('沉船寶箱', () => {
   it('寶箱在船艙裡面，游到旁邊就打開，只開得了一次', () => {
-    const w = wrecksIn(-30000, 30000).sort((a, b) => Math.abs(a.x0) - Math.abs(b.x0))[0]!
+    const w = wrecksIn(-80000, 80000).sort((a, b) => Math.abs(a.x0) - Math.abs(b.x0))[0]!
     const c = wreckChest(w)
     expect(inCave(c.x, c.y)).toBe(true)
     expect(hasRoof(column(c.x))).toBe(true)

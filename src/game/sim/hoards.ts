@@ -1,3 +1,4 @@
+import { systemsIn, type CaveSystem } from './geo'
 import {
   CAVE_CELL,
   caveDarkness,
@@ -6,6 +7,7 @@ import {
   getMapSeed,
   hasRoof,
   mapHash,
+  waterSpan,
 } from './terrain'
 
 /**
@@ -65,11 +67,49 @@ function makeHoard(c: number): Hoard | null {
   return null
 }
 
+/** 新洞窟系統的寶藏編號從這裡開始（不和舊式洞窟的重複）。 */
+const GEO_ID = 1_000_000
+const geoCache = new Map<number, Hoard | null>()
+
+/**
+ * 新洞窟系統的寶藏：大部分系統都有一份，放在離每個洞口都最遠的那間洞窟的地板上，
+ * 而且份量多一點（4～6 顆珍珠）：要游過很長、很深的通道才拿得到。
+ */
+function hoardInSystem(sys: CaveSystem): Hoard | null {
+  if (cacheSeed !== getMapSeed()) {
+    cache.clear()
+    geoCache.clear()
+    cacheSeed = getMapSeed()
+  }
+  const hit = geoCache.get(sys.id)
+  if (hit !== undefined) return hit
+  let h: Hoard | null = null
+  const id = GEO_ID + sys.id + 100_000
+  if (mapHash(id, 1504) < 0.85) {
+    const doors = sys.nodes.filter((n) => n.kind === 'entrance')
+    const far = (n: { x: number; y: number }) =>
+      Math.min(...doors.map((d) => Math.hypot(d.x - n.x, d.y - n.y)))
+    const room = sys.nodes.filter((n) => n.room).sort((a, b) => far(b) - far(a))[0]
+    if (room) {
+      const span: [number, number] = [0, 0]
+      const [lo, hi] = waterSpan(room.x, room.y, span)
+      if (hi - lo > 4) h = { id, x: room.x, y: lo, pearls: 4 + Math.floor(mapHash(id, 1505) * 3) }
+    }
+  }
+  if (geoCache.size > 50) geoCache.clear()
+  geoCache.set(sys.id, h)
+  return h
+}
+
 /** [x0, x1] 範圍裡的寶藏。 */
 export function hoardsIn(x0: number, x1: number): Hoard[] {
   const out: Hoard[] = []
   for (let c = Math.floor(x0 / CAVE_CELL) - 1; c <= Math.floor(x1 / CAVE_CELL) + 1; c++) {
     const h = hoardInCell(c)
+    if (h && h.x >= x0 && h.x <= x1) out.push(h)
+  }
+  for (const sys of systemsIn(x0, x1)) {
+    const h = hoardInSystem(sys)
     if (h && h.x >= x0 && h.x <= x1) out.push(h)
   }
   return out

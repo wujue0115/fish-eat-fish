@@ -88,7 +88,7 @@ const upgrades = computed(() =>
         PEARL_REWARD.clam
       }}，打開沉船寶箱 +{{ PEARL_REWARD.freighter }}～{{
         PEARL_REWARD.galleon
-      }}，找到洞窟深處的遠古寶藏 +3～5。
+      }}，找到洞窟深處的遠古寶藏 +3～6。
     </p>
   </section>
 </template>
