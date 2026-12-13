@@ -380,6 +380,42 @@ describe('World', () => {
     expect(p.hp).toBeLessThan(1)
   })
 
+  it('河豚鼓完一次要休息一陣子：天敵一直在旁邊也會消下去，這時候吃得掉', () => {
+    const w = emptyWorld()
+    const puffer = SPECIES.findIndex((s) => s.key === 'puffer')
+    const p = w.addPlayer('p1', { x: 2000, y: -20 })
+    p.size = 3
+    p.shield = 1e9
+    p.hp = 1
+    const pf = w.spawnFish(puffer, p.x + 2.5, p.y, 0.8, 1)
+    // 玩家一直待在河豚旁邊（不咬牠）
+    let puffs = 0
+    let maxPuff = 0
+    let deflated = false
+    for (let i = 0; i < 60 * 8; i++) {
+      p.x = p.px = 2000
+      p.y = p.py = -20
+      pf.x = pf.px = 2002.5
+      pf.y = pf.py = -20
+      for (const ev of w.step(1 / 60)) if (ev.type === 'puff') puffs++
+      maxPuff = Math.max(maxPuff, pf.puff)
+      if (maxPuff > 0.9 && pf.puff < 0.05) deflated = true
+    }
+    expect(maxPuff).toBeGreaterThan(0.9)
+    // 撐了幾秒就消下去，休息時間內沒有再鼓
+    expect(deflated).toBe(true)
+    expect(puffs).toBe(1)
+    expect(pf.puff).toBeLessThan(0.05)
+    expect(pf.puffRest).toBeGreaterThan(0)
+    // 消下去的時候咬得掉
+    let eaten = false
+    for (let i = 0; i < 120 && !eaten; i++) {
+      const ev = w.step(1 / 60, new Map([['p1', { x: 1, y: 0, boost: false }]]))
+      eaten = ev.some((e) => e.type === 'eat' && e.preyId === pf.id)
+    }
+    expect(eaten).toBe(true)
+  })
+
   it('吃下有毒的魚會中毒變慢；大上三倍以上就沒事', () => {
     const w = emptyWorld()
     const lionfish = SPECIES.findIndex((s) => s.key === 'lionfish')

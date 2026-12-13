@@ -115,6 +115,8 @@ export interface Fish {
   /** 河豚的膨脹程度 0..1，與還要維持膨脹的秒數。 */
   puff: number
   puffTimer: number
+  /** 河豚膨脹過後要休息幾秒才能再鼓起來：這段時間消下去了，吃得掉。 */
+  puffRest: number
   /** 被電到或撞到而麻痺的剩餘秒數：無法控制方向。 */
   stun: number
   /** 中毒的剩餘秒數：游得慢、不能衝刺。 */
@@ -379,6 +381,9 @@ const FLOOR_HIDE_TIRE = 1.5
 const STALK_DISTRACT = 0.15
 /** 膨脹到這個程度以上就吃不下去，咬下去會被刺傷。 */
 export const PUFF_GUARD = 0.4
+/** 河豚鼓起來撐幾秒，消下去之後（大約一秒）還要再等幾秒才能再鼓。 */
+const PUFF_HOLD = 4
+const PUFF_COOLDOWN = 5
 /** 中毒時的速度倍率。 */
 const POISON_SLOW = 0.55
 /** 爆發衝刺的速度倍率。 */
@@ -998,6 +1003,7 @@ export class World {
       blocked: false,
       puff: 0,
       puffTimer: 0,
+      puffRest: 0,
       stun: 0,
       poison: 0,
       hurtTimer: 0,
@@ -1163,6 +1169,7 @@ export class World {
     f.reentry = Math.max(0, f.reentry - dt)
     f.haste = Math.max(0, f.haste - dt)
     f.vigor = Math.max(0, f.vigor - dt)
+    f.puffRest = Math.max(0, f.puffRest - dt)
     f.guardTime = Math.max(0, f.guardTime - dt)
     if (f.guard && f.guardTime <= 0) f.guard = false
     f.glowTime = Math.max(0, f.glowTime - dt)
@@ -1467,10 +1474,12 @@ export class World {
       if (dangerous && (puffer || shocker) && f.stun <= 0) {
         // 天敵靠太近：河豚膨脹，電鰻放電
         const close = d < f.size * 2 + o.size
-        if (close && puffer) {
-          if (f.puffTimer <= 0 && f.puff < 0.1)
-            this.events.push({ type: 'puff', x: f.x, y: f.y, size: f.size })
-          f.puffTimer = 4
+        // 鼓一次撐 PUFF_HOLD 秒就消下去，之後要休息一陣子才能再鼓：
+        // 天敵一直待在旁邊也不會永遠鼓著，消下去的這段時間吃得掉
+        if (close && puffer && f.puffRest <= 0 && f.puffTimer <= 0 && f.puff < 0.1) {
+          this.events.push({ type: 'puff', x: f.x, y: f.y, size: f.size })
+          f.puffTimer = PUFF_HOLD
+          f.puffRest = PUFF_HOLD + PUFF_COOLDOWN
         }
         if (close && shocker && f.cooldown <= 0) this.discharge(f)
       }
@@ -2328,7 +2337,6 @@ export class World {
     }
     e.targetId = -1
     if (e.playerId === null) e.restTime = 4
-    if (kind === 'spike') o.puffTimer = Math.max(o.puffTimer, 2)
     if (kind === 'venom') e.poison = Math.max(e.poison, 4)
     events.push({
       type: 'hurt',
