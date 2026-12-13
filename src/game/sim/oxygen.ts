@@ -20,7 +20,7 @@ import {
  */
 
 /** 在完全黑暗的深處，氧氣從滿到用完要幾秒。 */
-export const OXYGEN_TIME = 70
+export const OXYGEN_TIME = 140
 /** 洞外或洞口附近，從空到滿要幾秒。 */
 export const OXYGEN_REFILL = 4
 /** 缺氧時每秒扣多少血（滿血的比例）。 */
