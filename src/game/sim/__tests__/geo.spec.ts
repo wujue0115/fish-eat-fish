@@ -141,6 +141,23 @@ describe('地質：洞窟網路', () => {
     setMapSeed(0)
   })
 
+  it('洞裡有很多岔路：通道半路分岔、洞窟之間有迴圈、出口不只一兩個', () => {
+    setMapSeed(0)
+    const all = systems(10)
+    let forks = 0
+    for (const s of all) {
+      const rooms = s.nodes.filter((n) => n.kind === 'room').length
+      const between = s.edges.filter(
+        (e) => s.nodes[e.a]!.kind === 'room' && s.nodes[e.b]!.kind === 'room',
+      ).length
+      // 洞窟之間的通道比串起來所需的多：至少有一個迴圈
+      expect(between, `system ${s.id}`).toBeGreaterThanOrEqual(rooms)
+      expect(s.nodes.filter((n) => n.kind === 'entrance').length).toBeGreaterThanOrEqual(3)
+      forks += s.nodes.filter((n) => n.kind === 'junction').length
+    }
+    expect(forks / all.length).toBeGreaterThan(2)
+  })
+
   it('洞口通到外面的海水', () => {
     setMapSeed(0)
     const doors = systems(4).flatMap((s) => s.nodes.filter((n) => n.kind === 'entrance'))

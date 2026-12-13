@@ -256,7 +256,8 @@ export type RoomKind = 'room' | 'crystal' | 'cavern' | 'undersea'
 
 export interface CaveNode {
   id: number
-  kind: 'entrance' | 'room' | 'deadend'
+  /** junction：通道半路上分岔的地方（沒有洞窟，只是幾條通道交會）。 */
+  kind: 'entrance' | 'room' | 'deadend' | 'junction'
   x: number
   y: number
   entrance?: EntranceKind
@@ -410,8 +411,8 @@ function makeSystem(c: number): CaveSystem | null {
     prev = node
   }
 
-  // 洞口：2～4 個，種類盡量不同；優先開在岩體側面和陡坡上
-  const wantEntrances = 2 + Math.floor(h(4) * 3)
+  // 洞口：3～5 個，種類盡量不同；優先開在岩體側面和陡坡上
+  const wantEntrances = 3 + Math.floor(h(4) * 3)
   // 洞口只開在夠大的岩體上：太小的礁丘一挖就空了
   const outcrops = outcropsIn(x0, x1).filter((o) => o.top - o.base >= 8 && o.w >= 6)
   const wall = findWall(x0, x1, h(5))
@@ -466,14 +467,10 @@ function makeSystem(c: number): CaveSystem | null {
       }
     }
     // 平地上的坑或天窗：避開岩體，不要把礁丘挖空
-    let x = lerp(x0 + 40, x1 - 40, hk(3))
-    for (let tries = 1; tries <= 8 && outcropsIn(x - 15, x + 15).length; tries++)
-      x = lerp(x0 + 40, x1 - 40, (hk(3) + tries * 0.137) % 1)
     add({
       kind: 'entrance',
       entrance: kind === 'skylight' ? 'skylight' : 'pit',
-      x,
-      y: bareSeabedY(x) + 3,
+      ...bareSpot(x0 + 40, x1 - 40, hk(3)),
       outcrop: -1,
     })
   }
@@ -516,17 +513,35 @@ function makeSystem(c: number): CaveSystem | null {
     pairs.push(best!)
     inTree.add(best![1])
   }
+  const linked = (a: number, b: number) =>
+    pairs.some(([p, q]) => (p === a && q === b) || (p === b && q === a))
   if (rooms.length >= 3 && h(9) < 0.7) {
     const a = rooms[0]!
     const b = rooms[rooms.length - 1]!
-    if (!pairs.some(([p, q]) => (p === a.id && q === b.id) || (p === b.id && q === a.id)))
-      pairs.push([a.id, b.id])
+    if (!linked(a.id, b.id)) pairs.push([a.id, b.id])
   }
-  for (const e of nodes.filter((n) => n.kind === 'entrance')) {
-    let best = rooms[0]!
-    for (const r of rooms) if (Math.abs(r.x - e.x) < Math.abs(best.x - e.x)) best = r
-    pairs.push([e.id, best.id])
-  }
+  // 迴圈：大部分洞窟再接一條到還沒直接相連、最近的另一間，洞裡就有好幾條路可以繞
+  rooms.forEach((a, i) => {
+    if (h(200 + i) > 0.6) return
+    let best: CaveNode | null = null
+    let bestD = 650
+    for (const b of rooms) {
+      if (b === a || linked(a.id, b.id)) continue
+      const d = Math.hypot(a.x - b.x, (a.y - b.y) * 1.2)
+      if (d < bestD) {
+        bestD = d
+        best = b
+      }
+    }
+    if (best) pairs.push([a.id, best.id])
+  })
+  // 洞口接到最近的洞窟；有些洞口另外再接到第二近的，一進門就是岔路
+  nodes.forEach((e, i) => {
+    if (e.kind !== 'entrance') return
+    const near = [...rooms].sort((p, q) => Math.abs(p.x - e.x) - Math.abs(q.x - e.x))
+    pairs.push([e.id, near[0]!.id])
+    if (near[1] && h(220 + i) < 0.45) pairs.push([e.id, near[1].id])
+  })
   nodes.forEach((n, i) => {
     if (n.kind !== 'deadend') return
     let best = rooms[0]!
@@ -547,8 +562,89 @@ function makeSystem(c: number): CaveSystem | null {
     grid: new Map(),
   }
   pairs.forEach(([a, b], k) => tunnel(sys, nodes[a]!, nodes[b]!, c * 100 + k))
+  forks(sys, h, rooms, add)
   index(sys)
   return sys
+}
+
+/** 平地上（避開岩體）的一個點：t 是在 [x0, x1] 裡的位置，被岩體擋到就往旁邊挪。 */
+function bareSpot(x0: number, x1: number, t: number): { x: number; y: number } {
+  let x = lerp(x0, x1, t)
+  for (let tries = 1; tries <= 8 && outcropsIn(x - 15, x + 15).length; tries++)
+    x = lerp(x0, x1, (t + tries * 0.137) % 1)
+  return { x, y: bareSeabedY(x) + 3 }
+}
+
+/**
+ * 岔路：在洞窟之間的通道半路上分出新的通道，通到別的地方：
+ * 另一間洞窟（抄近路）、一條藏東西的死路，或另一個出口。
+ */
+function forks(
+  sys: CaveSystem,
+  h: (k: number) => number,
+  rooms: readonly CaveNode[],
+  add: (n: Omit<CaveNode, 'id'>) => CaveNode,
+): void {
+  // 從洞窟之間、洞口進來的通道分岔（死路那幾條太短，不分）
+  const between = sys.edges.filter(
+    (e) => sys.nodes[e.b]!.kind === 'room' && e.to - e.from > 12,
+  )
+  const doors = sys.nodes.filter((n) => n.kind === 'entrance')
+  if (!between.length) return
+  const nForks = 4 + Math.floor(h(240) * 5)
+  for (let i = 0; i < nForks; i++) {
+    const hk = (k: number) => h(250 + i * 7 + k)
+    const edge = between[Math.floor(hk(0) * between.length)]!
+    // 分岔點在通道中間那一段，要在洞窟外面（在洞窟裡分岔就不算岔路了）
+    let seg: Seg | null = null
+    for (let t = 0; t < 6 && !seg; t++) {
+      const cand = sys.segs[Math.floor(lerp(edge.from, edge.to, 0.25 + ((hk(1) + t * 0.29) % 1) * 0.5))]!
+      const inRoom = rooms.some(
+        (r) => ((cand.bx - r.x) / r.room!.rx) ** 2 + ((cand.by - r.y) / r.room!.ry) ** 2 < 1.7,
+      )
+      const nearDoor = doors.some((d) => Math.hypot(cand.bx - d.x, cand.by - d.y) < 50)
+      if (!inRoom && !nearDoor && cand.by < minSeabed(cand.bx - 10, cand.bx + 10) - ROOF_MIN - 12)
+        seg = cand
+    }
+    if (!seg) continue
+    const fork = add({ kind: 'junction', x: seg.bx, y: seg.by, outcrop: -1 })
+    const goal = hk(2)
+    let to: CaveNode | null = null
+    if (goal < 0.35) {
+      // 抄近路：通到不是這條通道兩端的另一間洞窟
+      const others = rooms.filter((r) => r.id !== edge.a && r.id !== edge.b)
+      if (others.length) {
+        let best = others[0]!
+        for (const r of others)
+          if (Math.hypot(r.x - fork.x, r.y - fork.y) < Math.hypot(best.x - fork.x, best.y - fork.y))
+            best = r
+        to = best
+      }
+    } else if (goal < 0.7) {
+      // 出口：往上通到海床的另一個坑
+      const side = hk(3) < 0.5 ? -1 : 1
+      const x0 = clamp(fork.x + side * 60, sys.x0 + 40, sys.x1 - 40)
+      const x1 = clamp(fork.x + side * 260, sys.x0 + 40, sys.x1 - 40)
+      to = add({
+        kind: 'entrance',
+        entrance: 'pit',
+        ...bareSpot(Math.min(x0, x1), Math.max(x0, x1), hk(4)),
+        outcrop: -1,
+      })
+    }
+    if (!to) {
+      // 死路：往旁邊或往下鑽一段，盡頭藏東西
+      const x = fork.x + (hk(5) < 0.5 ? -1 : 1) * (70 + hk(6) * 80)
+      const g = minSeabed(x - 10, x + 10)
+      to = add({
+        kind: 'deadend',
+        x,
+        y: Math.min(fork.y + (hk(3) - 0.6) * 90, g - ROOF_MIN - 8),
+        outcrop: -1,
+      })
+    }
+    tunnel(sys, fork, to, sys.id * 100 + 60 + i)
+  }
 }
 
 /** 洞窟的形狀：一大團在中間，旁邊黏 1～3 團小的，整間就不會是一顆蛋。 */
