@@ -89,6 +89,30 @@ describe('World', () => {
     expect(w.playerFish('p1')).toBeUndefined()
   })
 
+  it('躲在海底的玩家還是會被撲下來的掠食者吃掉', () => {
+    let deaths = 0
+    for (const x0 of [0, 400, 900, -500]) {
+      const w = emptyWorld()
+      const p = w.addPlayer('p1', { x: x0, y: -300 })
+      p.y = waterSpan(p.x, -300, [0, 0])[0] + 0.4
+      p.shield = 0
+      p.size = 0.6
+      const hunter = w.spawnFish(shark, p.x - 25, p.y + 12, 10, 1)
+      hunter.restTime = 0
+      for (let i = 0; i < 900; i++) {
+        // 玩家不動，一直趴在海底
+        const me = w.playerFish('p1')
+        if (!me) break
+        me.vx = me.vy = 0
+        if (w.step(1 / 60).some((e) => e.type === 'playerDied')) {
+          deaths++
+          break
+        }
+      }
+    }
+    expect(deaths).toBeGreaterThan(0)
+  })
+
   it('餓著的大魚會在雷達範圍內遠遠盯上玩家，慢慢游過去，靠近才加速', () => {
     const w = emptyWorld()
     const p = w.addPlayer('p1', { x: 2000, y: -30 })

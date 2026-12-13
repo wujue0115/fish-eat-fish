@@ -357,6 +357,9 @@ const STALK_CHANCE = 0.04
 const STALK_MAX = 2
 /** 盯太久還沒靠近就失去興趣（秒）。 */
 const STALK_GIVE_UP = 45
+/** 貼著海底的獵物：掠食者不容易注意到（這個比例的機會略過），追起來也比較快放棄（累得快這麼多倍）。 */
+const FLOOR_HIDE_SKIP = 0.35
+const FLOOR_HIDE_TIRE = 1.5
 /** 盯著玩家的路上，附近有別的獵物時每秒被引開的機率。 */
 const STALK_DISTRACT = 0.15
 /** 膨脹到這個程度以上就吃不下去，咬下去會被刺傷。 */
@@ -1290,6 +1293,12 @@ export class World {
    * 每條魚、每個時刻固定的亂數 0..1（salt 區分用途）。不動共用的亂數序列，
    * 加新的行為不會改變其他行為的隨機結果。
    */
+  /** 這條魚貼著海底（或洞底）：離底下的岩面不到自己一個多身長。 */
+  private hugsFloor(f: Fish): boolean {
+    return f.y < waterSpan(f.x, f.y, this.hugSpan)[0] + f.size * 1.2 + 0.8
+  }
+  private readonly hugSpan: [number, number] = [0, 0]
+
   private roll(f: Fish, salt: number): number {
     return hash2(f.id, Math.floor(this.time / THINK_INTERVAL), this.seed * 8 + salt)
   }
@@ -1329,6 +1338,8 @@ export class World {
     for (const ps of this.players.values()) {
       const p = ps.alive ? this.byId.get(ps.fishId) : undefined
       if (!p || !p.alive || p.y >= 0 || !canEat(f, p) || !habitatAllows(sp, p.x, p.y)) continue
+      // 躲在海底：有一部分機會沒被注意到
+      if (this.hugsFloor(p) && this.roll(f, 5) < FLOOR_HIDE_SKIP) continue
       const d = Math.hypot(p.x - f.x, p.y - f.y)
       if (d > sonarRange(p.size) || d >= bestD) continue
       let watchers = 0
@@ -1527,7 +1538,7 @@ export class World {
       if (near) {
         if (f.targetId !== stalk.id) f.chaseTime = 0
         f.targetId = stalk.id
-        f.chaseTime += THINK_INTERVAL
+        f.chaseTime += THINK_INTERVAL * (this.hugsFloor(stalk) ? FLOOR_HIDE_TIRE : 1)
         if ((hasTrait(sp, 'dash') || ambush) && f.dashCooldown <= 0 && attacking) {
           f.dash = 0.6
           f.dashCooldown = 4
@@ -1552,7 +1563,7 @@ export class World {
       speed = sp.speed * (playerTarget ? (attacking ? 1 : 0.42) : 0.75)
       if (f.targetId !== prey.id) f.chaseTime = 0
       f.targetId = prey.id
-      f.chaseTime += THINK_INTERVAL
+      f.chaseTime += THINK_INTERVAL * (this.hugsFloor(prey) ? FLOOR_HIDE_TIRE : 1)
       const burst = hasTrait(sp, 'dash') || ambush
       if (burst && f.dashCooldown <= 0 && (playerTarget ? attacking : preyD < strike)) {
         f.dash = 0.6
@@ -1630,7 +1641,10 @@ export class World {
         dirY -= 1
         speed = Math.max(speed, sp.speed * 0.6)
       }
-    } else if (f.y < lo + 2 + f.size) dirY += 1.5
+    } else if (f.y < lo + (f.targetId >= 0 ? f.size * 0.35 : 2 + f.size)) {
+      // 平常離海床遠一點；追獵物時可以貼著海底撲下去，不然躲在海底的魚永遠吃不到
+      dirY += 1.5
+    }
     if (f.y > hi - 1 - f.size * 0.4) dirY -= 1.5
     if (hiding) dirY += clamp((lo + f.size * 0.6 - f.y) * 0.4, -1.5, 0)
     if (f.blocked) {
