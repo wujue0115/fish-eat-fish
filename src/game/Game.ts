@@ -191,7 +191,8 @@ export interface GameHooks {
   /** 玩家吃掉了某個魚種。 */
   onEat?(species: number): void
   /** 畫面上方的警告提示（被刺傷、中毒、麻痺）。 */
-  onNotice?(text: string): void
+  /** hurt：受傷的提示（畫面邊緣閃紅光）。 */
+  onNotice?(text: string, hurt?: boolean): void
   /** 探索的提示（例如這一帶的魚太小了，該往外游）。 */
   onTip?(text: string): void
   /** 每隔幾秒存一次進度（死掉時傳 null，清掉存檔）。 */
@@ -775,7 +776,7 @@ export class Game {
           const f = this.world.getFish(ev.fishId)
           this.renderer.hurtFlash(ev.x, ev.y, f?.size ?? 1, ev.kind)
           if (ev.playerId === LOCAL_ID) {
-            this.hooks.onNotice?.(HURT_TEXT[ev.kind](SPECIES[ev.sourceSpecies]?.name ?? '牠'))
+            this.hooks.onNotice?.(HURT_TEXT[ev.kind](SPECIES[ev.sourceSpecies]?.name ?? '牠'), true)
             if (ev.kind === 'venom') this.sfx.poison()
             else if (ev.kind === 'spike' || ev.kind === 'bump') this.sfx.hurt()
             else if (ev.kind === 'slime') this.sfx.slime()

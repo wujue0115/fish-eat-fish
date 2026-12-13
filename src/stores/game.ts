@@ -327,11 +327,12 @@ export const useGameStore = defineStore('game', () => {
   const discovery = ref<{ species: number; id: number } | null>(null)
   let discoveryId = 0
   /** 遊戲中的警告提示（被刺傷、中毒等）。 */
-  const notice = ref<{ text: string; id: number } | null>(null)
+  const notice = ref<{ text: string; id: number; hurt: boolean } | null>(null)
   let noticeId = 0
 
-  function warn(text: string): void {
-    notice.value = { text, id: ++noticeId }
+  /** hurt：真的受傷了（被咬、被刺、被電），畫面邊緣才閃一下紅光；撿道具之類的不閃。 */
+  function warn(text: string, hurt = false): void {
+    notice.value = { text, id: ++noticeId, hurt }
   }
 
   /** 探索的提示（不是警告，不閃紅光）。 */

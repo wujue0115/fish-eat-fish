@@ -63,7 +63,7 @@ watch(
 onBeforeUnmount(() => clearTimeout(toastTimer))
 
 // 受傷、中毒、麻痺等提示
-const notice = ref<{ text: string; id: number } | null>(null)
+const notice = ref<{ text: string; id: number; hurt: boolean } | null>(null)
 let noticeTimer = 0
 watch(
   () => store.notice,
@@ -142,7 +142,8 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
       :style="{ opacity: Math.min(1, store.hud.poisonLeft * 1.15) }"
       aria-hidden="true"
     />
-    <div v-if="notice" :key="'flash' + notice.id" class="hurt-flash" />
+    <!-- 只有真的受傷才閃紅光；撿道具、撞開寶箱等提示不閃 -->
+    <div v-if="notice?.hurt" :key="'flash' + notice.id" class="hurt-flash" />
     <!-- 畫面外的掠食者：邊緣的紅色箭頭指向牠來的方向 -->
     <div
       v-if="store.hud.threatArrow"
