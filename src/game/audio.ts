@@ -497,13 +497,17 @@ interface Mood {
   /** 生態域的環境音與出現的頻率（每秒幾次）。 */
   amb?: Ambience
   ambRate?: number
+  /** 底下一直響著的低音嗡鳴（音量；兩個稍微走音的低音互相拍出起伏）。 */
+  drone?: number
+  /** 洞頂滴下來的水滴聲（每秒幾次）。 */
+  drip?: number
 }
 
 /**
  * 環境音：shrimp 是槍蝦夾螯的劈啪聲（珊瑚礁、紅樹林），creak 是沉船木頭的低沉嘎吱聲，
  * ice 是冰層裂開的脆響，rumble 是熱泉的低頻轟鳴，bubble 是冷泉冒出的一串氣泡。
  */
-type Ambience = 'shrimp' | 'creak' | 'ice' | 'rumble' | 'bubble'
+type Ambience = 'shrimp' | 'creak' | 'ice' | 'rumble' | 'bubble' | 'groan'
 
 /** 五聲音階組成的和弦音，循環週期參考《Music for Airports》的作法，取互質的長度。 */
 const PERIODS = [11.7, 13.9, 16.3, 17.9, 19.7, 21.1, 23.3, 26.1, 29.3]
@@ -697,6 +701,35 @@ const MOODS = {
     seaVol: 0.04,
     whale: 0,
   },
+  // 黑暗的洞窟深處：小二度和三全音疊在一起的低音，慢得像在憋氣；
+  // 底下一直有嗡嗡的低鳴，水滴聲在洞壁間回響
+  dread: {
+    notes: [36, 37, 42, 48, 49, 54, 55, 61],
+    periods: PERIODS.slice(0, 8).map((p) => p * 1.25),
+    bright: 650,
+    attack: 1.6,
+    release: 8,
+    sea: 120,
+    seaVol: 0.05,
+    whale: 0,
+    drone: 0.05,
+    drip: 0.35,
+  },
+  // 很深的大洞室和地底海：更低、更空，遠方偶爾傳來不知道是什麼的低吼
+  depths: {
+    notes: [31, 32, 37, 38, 43, 44],
+    periods: PERIODS.slice(0, 6).map((p) => p * 1.6),
+    bright: 450,
+    attack: 2.2,
+    release: 10,
+    sea: 100,
+    seaVol: 0.06,
+    whale: 0,
+    amb: 'groan',
+    ambRate: 0.06,
+    drone: 0.075,
+    drip: 0.2,
+  },
   // 地底大洞室：洞窟的音放慢，殘響更長
   cavern: {
     notes: [45, 52, 57, 59, 64, 69, 71],
@@ -722,6 +755,7 @@ export class Music {
   private tone: BiquadFilterNode | null = null
   private seaFilter: BiquadFilterNode | null = null
   private seaGain: GainNode | null = null
+  private droneGain: GainNode | null = null
   private enabled = true
   private mood: MoodName = 'shallow'
   private timer = 0
@@ -740,6 +774,7 @@ export class Music {
     this.tone.frequency.value = MOODS[this.mood].bright
     this.tone.connect(this.out).connect(mix.music)
     this.startSea()
+    this.startDrone()
     // 每條循環從不同的時間點開始，開頭不會一起響
     const t = ctx.currentTime + 0.5
     this.nextAt = PERIODS.map((_, i) => t + i * 1.7 + Math.random() * 2)
@@ -775,6 +810,42 @@ export class Music {
     this.tone?.frequency.setTargetAtTime(m.bright, t, tc)
     this.seaFilter?.frequency.setTargetAtTime(m.sea, t, tc)
     this.seaGain?.gain.setTargetAtTime(m.seaVol, t, tc)
+    const mood: Mood = m
+    this.droneGain?.gain.setTargetAtTime(mood.drone ?? 0, t, tc * 2)
+  }
+
+  /**
+   * 洞窟深處的嗡鳴：兩個只差一點點的低音鋸齒波（互相拍出緩慢的起伏），
+   * 加上一個三全音，經過很低的低通；低通的截止頻率慢慢起伏，像在呼吸。平常音量是 0。
+   */
+  private startDrone(): void {
+    const { ctx } = this.mix!
+    const lp = ctx.createBiquadFilter()
+    lp.type = 'lowpass'
+    lp.frequency.value = 160
+    lp.Q.value = 2
+    const breath = ctx.createOscillator()
+    breath.frequency.value = 0.05
+    const breathDepth = ctx.createGain()
+    breathDepth.gain.value = 70
+    breath.connect(breathDepth).connect(lp.frequency)
+    this.droneGain = ctx.createGain()
+    this.droneGain.gain.value = 0
+    lp.connect(this.droneGain).connect(this.out!)
+    for (const [hz, vol] of [
+      [41.2, 1],
+      [41.5, 0.9],
+      [58.3, 0.35],
+    ] as const) {
+      const o = ctx.createOscillator()
+      o.type = 'sawtooth'
+      o.frequency.value = hz
+      const g = ctx.createGain()
+      g.gain.value = vol
+      o.connect(g).connect(lp)
+      o.start()
+    }
+    breath.start()
   }
 
   /** 海水聲：粉紅噪音經過低通，截止頻率與音量用很慢的 LFO 起伏，像遠方的浪湧。 */
@@ -830,6 +901,8 @@ export class Music {
     const amb: Mood = m
     if (this.enabled && amb.amb && Math.random() < (amb.ambRate ?? 0) * 0.25)
       this.ambience(amb.amb, now + 0.1 + Math.random() * 0.8)
+    if (this.enabled && amb.drip && Math.random() < amb.drip * 0.25)
+      this.drip(now + 0.1 + Math.random() * 0.8)
   }
 
   /** 生態域的環境音，都很小聲、大多送進殘響。 */
@@ -902,6 +975,27 @@ export class Music {
       g.gain.linearRampToValueAtTime(0, t + 3.5)
       src.connect(lp).connect(g).connect(out)
       src.start(t, Math.random() * 2, 3.6)
+    } else if (kind === 'groan') {
+      // 遠方的低吼：很低的鋸齒波慢慢往下滑，經過共鳴很強的低通，幾乎全送進殘響
+      const o = ctx.createOscillator()
+      o.type = 'sawtooth'
+      const f0 = 48 + Math.random() * 22
+      o.frequency.setValueAtTime(f0, t)
+      o.frequency.linearRampToValueAtTime(f0 * 1.12, t + 1.2)
+      o.frequency.exponentialRampToValueAtTime(f0 * 0.6, t + 4.5)
+      const lp = ctx.createBiquadFilter()
+      lp.type = 'lowpass'
+      lp.frequency.setValueAtTime(220, t)
+      lp.frequency.linearRampToValueAtTime(420, t + 1.4)
+      lp.frequency.linearRampToValueAtTime(150, t + 4.5)
+      lp.Q.value = 6
+      const g = ctx.createGain()
+      g.gain.setValueAtTime(0, t)
+      g.gain.linearRampToValueAtTime(0.09, t + 1.3)
+      g.gain.linearRampToValueAtTime(0, t + 4.8)
+      o.connect(lp).connect(g).connect(out)
+      o.start(t)
+      o.stop(t + 5)
     } else {
       // 冷泉：一串往上冒的小氣泡（音高往上滑的正弦波）
       const n = 3 + Math.floor(Math.random() * 4)
@@ -950,6 +1044,28 @@ export class Music {
       o.start(t)
       o.stop(t + m.attack + m.release * 1.5)
     }
+  }
+
+  /** 水滴：一聲很短、音高往上彈的高音，大部分送進殘響，像滴在洞底的水窪裡。 */
+  private drip(t: number): void {
+    const mix = this.mix!
+    const { ctx } = mix
+    const f = 900 + Math.random() * 1300
+    const o = ctx.createOscillator()
+    o.frequency.setValueAtTime(f, t)
+    o.frequency.exponentialRampToValueAtTime(f * 1.6, t + 0.04)
+    const g = ctx.createGain()
+    g.gain.setValueAtTime(0.035, t)
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12)
+    const pan = ctx.createStereoPanner()
+    pan.pan.value = Math.random() * 1.6 - 0.8
+    o.connect(g).connect(pan)
+    pan.connect(mix.reverb)
+    const dry = ctx.createGain()
+    dry.gain.value = 0.35
+    pan.connect(dry).connect(this.out!)
+    o.start(t)
+    o.stop(t + 0.14)
   }
 
   /** 遠方的長鳴：很低的正弦波慢慢滑上滑下，幾乎全是殘響，偶爾出現在深處。 */

@@ -24,6 +24,8 @@ import {
   SPAWN_POINT,
   zoneIndexAt,
   type Biome,
+  caveDarkness,
+  waterSpan,
 } from './sim/terrain'
 import {
   PLAYER_START_SIZE,
@@ -324,7 +326,15 @@ const BIOME_MOOD: Record<Biome, MoodName> = {
 }
 const DEEP_BIOMES: ReadonlySet<Biome> = new Set(['plain', 'vents', 'seep', 'whalefall', 'hadal'])
 
-function moodFor(biome: Biome, depth: number): MoodName {
+/** 洞窟裡黑到這個程度（caveDarkness），音樂就換成恐怖的。 */
+const DREAD_DARK = 0.55
+/** 晶洞、螢光洞再暗也閃閃發光，沉船艙有自己的音樂：不換。 */
+const BRIGHT_CAVES: ReadonlySet<Biome> = new Set(['crystal', 'glowcave', 'wreckhold'])
+
+function moodFor(biome: Biome, depth: number, dark = 0): MoodName {
+  // 洞窟深處（光照不到的地方）：很深的大洞室和地底海是 depths，其他是 dread
+  if (dark >= DREAD_DARK && !BRIGHT_CAVES.has(biome))
+    return (biome === 'cavern' || biome === 'undersea') && depth > 300 ? 'depths' : 'dread'
   if (DEEP_BIOMES.has(biome) && depth < 600) return 'twilight'
   return BIOME_MOOD[biome]
 }
@@ -1044,9 +1054,12 @@ export class Game {
   }
   private lastFlash = 0
   private lastWeather: WeatherKind = 'clear'
+  private readonly span: [number, number] = [0, 0]
 
   private updateAudio(me: Fish, dt: number): void {
-    this.sfx.music.setMood(moodFor(biomeHere(me.x, me.y), -me.y))
+    const [, hi] = waterSpan(me.x, me.y, this.span)
+    const dark = hi < 0 ? caveDarkness(me.x, me.y) : 0
+    this.sfx.music.setMood(moodFor(biomeHere(me.x, me.y), -me.y, dark))
     if (!this.active) {
       this.lastSize = me.size
       return
