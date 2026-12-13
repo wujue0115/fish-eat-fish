@@ -17,6 +17,6 @@ describe('商店', () => {
       for (let i = 1; i < u.costs.length; i++) expect(u.costs[i]!).toBeGreaterThan(u.costs[i - 1]!)
       expect(nextCost(u, u.costs.length)).toBeNull()
     }
-    expect(nextCost(UPGRADE_BY_ID.get('regen')!, 0)).toBe(15)
+    expect(nextCost(UPGRADE_BY_ID.get('regen')!, 0)).toBe(60)
   })
 })
