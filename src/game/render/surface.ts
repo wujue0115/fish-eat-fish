@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { clamp, lerp, smoothstep } from '../sim/math'
 import type { Weather } from '../sim/weather'
-import type { StyleUniforms } from './style'
+import { BASE_FOV, type StyleUniforms } from './style'
 
 /**
  * 海面：在遊玩平面（z = 0）上畫出清楚的波浪水線，上方是天空，下方是一圈亮光。
@@ -540,8 +540,12 @@ export class WaterSurface {
     this.glowThick.value = dist * 0.06
     const fx = this.rainFx.uniforms
     fx.uRain!.value = weather.rain * (1 - snow)
-    fx.uH!.value = halfH
-    fx.uDepth!.value = halfH * 0.18
+    // 水下雨滴是跟著海水（世界座標）排的，尺度不能跟著畫面大小一直變：
+    // 加速時視角放大、長大時鏡頭拉遠，雨滴都會整片重排、亂跳。
+    // 所以用沒加速時的半高，再取到 2 的 1/4 次方一格，長大很多才換一次尺度。
+    const baseH = dist * Math.tan(THREE.MathUtils.degToRad(BASE_FOV / 2))
+    fx.uH!.value = 2 ** (Math.round(Math.log2(Math.max(baseH, 0.1)) * 4) / 4)
+    fx.uDepth!.value = fx.uH!.value * 0.18
     this.meshes[3]!.visible = fx.uRain!.value > 0.01
   }
 
