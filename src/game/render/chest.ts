@@ -112,8 +112,8 @@ function treasureGeometry(): THREE.BufferGeometry {
 
 export interface ChestView {
   readonly group: THREE.Group
-  /** open 是蓋子打開的程度（0..1），time 是秒數。 */
-  update(open: number, time: number, seed: number): void
+  /** open 是蓋子打開的程度（0..1），time 是秒數；full 是裡面的寶物還沒被拿走。 */
+  update(open: number, time: number, seed: number, full?: boolean): void
   dispose(): void
 }
 
@@ -177,14 +177,14 @@ export function buildChest(kind: 'galleon' | 'freighter'): ChestView {
 
   return {
     group,
-    update(open, time, seed) {
+    update(open, time, seed, full = false) {
       lid.rotation.x = -open * 1.3
       const pulse = 0.75 + 0.25 * Math.sin(time * 2.5 + seed)
       seam.visible = open < 0.05
       seamMat.color.setHex(GOLD).multiplyScalar(pulse)
-      treasure.visible = open > 0.02
-      // 剛打開時光柱最亮，之後留一點點
-      rayMat.opacity = open * (0.25 + 0.2 * pulse)
+      // 撞開了、寶物還在：金光柱特別亮，等著被拿走；拿走之後只剩一點點
+      treasure.visible = open > 0.02 && full
+      rayMat.opacity = open * (full ? 0.55 + 0.3 * pulse : 0.12 + 0.08 * pulse)
       haloMat.color.setHex(GOLD).multiplyScalar((open > 0.5 ? 0.25 : 0.45) * pulse)
     },
     dispose() {

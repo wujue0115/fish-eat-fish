@@ -30,6 +30,34 @@ describe('洞窟深處的遠古寶藏', () => {
     setMapSeed(0)
   })
 
+  it('先撞一下：魚被彈開、寶藏打開，再游過去才拿得到珍珠', () => {
+    const world = new World(2, { targetPopulation: 0, targetItems: 0 })
+    const h = hoardsIn(-80000, 80000).sort((a, b) => Math.abs(a.x) - Math.abs(b.x))[0]!
+    const p = world.addPlayer('p1')
+    p.size = 0.4
+    p.shield = 1
+    p.oxygen = 1
+    p.x = p.px = h.x - 0.3
+    p.y = p.py = h.y + 0.8
+    const first = world.step(1 / 60)
+    expect(first.some((e) => e.type === 'crack' && e.what === 'hoard')).toBe(true)
+    expect(first.some((e) => e.type === 'hoard')).toBe(false)
+    expect(world.hoardsTaken.has(h.id)).toBe(false)
+    // 被彈開，離開寶藏
+    const x0 = p.x
+    for (let i = 0; i < 20; i++) world.step(1 / 60)
+    expect(Math.abs(p.x - h.x)).toBeGreaterThan(Math.abs(x0 - h.x))
+    // 再游回去碰：拿到珍珠
+    const got: number[] = []
+    for (let i = 0; i < 90; i++) {
+      p.x = p.px = h.x - 0.3
+      p.y = p.py = h.y + 0.8
+      p.oxygen = 1
+      for (const e of world.step(1 / 60)) if (e.type === 'hoard') got.push(e.pearls)
+    }
+    expect(got).toEqual([h.pearls])
+  })
+
   it('游到旁邊就打開，只開得了一次', () => {
     const world = new World(2, { targetPopulation: 0, targetItems: 0 })
     const h = hoardsIn(-80000, 80000).sort((a, b) => Math.abs(a.x) - Math.abs(b.x))[0]!

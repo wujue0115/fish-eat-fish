@@ -302,7 +302,15 @@ export type WorldEvent =
       y: number
     }
   | {
-      /** 玩家衝刺撞開了海底的巨蚌；id 是巨蚌的編號。 */
+      /** 玩家撞開了巨蚌、寶箱或寶藏：被彈開一點，裡面的寶物露出來，要再游過去才拿得到。 */
+      type: 'crack'
+      playerId: string
+      what: 'clam' | 'chest' | 'hoard'
+      x: number
+      y: number
+    }
+  | {
+      /** 玩家拿走了巨蚌裡的珍珠（先衝刺撞開，再游過去拿）；id 是巨蚌的編號。 */
       type: 'clam'
       playerId: string
       id: number
@@ -506,6 +514,11 @@ export const SPAWN_SHIELD = 3
  */
 /** 背上空貝殼能撐多久（秒）。 */
 export const GUARD_TIME = 60
+/** 撞開巨蚌、寶箱之後要過多久才拿得到裡面的東西（秒）：先看到魚被彈開、蓋子打開。 */
+const CRACK_DELAY = 0.6
+/** 撞開時被彈開的速度（玩家游速的幾倍）與愣住的時間（秒）。 */
+const CRACK_BOUNCE = 1.1
+const CRACK_STUN = 0.3
 /** 發光藻的光吸引得到體長不到玩家幾分之一的魚。 */
 const GLOW_LURE_RATIO = 1.6
 
@@ -845,6 +858,13 @@ export class World {
   readonly clamsTaken = new Set<number>()
   /** 打開過的洞窟寶藏（洞窟格子編號）。 */
   readonly hoardsTaken = new Set<number>()
+  /**
+   * 撞開了、寶物還沒拿的巨蚌、寶箱和寶藏 → 撞開的時間：剛撞開時魚被彈開，
+   * 過一下子才拿得到。只記在這一局的記憶裡（重新載入又是關著的）。
+   */
+  readonly clamsOpen = new Map<number, number>()
+  readonly chestsOpen = new Map<number, number>()
+  readonly hoardsOpen = new Map<number, number>()
   /** 這一局撿走的永久道具。 */
   readonly vitalsTaken = new Set<number>()
   /** 已經撿滿的永久道具種類：碰到也不會撿起來，留在原地。 */
@@ -1946,11 +1966,12 @@ export class World {
           y: v.y,
         })
       }
-      // 沉船寶箱：游到旁邊就打開，撒出一些道具
+      // 沉船寶箱：撞一下蓋子彈開，再游過去拿裡面的東西，撒出一些道具
       for (const w of wrecksIn(f.x - rr, f.x + rr)) {
         if (this.chestsTaken.has(w.seed)) continue
         const c = wreckChest(w)
         if (!touchesBody(f, c.x, c.y, 0.85)) continue
+        if (!this.crackOpen(f, this.chestsOpen, w.seed, 'chest', c.x, c.y, events)) continue
         this.chestsTaken.add(w.seed)
         ps.score += 300
         this.scatterItems('nutrient', 2, c.x, c.y + 1, 2)
@@ -1964,10 +1985,11 @@ export class World {
           y: c.y,
         })
       }
-      // 洞窟深處的寶藏：游到旁邊就打開
+      // 洞窟深處的寶藏：一樣先撞開，再游過去拿
       for (const h of hoardsIn(f.x - rr, f.x + rr)) {
         if (this.hoardsTaken.has(h.id)) continue
         if (!touchesBody(f, h.x, h.y + 0.6, HOARD_RADIUS)) continue
+        if (!this.crackOpen(f, this.hoardsOpen, h.id, 'hoard', h.x, h.y + 0.6, events)) continue
         this.hoardsTaken.add(h.id)
         ps.score += 500
         this.scatterItems('glowalgae', 1, h.x, h.y + 1, 1)
@@ -1980,19 +2002,54 @@ export class World {
           y: h.y + 0.6,
         })
       }
-      // 巨蚌：慢慢碰不會開，要衝刺撞上去
-      if (f.boosting) {
-        for (const clam of clamsIn(f.x - rr, f.x + rr)) {
-          if (this.clamsTaken.has(clam.id)) continue
-          const c = clamCenter(clam)
-          if (!touchesBody(f, c.x, c.y, CLAM_RADIUS)) continue
-          this.clamsTaken.add(clam.id)
-          ps.score += 100
-          events.push({ type: 'clam', playerId: f.playerId!, id: clam.id, x: c.x, y: c.y })
-        }
+      // 巨蚌：慢慢碰不會開，要衝刺撞上去；撞開之後再游過去拿珍珠
+      for (const clam of clamsIn(f.x - rr, f.x + rr)) {
+        if (this.clamsTaken.has(clam.id)) continue
+        const c = clamCenter(clam)
+        if (!touchesBody(f, c.x, c.y, CLAM_RADIUS)) continue
+        if (!this.clamsOpen.has(clam.id) && !f.boosting) continue
+        if (!this.crackOpen(f, this.clamsOpen, clam.id, 'clam', c.x, c.y, events)) continue
+        this.clamsTaken.add(clam.id)
+        ps.score += 100
+        events.push({ type: 'clam', playerId: f.playerId!, id: clam.id, x: c.x, y: c.y })
       }
     }
     this.removeDeadItems()
+  }
+
+  /**
+   * 碰到還關著的巨蚌、寶箱、寶藏：撞開它，魚被彈開一點（回傳 false，這次還拿不到）。
+   * 已經撞開、過了一下子的：回傳 true，可以拿裡面的寶物了。
+   */
+  private crackOpen(
+    f: Fish,
+    open: Map<number, number>,
+    id: number,
+    what: 'clam' | 'chest' | 'hoard',
+    x: number,
+    y: number,
+    events: WorldEvent[],
+  ): boolean {
+    const at = open.get(id)
+    if (at !== undefined) return this.time - at >= CRACK_DELAY
+    open.set(id, this.time)
+    // 往撞上去的反方向彈開，稍微愣一下，看得到蓋子打開、裡面的寶物
+    let dx = f.x - x
+    let dy = f.y - y
+    const d = Math.hypot(dx, dy)
+    if (d < 1e-3) {
+      dx = -Math.sign(f.vx) || -1
+      dy = 0
+    } else {
+      dx /= d
+      dy /= d
+    }
+    const push = playerSpeed(f.size) * CRACK_BOUNCE
+    f.vx = dx * push
+    f.vy = dy * push + push * 0.25
+    f.stun = Math.max(f.stun, CRACK_STUN)
+    events.push({ type: 'crack', playerId: f.playerId!, what, x, y })
+    return false
   }
 
   private applyItem(f: Fish, kind: ItemKind): void {

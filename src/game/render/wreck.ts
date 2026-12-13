@@ -434,6 +434,8 @@ export class Wrecks {
   private readonly built = new Map<number, Built>()
   /** 這一局打開過的寶箱（沉船編號）。 */
   chestsTaken: ReadonlySet<number> = new Set()
+  /** 撞開了、寶物還沒拿的寶箱。 */
+  chestsOpen: ReadonlyMap<number, number> = new Map()
   private time = 0
   private readonly fittingMat = new THREE.MeshToonMaterial({
     vertexColors: true,
@@ -466,9 +468,10 @@ export class Wrecks {
     this.time += dt
     for (const [k, b] of this.built) {
       // 寶箱：關著的時候蓋縫透出一閃一閃的金光；打開了蓋子往後掀、金光暗下去
-      const want = this.chestsTaken.has(k) ? 1 : 0
-      b.open += (want - b.open) * Math.min(1, dt * 3)
-      b.chest.update(b.open, this.time, k % 97)
+      const taken = this.chestsTaken.has(k)
+      const want = taken || this.chestsOpen.has(k) ? 1 : 0
+      b.open += (want - b.open) * Math.min(1, dt * 6)
+      b.chest.update(b.open, this.time, k % 97, !taken)
       // 魚在船殼的外形裡（包括船尾樓）或旁邊：船殼淡出，看得到裡面和魚
       const target = nearShape(b.outline, focusX, focusY, REVEAL) ? INSIDE_OPACITY : 1
       b.opacity += (target - b.opacity) * Math.min(1, dt * 4)

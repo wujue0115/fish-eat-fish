@@ -72,6 +72,8 @@ export class Clams {
   private readonly built = new Map<number, Built>()
   /** 這一局撞開過的巨蚌。 */
   taken: ReadonlySet<number> = new Set()
+  /** 撞開了、珍珠還沒拿的巨蚌。 */
+  opened: ReadonlyMap<number, number> = new Map()
   private time = 0
   private readonly topGeo = valveGeometry(true)
   private readonly bottomGeo = valveGeometry(false)
@@ -136,14 +138,15 @@ export class Clams {
     for (const c of near) if (!this.built.has(c.id)) this.build(c)
     this.time += dt
     for (const [k, b] of this.built) {
-      const want = this.taken.has(k) ? 1 : 0
-      // 撞開的時候啪一下打開，之後慢慢闔回一半
-      b.open += (want - b.open) * Math.min(1, dt * 6)
+      const taken = this.taken.has(k)
+      const want = taken || this.opened.has(k) ? 1 : 0
+      // 撞開的時候啪一下打開，露出裡面的珍珠
+      b.open += (want - b.open) * Math.min(1, dt * 8)
       b.lid.rotation.z = lerp(AJAR, OPEN_ANGLE, b.open)
-      // 珍珠被拿走了；關著的時候殼縫透出呼吸的光
-      b.pearl.visible = want === 0
+      // 珍珠拿走了才消失；關著時殼縫透出呼吸的光，打開了珍珠整顆亮起來
+      b.pearl.visible = !taken
       const pulse = 0.5 + 0.5 * Math.sin(this.time * 1.8 + b.phase)
-      b.glow.material.opacity = want ? 0 : 0.25 + pulse * 0.35
+      b.glow.material.opacity = taken ? 0 : want ? 0.6 + pulse * 0.4 : 0.25 + pulse * 0.35
     }
   }
 

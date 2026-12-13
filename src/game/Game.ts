@@ -62,6 +62,12 @@ const ITEM_NOTICE: Readonly<Record<ItemKind, string>> = {
   shell: '背上空貝殼：60 秒內可以擋下一次被咬，多撿幾個可以疊加',
   glowalgae: '沾上發光藻：身邊亮起來，小魚會被光吸引游過來',
 }
+/** 撞開巨蚌、寶箱、寶藏時的提示。 */
+const CRACK_NOTICE: Readonly<Record<'clam' | 'chest' | 'hoard', string>> = {
+  clam: '巨蚌被撞開了！游過去拿珍珠',
+  chest: '寶箱的蓋子彈開了！游過去拿寶物',
+  hoard: '寶藏打開了！游過去拿珍珠',
+}
 /** 道具在雷達上的顏色。 */
 const ITEM_SONAR: Readonly<Record<ItemKind, string>> = {
   nutrient: '#d8ff6a',
@@ -803,6 +809,11 @@ export class Game {
             this.springTipped = true
             this.hooks.onTip?.('湧流口有新鮮的海水湧進來：氧氣補滿了')
           }
+        } else if (ev.type === 'crack' && ev.playerId === LOCAL_ID) {
+          // 撞開了：咚一聲、蓋子彈開，寶物露出來，再游過去拿
+          this.sfx.punch()
+          this.renderer.pickup(ev.x, ev.y, 'shell')
+          this.hooks.onNotice?.(CRACK_NOTICE[ev.what])
         } else if (ev.type === 'clam' && ev.playerId === LOCAL_ID) {
           this.renderer.pickup(ev.x, ev.y, 'relic')
           this.sfx.unlock()
@@ -995,7 +1006,7 @@ export class Game {
       for (const clam of clamsIn(me.x - sense * 0.6, me.x + sense * 0.6)) {
         if (this.world.clamsTaken.has(clam.id) || Math.abs(clam.y - me.y) > sense * 0.6) continue
         this.clamTipped = true
-        this.hooks.onTip?.('海底躺著一顆大蚌殼：衝刺撞上去，它就會打開，裡面有珍珠')
+        this.hooks.onTip?.('海底躺著一顆大蚌殼：衝刺撞上去把它撞開，再游過去拿裡面的珍珠')
         break
       }
     for (const v of vitalsIn(me.x - sense, me.x + sense)) {

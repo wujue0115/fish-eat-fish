@@ -22,6 +22,8 @@ interface Built {
 export class Hoards {
   private readonly built = new Map<number, Built>()
   taken: ReadonlySet<number> = new Set()
+  /** 撞開了、寶物還沒拿的寶藏。 */
+  opened: ReadonlyMap<number, number> = new Map()
   private time = 0
   private readonly plinthGeo = (() => {
     const g = new THREE.CylinderGeometry(1.15, 1.3, PLINTH_H, 7)
@@ -56,9 +58,10 @@ export class Hoards {
     for (const h of near) if (!this.built.has(h.id)) this.build(h)
     this.time += dt
     for (const [k, b] of this.built) {
-      const want = this.taken.has(k) ? 1 : 0
-      b.open += (want - b.open) * Math.min(1, dt * 3)
-      b.chest.update(b.open, this.time, k % 97)
+      const taken = this.taken.has(k)
+      const want = taken || this.opened.has(k) ? 1 : 0
+      b.open += (want - b.open) * Math.min(1, dt * 6)
+      b.chest.update(b.open, this.time, k % 97, !taken)
     }
   }
 
