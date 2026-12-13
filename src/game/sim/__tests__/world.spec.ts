@@ -19,6 +19,7 @@ import {
   touchesBody,
   World,
   wouldEat,
+  STARE_TIME,
 } from '../world'
 
 const sardine = SPECIES.findIndex((s) => s.key === 'sardine')
@@ -673,6 +674,26 @@ describe('World', () => {
       expect(shark.targetId).not.toBe(p.id)
       expect(p.alive).toBe(true)
     }
+  })
+
+  it('大魚突然出現在嘴邊，也要先盯著一陣子才會衝刺、咬下去', () => {
+    const w = emptyWorld()
+    const p = w.addPlayer('p1', { x: 2000, y: -30 })
+    p.shield = 0
+    const reach = snoutReach(SPECIES[key('great-white')]!) * 5
+    const shark = w.spawnFish(key('great-white'), p.x - reach - 0.3, p.y, 5, 1)
+    shark.restTime = 0
+    shark.vx = 3
+    const still = new Map([['p1', { x: 0, y: 0, boost: false }]])
+    let dashed = false
+    let diedAt = -1
+    for (let i = 0; i < 60 * 5 && diedAt < 0; i++) {
+      if (w.step(1 / 60, still).some((e) => e.type === 'playerDied')) diedAt = i / 60
+      if (i / 60 < STARE_TIME - 0.2) dashed ||= shark.dash > 0
+    }
+    // 盯著的這段時間不衝刺、不咬；盯完才咬
+    expect(dashed).toBe(false)
+    expect(diedAt).toBeGreaterThan(STARE_TIME - 0.2)
   })
 
   it('碰到有毒又吞不下的生物會被螫，扣血加中毒', () => {

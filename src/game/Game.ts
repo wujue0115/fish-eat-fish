@@ -30,6 +30,7 @@ import {
 import {
   PLAYER_START_SIZE,
   attackRange,
+  STARE_TIME,
   screenHalfWidth,
   sonarRange,
   SPAWN_SHIELD,
@@ -1352,7 +1353,8 @@ export class Game {
       )
         continue
       const d = Math.hypot(me.x - f.x, me.y - f.y)
-      const hunting = d <= attackRange(f.size)
+      // 還在注視（見 STARE_TIME）的不算在追：畫面上先顯示「有大魚在盯著你」
+      const hunting = d <= attackRange(f.size) && f.stare >= STARE_TIME
       if (chasing && !hunting) continue
       if (hunting && !chasing) {
         chasing = true

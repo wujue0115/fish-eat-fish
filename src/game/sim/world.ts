@@ -91,6 +91,8 @@ export interface Fish {
   wanderDir: number
   wanderPitch: number
   chaseTime: number
+  /** 盯著目前這個玩家多久了（秒），見 STARE_TIME。 */
+  stare: number
   restTime: number
   /** 正在逃（逃的時候要拉開到比較遠才停）。 */
   fleeing: boolean
@@ -395,10 +397,13 @@ const DASH_MULTIPLIER = 1.35
 const PURSUIT_CHASE = 0.8
 const PURSUIT_LUNGE = 1.15
 /**
- * AI 要盯著玩家追了這麼久（秒），咬到才算：路過的魚群順嘴碰到不會一口吃掉你，
- * 一定會先跳出「掠食者正在追你」，留一點反應的時間。
+ * 注視：大魚盯上玩家後，要在玩家看得到的距離裡盯著這麼久（秒），才會衝過來咬。
+ * 這段時間牠只會慢慢靠近，游到嘴邊也停住盯著，不會衝刺，畫面上一定先出現「有大魚在盯著你」。
+ * 不管是從畫面外衝進來、從岩縫冒出來，還是埋伏在原地的魚，都要先盯過。
  */
-const BITE_NOTICE = 0.6
+export const STARE_TIME = 1.2
+/** 盯著的時候游到攻擊距離就停住：停住時的速度（游速的幾倍）。 */
+const STARE_HOLD = 0.08
 /** 共用的暫存，避免每條魚每步都配置陣列。 */
 const span: [number, number] = [0, 0]
 /** 衝刺是平常游速的 1.6 倍（就是真實魚的衝刺速度）。 */
@@ -988,6 +993,7 @@ export class World {
       wanderDir: facing,
       wanderPitch: 0,
       chaseTime: 0,
+      stare: 0,
       restTime: 0,
       fleeing: false,
       rare: false,
@@ -1610,10 +1616,15 @@ export class World {
       const cruise = (sp.speed * sp.cruise) / Math.max(sp.burst, 1e-3)
       speed = attacking ? sp.speed : near ? Math.max(cruise, sp.speed * 0.55) : cruise
       if (near) {
-        if (f.targetId !== stalk.id) f.chaseTime = 0
+        if (f.targetId !== stalk.id) {
+          f.chaseTime = 0
+          f.stare = 0
+        }
         f.targetId = stalk.id
         f.chaseTime += THINK_INTERVAL * (this.hugsFloor(stalk) ? FLOOR_HIDE_TIRE : 1)
-        if ((hasTrait(sp, 'dash') || ambush) && f.dashCooldown <= 0 && attacking) {
+        const staring = this.staring(f, stalk, d)
+        if (staring && this.holdsStare(f, d)) speed = sp.speed * STARE_HOLD
+        if ((hasTrait(sp, 'dash') || ambush) && f.dashCooldown <= 0 && attacking && !staring) {
           f.dash = 0.6
           f.dashCooldown = 4
         }
@@ -1635,11 +1646,16 @@ export class World {
       const playerTarget = prey.playerId !== null
       const attacking = preyD <= attackRange(f.size)
       speed = sp.speed * (playerTarget ? (attacking ? 1 : 0.42) : 0.75)
-      if (f.targetId !== prey.id) f.chaseTime = 0
+      if (f.targetId !== prey.id) {
+        f.chaseTime = 0
+        f.stare = 0
+      }
       f.targetId = prey.id
       f.chaseTime += THINK_INTERVAL * (this.hugsFloor(prey) ? FLOOR_HIDE_TIRE : 1)
+      const staring = playerTarget && this.staring(f, prey, preyD)
+      if (staring && this.holdsStare(f, preyD)) speed = sp.speed * STARE_HOLD
       const burst = hasTrait(sp, 'dash') || ambush
-      if (burst && f.dashCooldown <= 0 && (playerTarget ? attacking : preyD < strike)) {
+      if (burst && f.dashCooldown <= 0 && !staring && (playerTarget ? attacking : preyD < strike)) {
         f.dash = 0.6
         f.dashCooldown = ambush ? 3 : 4
       }
@@ -2287,6 +2303,23 @@ export class World {
     }
   }
 
+  /**
+   * 還在盯著玩家嗎（見 STARE_TIME）：玩家看得到牠（在玩家畫面附近）才開始算時間，
+   * 從畫面外遠遠盯上的不算，游進畫面後還是要再盯一陣子。
+   */
+  private staring(f: Fish, target: Fish, d: number): boolean {
+    if (f.stare >= STARE_TIME) return false
+    // 很大的魚停在攻擊距離外盯著，可能比玩家畫面還遠，但那麼大一條一定看得到
+    if (d <= Math.max(screenHalfWidth(target.size) * 1.2, attackRange(f.size) * 1.4))
+      f.stare += THINK_INTERVAL
+    return f.stare < STARE_TIME
+  }
+
+  /** 盯著的時候游到攻擊距離附近就停住（之前照常游過來）。 */
+  private holdsStare(f: Fish, d: number): boolean {
+    return d <= attackRange(f.size) * 1.2
+  }
+
   private resolveEating(events: WorldEvent[]): void {
     for (const e of this.fish) {
       if (!e.alive) continue
@@ -2298,7 +2331,7 @@ export class World {
         if (!wouldEat(e, o)) continue
         // 玩家身體任何部位碰到就吃；AI 要用嘴咬到（碰到身體其他地方由 resolveContacts 扣血）
         if (isPlayer ? !bodiesTouch(e, o) : !mouthTouches(e, o)) continue
-        if (!isPlayer && o.playerId !== null && (e.targetId !== o.id || e.chaseTime < BITE_NOTICE))
+        if (!isPlayer && o.playerId !== null && (e.targetId !== o.id || e.stare < STARE_TIME))
           continue
         if (o.puff >= PUFF_GUARD) {
           // 碰到膨脹的河豚：被刺傷、彈開
