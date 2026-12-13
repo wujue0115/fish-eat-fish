@@ -17,6 +17,7 @@ const LOOK: Readonly<Record<ItemKind, { halo: number; outline: number; glow: num
   bubbles: { halo: 0x9fe8ff, outline: 0x1a4a66, glow: 0 },
   shell: { halo: 0xffc48a, outline: 0x5a2a1a, glow: 0.15 },
   glowalgae: { halo: 0x3effc8, outline: 0x0c3a34, glow: 0.6 },
+  air: { halo: 0x7ad8ff, outline: 0x1a4a66, glow: 0 },
 }
 
 /** 外框的厚度（道具本身的公尺數，跟著道具縮放）。 */
@@ -209,12 +210,27 @@ function bubbleGeometry(): THREE.BufferGeometry {
   return mergeGeometries(parts)!
 }
 
+/** 氣穴：一顆晃動的大氣泡，旁邊黏著兩顆小的。 */
+function airGeometry(): THREE.BufferGeometry {
+  const parts = [
+    [0, 0, 0.5],
+    [-0.42, -0.3, 0.12],
+    [0.38, 0.36, 0.09],
+  ].map(([x, y, r]) => {
+    const g = new THREE.PlaneGeometry(r! * 2, r! * 2)
+    g.translate(x!, y!, 0)
+    return g
+  })
+  return mergeGeometries(parts)!
+}
+
 type Solid = { body: THREE.InstancedMesh; outline: THREE.InstancedMesh }
 
 /** 海裡的道具：本體輕輕上下漂、左右擺，身後一圈光暈，遠遠就看得到。 */
 export class ItemView {
   private readonly solids = new Map<ItemKind, Solid>()
   private readonly bubbles: THREE.InstancedMesh
+  private readonly airs: THREE.InstancedMesh
   private readonly halos: THREE.InstancedMesh
   private readonly m = new THREE.Matrix4()
   private readonly q = new THREE.Quaternion()
@@ -224,7 +240,7 @@ export class ItemView {
   private readonly col = new THREE.Color()
 
   constructor(private readonly scene: THREE.Scene) {
-    const build: Record<Exclude<ItemKind, 'bubbles'>, () => THREE.BufferGeometry[]> = {
+    const build: Record<Exclude<ItemKind, 'bubbles' | 'air'>, () => THREE.BufferGeometry[]> = {
       nutrient,
       shell,
       glowalgae,
@@ -269,6 +285,17 @@ export class ItemView {
       }),
       CAP,
     )
+    this.airs = new THREE.InstancedMesh(
+      airGeometry(),
+      new THREE.MeshBasicMaterial({
+        map: bubbleTexture(),
+        color: 0xd6f4ff,
+        transparent: true,
+        depthWrite: false,
+        fog: false,
+      }),
+      CAP,
+    )
     this.halos = new THREE.InstancedMesh(
       new THREE.PlaneGeometry(1, 1),
       new THREE.MeshBasicMaterial({
@@ -280,7 +307,7 @@ export class ItemView {
       }),
       CAP * 4,
     )
-    for (const mesh of [this.bubbles, this.halos]) {
+    for (const mesh of [this.bubbles, this.airs, this.halos]) {
       mesh.frustumCulled = false
       mesh.count = 0
       scene.add(mesh)
@@ -304,6 +331,11 @@ export class ItemView {
         const wob = Math.sin(time * 2.4 + it.id) * 0.06 * scale
         this.m.makeScale(scale, scale, 1).setPosition(it.x + wob, y, 0)
         this.bubbles.setMatrixAt(n, this.m)
+      } else if (it.kind === 'air') {
+        // 一團空氣：被水壓得一下扁一下圓，慢慢晃
+        const squash = Math.sin(time * 2.1 + it.id) * 0.1
+        this.m.makeScale(scale * (1 + squash), scale * (1 - squash), 1).setPosition(it.x, y, 0)
+        this.airs.setMatrixAt(n, this.m)
       } else {
         // 正面大致朝著鏡頭，左右輕輕擺，看得出是立體的但剪影不會變
         const sway = shellLike ? 0.25 : Math.sin(time * 0.9 + it.id) * 0.5
@@ -329,6 +361,8 @@ export class ItemView {
     }
     this.bubbles.count = counts.get('bubbles') ?? 0
     this.bubbles.instanceMatrix.needsUpdate = true
+    this.airs.count = counts.get('air') ?? 0
+    this.airs.instanceMatrix.needsUpdate = true
     this.halos.count = haloN
     this.halos.instanceMatrix.needsUpdate = true
     if (this.halos.instanceColor) this.halos.instanceColor.needsUpdate = true
@@ -340,7 +374,7 @@ export class ItemView {
   }
 
   dispose(): void {
-    const meshes = [this.bubbles, this.halos]
+    const meshes = [this.bubbles, this.airs, this.halos]
     for (const s of this.solids.values()) meshes.push(s.body, s.outline)
     for (const mesh of meshes) {
       this.scene.remove(mesh)

@@ -22,6 +22,7 @@ const ITEM_COLOR: Readonly<Record<ItemKind, string>> = {
   bubbles: '#bff4ff',
   shell: '#ffd9a8',
   glowalgae: '#5effd0',
+  air: '#9fe4ff',
 }
 const achievements = computed(() =>
   ACHIEVEMENTS.map((a) => {

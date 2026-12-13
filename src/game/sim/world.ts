@@ -404,6 +404,8 @@ const PURSUIT_LUNGE = 1.15
 export const STARE_TIME = 1.2
 /** 盯著的時候游到攻擊距離就停住：停住時的速度（游速的幾倍）。 */
 const STARE_HOLD = 0.08
+/** 氣穴只出現在上下至少這麼寬（公尺）的空曠洞室裡。 */
+const AIR_OPEN = 10
 /** 共用的暫存，避免每條魚每步都配置陣列。 */
 const span: [number, number] = [0, 0]
 /** 衝刺是平常游速的 1.6 倍（就是真實魚的衝刺速度）。 */
@@ -2091,6 +2093,8 @@ export class World {
       f.stamina = Math.max(f.stamina, 0.6)
     } else if (kind === 'shell') {
       giveGuard(f)
+    } else if (kind === 'air') {
+      f.oxygen = 1
     } else {
       // 時間可以疊加
       f.glowTime += GLOW_TIME * (f.mods?.pickup ?? 1)
@@ -2175,10 +2179,12 @@ export class World {
       shell: cave ? 0.4 : depth < 200 ? 0.35 : 0,
       // 洞窟越深處越常見：黑暗裡要靠它照路
       glowalgae: cave ? 0.7 + caveDarkness(x, y) * 0.9 : depth > 200 ? 0.7 : 0,
+      // 氣穴：洞窟深處（會缺氧的地方）比較空曠、上下至少十公尺寬的洞室裡偶爾有
+      air: cave && hi - lo >= AIR_OPEN && caveDarkness(x, y) >= 0.4 ? 0.6 : 0,
     }
-    let pick = this.rng() * (w.nutrient + w.bubbles + w.shell + w.glowalgae)
+    let pick = this.rng() * (w.nutrient + w.bubbles + w.shell + w.glowalgae + w.air)
     let kind: ItemKind = 'nutrient'
-    for (const k of ['nutrient', 'bubbles', 'shell', 'glowalgae'] as const) {
+    for (const k of ['nutrient', 'bubbles', 'shell', 'glowalgae', 'air'] as const) {
       pick -= w[k]
       if (pick <= 0) {
         kind = k

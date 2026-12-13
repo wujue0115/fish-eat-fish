@@ -1,4 +1,4 @@
-import type { ItemKind } from './sim/items'
+import { ITEM_KINDS, type ItemKind } from './sim/items'
 
 /** 道具圖鑑的說明。 */
 export const ITEM_INFO: Readonly<
@@ -27,6 +27,12 @@ export const ITEM_INFO: Readonly<
     effect: '三十秒內身邊亮起一大圈，比你小的魚會被光吸引游過來；可以疊加',
     where: '洞窟裡、兩百公尺以下的深海',
     note: '會發出冷光的藻類與渦鞭毛藻。被攪動時發出藍綠色的光，在黑暗的洞窟裡格外顯眼。',
+  },
+  air: {
+    name: '氣穴',
+    effect: '氧氣立刻補滿',
+    where: '洞窟深處比較空曠的洞室，偶爾才有',
+    note: '洞頂的凹處困住的一團空氣，被水流帶下來變成一顆晃動的大氣泡。潛水員在海水洞穴裡也會靠這種氣穴換氣。',
   },
 }
 
@@ -227,7 +233,7 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
     name: '道具收藏家',
     desc: '每一種道具都撿過',
     icon: 'sparkle',
-    goal: (p) => [Object.values(p.items).filter((n) => (n ?? 0) > 0).length, 4],
+    goal: (p) => [Object.values(p.items).filter((n) => (n ?? 0) > 0).length, ITEM_KINDS.length],
   },
   {
     id: 'guard',

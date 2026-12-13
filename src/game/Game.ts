@@ -61,6 +61,7 @@ const ITEM_NOTICE: Readonly<Record<ItemKind, string>> = {
   bubbles: '順著氣泡串加速！',
   shell: '背上空貝殼：60 秒內可以擋下一次被咬，多撿幾個時間會疊加',
   glowalgae: '沾上發光藻：身邊亮起來，小魚會被光吸引游過來',
+  air: '鑽進氣穴換了一口氣：氧氣補滿了',
 }
 /** 撞開巨蚌、寶箱、寶藏時的提示。 */
 const CRACK_NOTICE: Readonly<Record<'clam' | 'chest' | 'hoard', string>> = {
@@ -74,6 +75,7 @@ const ITEM_SONAR: Readonly<Record<ItemKind, string>> = {
   bubbles: '#bff4ff',
   shell: '#ffd9a8',
   glowalgae: '#5effd0',
+  air: '#9fe4ff',
 }
 
 /** 第一次抵達一個生態域的獎勵分數。 */

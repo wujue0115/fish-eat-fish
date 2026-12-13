@@ -789,6 +789,17 @@ describe('道具', () => {
     expect(me.size - before).toBeLessThan((growSize(before, before * 0.3) - before) * 0.51)
   })
 
+  it('撿到氣穴，氧氣立刻補滿', () => {
+    const w = emptyWorld()
+    w.addPlayer('p1', { x: 2000, y: -30 })
+    const me = w.playerFish('p1')!
+    me.oxygen = 0.1
+    w.items.push({ id: 1, kind: 'air', x: me.x, y: me.y, alive: true })
+    const events = w.step(1 / 60)
+    expect(events.some((e) => e.type === 'item' && e.kind === 'air')).toBe(true)
+    expect(me.oxygen).toBeCloseTo(1, 1)
+  })
+
   it('營養團的效果時間內持續回體力，衝刺時也回，衝得比較久', () => {
     const sprint = (nutrient: boolean) => {
       const w = emptyWorld()

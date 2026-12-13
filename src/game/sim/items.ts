@@ -4,10 +4,12 @@
  * - bubbles 氣泡串：從海底或熱泉冒上來的氣泡，順著衝一段，十秒內游得比較快；
  * - shell 空貝殼：背著 60 秒，這段時間內擋下一次被咬；再撿一個只疊加時間，還是只擋一次；
  * - glowalgae 發光藻：照亮身邊一大圈，小魚被光吸引游過來，三十秒；可以疊加。
+ * - air 氣穴：洞頂困住的一大團空氣，被水流帶下來的一顆大氣泡，碰到就把氧氣補滿。
+ *   只在洞窟深處比較空曠的地方偶爾出現。
  */
-export type ItemKind = 'nutrient' | 'bubbles' | 'shell' | 'glowalgae'
+export type ItemKind = 'nutrient' | 'bubbles' | 'shell' | 'glowalgae' | 'air'
 
-export const ITEM_KINDS: readonly ItemKind[] = ['nutrient', 'bubbles', 'shell', 'glowalgae']
+export const ITEM_KINDS: readonly ItemKind[] = ['nutrient', 'bubbles', 'shell', 'glowalgae', 'air']
 
 export interface Item {
   id: number
