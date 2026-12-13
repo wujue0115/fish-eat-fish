@@ -2,7 +2,7 @@ import {
   geoCaveBiome,
   geoCaveDarkness,
   geoInCave,
-  geoMouthAt,
+  geoMouthFloor,
   geoOverlaps,
   geoSpan,
   systemAt,
@@ -927,10 +927,16 @@ export function backdropFloorY(x: number, z: number): number {
       f = lerp(c.seabed, c.floor, smoothstep(wall - 2.5, wall, z))
     }
   }
-  // 新洞窟的洞口：遊玩平面前後的海床往下凹，才看得到洞口和底下的岩石剖面
-  if (z > GEO_BACK_Z - 3) {
-    const mouth = geoMouthAt(x)
-    if (mouth > 0) f -= mouth * 25 * smoothstep(GEO_BACK_Z - 3, GEO_BACK_Z - 1, z)
+  // 新洞窟的洞口：只有岩石剖面那一窄條（遊玩平面前後）的海床在洞口處降到洞底，
+  // 露出底下的通道；前面的地面照舊，不會露出剖面又直又平的邊
+  if (z > GEO_BACK_Z - 1.5 && z < CAVE_ROOF_FRONT_Z + 1.4) {
+    const floor = geoMouthFloor(x)
+    if (floor !== null) {
+      const k =
+        smoothstep(GEO_BACK_Z - 1.5, GEO_BACK_Z - 0.5, z) *
+        smoothstep(CAVE_ROOF_FRONT_Z + 1.4, CAVE_ROOF_FRONT_Z + 0.2, z)
+      f = lerp(f, Math.min(f, floor - 0.5), k)
+    }
   }
   if (z >= 0) return f - z * 0.15
   const back = -z

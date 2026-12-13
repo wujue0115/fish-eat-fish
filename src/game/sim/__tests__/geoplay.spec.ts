@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import * as THREE from 'three'
+import { GeoRock } from '../../render/geoRock'
 import { geoOutcropsIn, rockSdf, systemsIn, type CaveSystem } from '../geo'
 import { hoardsIn } from '../hoards'
 import { mulberry32 } from '../math'
@@ -100,5 +102,24 @@ describe('新洞窟可以游', () => {
       hoards += hoardsIn(sys.x0, sys.x1).filter((h) => h.id >= 1_000_000).length
     }
     expect(hoards).toBeGreaterThan(0)
+  })
+
+  it('畫成整片實心岩石的那幾塊，裡面真的沒有水（不會蓋住通道和魚）', () => {
+    setMapSeed(0)
+    const sys = firstSystem()
+    const rock = new GeoRock(new THREE.Scene()) as unknown as {
+      buildGeometry(x0: number, y0: number): THREE.BufferGeometry | null
+    }
+    let slabs = 0
+    for (let i = 0; i < 400; i++) {
+      const x0 = Math.floor((sys.x0 + ((i * 97) % (sys.x1 - sys.x0))) / 48) * 48
+      const y0 = Math.floor((sys.y0 + ((i * 53) % (sys.y1 - sys.y0))) / 48) * 48
+      const g = rock.buildGeometry(x0, y0)
+      if (!g || g.getAttribute('position').count !== 6) continue
+      slabs++
+      for (let x = x0; x <= x0 + 48; x += 2)
+        for (let y = y0; y <= y0 + 48; y += 2) expect(rockSdf(x, y)).toBeLessThan(0)
+    }
+    expect(slabs).toBeGreaterThan(10)
   })
 })

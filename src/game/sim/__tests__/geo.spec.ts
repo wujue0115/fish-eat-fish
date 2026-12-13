@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { geoOutcropsIn, outcropInCell, rockSdf, systemInCell, type CaveSystem } from '../geo'
+import {
+  geoOutcropsIn,
+  outcropInCell,
+  outcropSdf,
+  rockSdf,
+  systemInCell,
+  type CaveSystem,
+} from '../geo'
 import { biomeAt, seabedY, setMapSeed } from '../terrain'
 
 /** 前幾個有洞窟系統的格子。 */
@@ -139,5 +146,27 @@ describe('地質：洞窟網路', () => {
     const doors = systems(4).flatMap((s) => s.nodes.filter((n) => n.kind === 'entrance'))
     expect(doors.length).toBeGreaterThan(0)
     expect(doors.filter((n) => rockSdf(n.x, n.y) <= 0)).toEqual([])
+  })
+
+  it('岩體整個在外框裡：不會被外框切成平頂、直邊的方塊', () => {
+    setMapSeed(3)
+    let n = 0
+    const inside: string[] = []
+    for (let c = -300; c < 300; c++) {
+      const o = outcropInCell(c)
+      if (!o) continue
+      n++
+      for (let t = 0; t <= 1; t += 0.02) {
+        const x = o.x0 + (o.x1 - o.x0) * t
+        const y = o.y0 + (o.y1 - o.y0) * t
+        // 地面以下看不到、也被海床擋住，只看地面以上那段外框
+        if (outcropSdf(o, x, o.y1) <= 0) inside.push(`${o.id} top`)
+        if (y > seabedY(o.x0) && outcropSdf(o, o.x0, y) <= 0) inside.push(`${o.id} left`)
+        if (y > seabedY(o.x1) && outcropSdf(o, o.x1, y) <= 0) inside.push(`${o.id} right`)
+      }
+    }
+    expect(inside).toEqual([])
+    expect(n).toBeGreaterThan(50)
+    setMapSeed(0)
   })
 })

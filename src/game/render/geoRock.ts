@@ -1,7 +1,15 @@
 import * as THREE from 'three'
-import { geoCaveBiome, geoOutcropsIn, rockField, systemsIn } from '../sim/geo'
-import { smoothstep, valueNoise2 } from '../sim/math'
-import { bareSeabedY, CAVE_ROOF_FRONT_Z, GEO_BACK_Z, isIcy, type CaveBiome } from '../sim/terrain'
+import {
+  cavesTouch,
+  geoCaveBiome,
+  geoOutcropsIn,
+  rockField,
+  systemAt,
+  systemsIn,
+  type Outcrop,
+} from '../sim/geo'
+import { smoothstep } from '../sim/math'
+import { bareSeabedY, CAVE_ROOF_FRONT_Z, GEO_BACK_Z, isIcy } from '../sim/terrain'
 import { softGradient } from './style'
 
 /**
@@ -23,10 +31,18 @@ const FRONT = CAVE_ROOF_FRONT_Z
 const BACK = GEO_BACK_Z
 /** 剖面上緣比海床低這麼多，藏在海床的網格底下。 */
 const LOWER = 0.6
-/** 中心離岩壁超過這麼遠（公尺），整塊就一定全是岩石或全是水（半對角線約 34 m，再留一點雜訊的餘裕）。 */
-const SURE = 42
-/** 整排合併最多幾格：太長的話岩石顏色的雜訊會被拉成一條條橫紋。 */
-const RUN = 4
+/** 整排合併最多幾格（紋理在 shader 裡算，合併多長都不會拉出橫紋）。 */
+const RUN = N
+/** 單獨的岩體往鏡頭、往後鼓起多少（公尺）。往鏡頭的少一點，才不會擋到貼著岩體游的魚。 */
+const PILLOW_FRONT = 4
+const PILLOW_BACK = 9
+
+function clampI(v: number, lo: number, hi: number): number {
+  return v < lo ? lo : v > hi ? hi : v
+}
+
+/** 把海床壓到這麼深：等於不算海床，只剩岩體。 */
+const NO_GROUND = 1e5
 /** 每幀最多生成幾塊（腳下那塊不算）。 */
 const BUDGET = 1
 /** 最多留著幾塊（離得遠的先丟）。 */
@@ -42,6 +58,70 @@ const ROCKS: Readonly<Record<string, readonly [THREE.Color, THREE.Color]>> = {
 }
 const DEEP_ROCK = new THREE.Color(0x24222e)
 
+/**
+ * 頂點上的底色：哪一種岩石、多深（越深越暗）、這一面的明暗。只放平滑變化的東西，
+ * 斑駁的紋理在 shader 裡依世界座標算（見 rockMaterial），網格怎麼切（整塊、整排合併、
+ * 一格格的三角形）都看不出來，不會出現方格或橫紋。
+ */
+function rockBase(
+  x: number,
+  y: number,
+  outs: readonly Outcrop[],
+  shade: number,
+  out: THREE.Color,
+): THREE.Color {
+  const [dark, light] = outs.some((o) => x >= o.x0 && x <= o.x1 && y >= o.y0 - 4)
+    ? ROCKS.outcrop!
+    : (ROCKS[geoCaveBiome(x, y)] ?? (isIcy(x) ? ROCKS.icecave! : ROCKS.cave!))
+  out.lerpColors(dark, light, 0.5)
+  // 地底越深越暗（冰洞例外）
+  if (dark !== ROCKS.icecave![0]) out.lerp(DEEP_ROCK, smoothstep(40, 600, bareSeabedY(x) - y) * 0.5)
+  return out.multiplyScalar(shade)
+}
+
+/** 岩石材質：底色乘上依世界座標算的斑駁紋理（兩層柔和的雜訊）。 */
+function rockMaterial(): THREE.MeshToonMaterial {
+  const mat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: softGradient() })
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRockPos;')
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvRockPos = (modelMatrix * vec4(transformed, 1.0)).xyz;',
+      )
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vRockPos;
+        float rockHash(vec2 p) {
+          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+        }
+        float rockNoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          vec2 u = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(rockHash(i), rockHash(i + vec2(1.0, 0.0)), u.x),
+            mix(rockHash(i + vec2(0.0, 1.0)), rockHash(i + vec2(1.0, 1.0)), u.x),
+            u.y
+          );
+        }`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        // 岩石的斑駁：大塊的深淺加上細一點的紋理；往後延伸的岩壁也跟著 z 變化
+        vec3 rp = vRockPos;
+        float rn = rockNoise(vec2(rp.x * 0.15 + rp.z * 0.1, rp.y * 0.2)) * 0.65
+          + rockNoise(vec2(rp.x * 0.6, rp.y * 0.7 + rp.z * 0.3)) * 0.35;
+        diffuseColor.rgb *= 0.62 + rn * 0.76;`,
+      )
+  }
+  mat.customProgramCacheKey = () => 'geo-rock'
+  return mat
+}
+
 interface Tile {
   mesh: THREE.Mesh | null
   /** 上次在畫面附近的時間（幀數），丟掉太舊的。 */
@@ -52,10 +132,7 @@ type Kind = 'empty' | 'mixed'
 
 export class GeoRock {
   private readonly tiles = new Map<string, Tile>()
-  private readonly mat = new THREE.MeshToonMaterial({
-    vertexColors: true,
-    gradientMap: softGradient(),
-  })
+  private readonly mat = rockMaterial()
   private frame = 0
   // 取樣用的暫存
   private readonly rock = new Float32Array((N + 1) * (N + 1))
@@ -154,7 +231,7 @@ export class GeoRock {
     const pos: number[] = []
     const col: number[] = []
     const c = new THREE.Color()
-    const [dark, light] = ROCKS.cave!
+    const outs = geoOutcropsIn(x0 - 2, x0 + TILE + 2)
     for (const [x, y] of [
       [0, 0],
       [TILE, 0],
@@ -166,8 +243,7 @@ export class GeoRock {
       const px = x0 + x
       const py = y0 + y
       pos.push(px, py, z)
-      c.lerpColors(dark, light, 0.5 + valueNoise2(px * 0.15, py * 0.2, 941) * 0.5)
-      c.lerp(DEEP_ROCK, smoothstep(40, 600, bareSeabedY(px) - py) * 0.5).multiplyScalar(shade)
+      rockBase(px, py, outs, shade, c)
       col.push(c.r, c.g, c.b)
     }
     const g = new THREE.BufferGeometry()
@@ -183,6 +259,101 @@ export class GeoRock {
     return g
   }
 
+  /**
+   * 單獨立在海床上的岩體畫成枕頭形的立體石頭：輪廓在遊玩平面（z = 0），越往岩體內部
+   * 越往鏡頭（最多 PILLOW_FRONT）和後方（最多 PILLOW_BACK）鼓起，斷面是四分之一圓。
+   * 前後都是圓弧，不會有剖面那種平平的頂面和筆直的後緣。
+   */
+  private pillow(x0: number, y0: number, outs: readonly Outcrop[]): THREE.BufferGeometry | null {
+    const W = N + 1
+    const rock = this.rock
+    const at = (a: number, b: number) => rock[clampI(b, 0, N) * W + clampI(a, 0, N)]!
+    // 每個格點的梯度（朝水那一側），輪廓上的點用兩端格點內插
+    const grad = (a: number, b: number): [number, number] => {
+      const gx = (at(a + 1, b) - at(a - 1, b)) / ((Math.min(a + 1, N) - Math.max(a - 1, 0)) * CELL)
+      const gy = (at(a, b + 1) - at(a, b - 1)) / ((Math.min(b + 1, N) - Math.max(b - 1, 0)) * CELL)
+      const l = Math.hypot(gx, gy) || 1
+      return [gx / l, gy / l]
+    }
+    const pos: number[] = []
+    const nor: number[] = []
+    const col: number[] = []
+    const c = new THREE.Color()
+    /** 一個點（在岩石裡 din 公尺深、往水那側的方向 g）在前面（side = 1）或後面（-1）的位置和法向量。 */
+    const point = (x: number, y: number, din: number, g: [number, number], side: 1 | -1) => {
+      const R = side > 0 ? PILLOW_FRONT : PILLOW_BACK
+      const t = Math.min(1, Math.max(0, din) / R)
+      // 四分之一圓：圓心在輪廓往內 R、z = 0 的地方
+      const z = side * R * Math.sqrt(1 - (1 - t) * (1 - t))
+      const k = 1 - t
+      const nz = Math.sqrt(Math.max(0, 1 - k * k)) * side
+      return { x, y, z, nx: g[0] * k, ny: g[1] * k, nz }
+    }
+    type P = ReturnType<typeof point>
+    const emit = (ps: P[], side: 1 | -1) => {
+      for (let k = 1; k + 1 < ps.length; k++) {
+        let tri = [ps[0]!, ps[k]!, ps[k + 1]!]
+        // 繞向：前面朝鏡頭（+z）、後面朝後
+        const [a, b, d] = tri as [P, P, P]
+        const cz = (b.x - a.x) * (d.y - a.y) - (b.y - a.y) * (d.x - a.x)
+        if (cz * side < 0) tri = [a, d, b]
+        for (const q of tri) {
+          pos.push(q.x, q.y, q.z)
+          nor.push(q.nx, q.ny, q.nz)
+          rockBase(q.x, q.y, outs, 1, c)
+          col.push(c.r, c.g, c.b)
+        }
+      }
+    }
+    const cut = (p0: number, p1: number, v0: number, v1: number) =>
+      p0 + ((p1 - p0) * v0) / (v0 - v1)
+    for (let b = 0; b < N; b++) {
+      for (let a = 0; a < N; a++) {
+        const corners: [number, number][] = [
+          [a, b],
+          [a + 1, b],
+          [a + 1, b + 1],
+          [a, b + 1],
+        ]
+        if (corners.every(([i, j]) => at(i, j) >= 0)) continue
+        for (const side of [1, -1] as const) {
+          const ps: P[] = []
+          for (let k = 0; k < 4; k++) {
+            const [ia, ib] = corners[k]!
+            const [ja, jb] = corners[(k + 1) % 4]!
+            const v0 = at(ia, ib)
+            const v1 = at(ja, jb)
+            if (v0 < 0) ps.push(point(x0 + ia * CELL, y0 + ib * CELL, -v0, grad(ia, ib), side))
+            if (v0 < 0 !== v1 < 0) {
+              const g0 = grad(ia, ib)
+              const g1 = grad(ja, jb)
+              const w = v0 / (v0 - v1)
+              const gx = g0[0] + (g1[0] - g0[0]) * w
+              const gy = g0[1] + (g1[1] - g0[1]) * w
+              const gl = Math.hypot(gx, gy) || 1
+              ps.push(
+                point(
+                  cut(x0 + ia * CELL, x0 + ja * CELL, v0, v1),
+                  cut(y0 + ib * CELL, y0 + jb * CELL, v0, v1),
+                  0,
+                  [gx / gl, gy / gl],
+                  side,
+                ),
+              )
+            }
+          }
+          emit(ps, side)
+        }
+      }
+    }
+    if (!pos.length) return null
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3))
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
+    return g
+  }
+
   private buildGeometry(x0: number, y0: number): THREE.BufferGeometry | null {
     if (this.relevant(x0, y0) === 'empty') return null
     // 整塊都在地面以上很高的地方：沒有東西
@@ -193,47 +364,36 @@ export class GeoRock {
     for (const o of outs) top = Math.max(top, o.y1)
     if (y0 > top + 4) return null
 
-    // 離中心最遠的角大約 34 m：中心離岩壁比這還遠，整塊不是實心的岩石就是整片水，不用逐點取樣
-    const mid = rockField(x0 + TILE / 2, y0 + TILE / 2, LOWER)
-    if (mid.rock < -SURE) return this.slab(x0, y0, FRONT, 1)
-    if (mid.rock > SURE) return mid.base < -SURE ? this.slab(x0, y0, BACK, 0.45) : null
+    // 整塊都在地面以下、沒有岩體、也沒有任何洞窟碰到：一定是實心的岩石，不用逐點取樣。
+    // （距離場不能拿來推整塊：沒有洞窟的格子回傳的是固定值，陡壁上的高度差也不是真正的距離）
+    let low = Infinity
+    for (let x = x0 - 2; x <= x0 + TILE + 2; x += 2) low = Math.min(low, bareSeabedY(x))
+    if (y0 + TILE < low - LOWER - 2 && !outs.length && !cavesTouch(x0, y0, x0 + TILE, y0 + TILE))
+      return this.slab(x0, y0, FRONT, 1)
 
     const W = N + 1
     const rock = this.rock
     const base = this.base
     let anyRock = false
-    let anyWater = false
     for (let b = 0; b <= N; b++) {
       for (let a = 0; a <= N; a++) {
-        const f = rockField(x0 + a * CELL, y0 + b * CELL, LOWER)
+        // 洞窟系統以外只畫凸起的岩體：那裡的海床照舊由海床的網格畫，剖面不畫海床
+        // （網格後方有起伏，比剖面低的地方會露出一片平平的剖面頂面）
+        const x = x0 + a * CELL
+        const f = rockField(x, y0 + b * CELL, systemAt(x) ? LOWER : NO_GROUND)
         rock[b * W + a] = f.rock
         base[b * W + a] = f.base
         if (f.rock < 0) anyRock = true
-        else anyWater = true
       }
     }
-    if (!anyRock && !anyWater) return null
+    // 洞窟系統以外只有凸起的岩體：畫成立體的石頭，不用剖面
+    // （系統裡整塊都是水的塊還是要畫：洞窟裡的水後面有背壁）
+    if (!systemsIn(x0, x0 + TILE).length) return anyRock ? this.pillow(x0, y0, outs) : null
 
     const pos: number[] = []
     const nor: number[] = []
     const col: number[] = []
     const c = new THREE.Color()
-    const themeOf = (x: number, y: number): readonly [THREE.Color, THREE.Color] => {
-      if (outs.some((o) => x >= o.x0 && x <= o.x1 && y >= o.y0 - 4)) return ROCKS.outcrop!
-      const biome: CaveBiome = geoCaveBiome(x, y)
-      return ROCKS[biome] ?? (isIcy(x) ? ROCKS.icecave! : ROCKS.cave!)
-    }
-    const tint = (x: number, y: number, z: number, shade: number): THREE.Color => {
-      const [dark, light] = themeOf(x, y)
-      const n =
-        valueNoise2(x * 0.15 + z * 0.1, y * 0.2, 941) * 0.5 +
-        valueNoise2(x * 0.6, y * 0.7 + z * 0.3, 942) * 0.25
-      c.lerpColors(dark, light, 0.5 + n)
-      // 地底越深越暗（冰洞例外）
-      if (dark !== ROCKS.icecave![0])
-        c.lerp(DEEP_ROCK, smoothstep(40, 600, bareSeabedY(x) - y) * 0.5)
-      return c.multiplyScalar(shade)
-    }
     const vert = (
       x: number,
       y: number,
@@ -245,7 +405,7 @@ export class GeoRock {
     ) => {
       pos.push(x, y, z)
       nor.push(nx, ny, nz)
-      tint(x, y, z, s)
+      rockBase(x, y, outs, s, c)
       col.push(c.r, c.g, c.b)
     }
     /** 一個三角形，繞向讓它朝向 (nx, ny, nz)。 */

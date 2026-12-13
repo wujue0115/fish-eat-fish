@@ -88,6 +88,7 @@ function checkSeed(): void {
   systemCache.clear()
   usable.clear()
   columns.clear()
+  mouthCache.clear()
 }
 
 /** 第 c 格的岩體。 */
@@ -183,13 +184,17 @@ function makeOutcrop(c: number): Outcrop | null {
     }
   }
   if (low < base - 1) lobes.push({ x, y: (low + base) / 2, rx: w * 0.9, ry: (base - low) / 2 + 2 })
+  // 外框要包住每一團，再加上扭曲（1.4 m）、表面雜訊和平滑接合往外凸出的量；
+  // 太緊的話超出的部分會被切掉，岩體就變成平頂、直邊的方塊
   let x0 = Infinity
   let x1 = -Infinity
+  let y1 = top
   for (const l of lobes) {
     x0 = Math.min(x0, l.x - l.rx)
     x1 = Math.max(x1, l.x + l.rx)
+    y1 = Math.max(y1, l.y + l.ry)
   }
-  const pad = 3
+  const pad = 6 + blendK(w, top - base) * 0.5 * Math.max(1, lobes.length - 1)
   return {
     id: c,
     kind,
@@ -201,7 +206,7 @@ function makeOutcrop(c: number): Outcrop | null {
     x0: x0 - pad,
     x1: x1 + pad,
     y0: low - 6,
-    y1: top + pad,
+    y1: y1 + pad,
   }
 }
 
@@ -216,6 +221,14 @@ export function outcropsIn(x0: number, x1: number): Outcrop[] {
 }
 
 /** 橢圓的近似距離（負的在裡面）。 */
+/**
+ * 岩體各團之間平滑接合的強度：看寬度，但扁的岩體（岩脊、海丘）要再受高度限制，
+ * 不然幾團接在一起時每次都往外膨脹，累積起來會比外框大好幾公尺。
+ */
+function blendK(w: number, tall: number): number {
+  return Math.max(1.5, Math.min(w * 0.25, tall * 0.6))
+}
+
 function ellipse(x: number, y: number, l: Lobe): number {
   return (Math.hypot((x - l.x) / l.rx, (y - l.y) / l.ry) - 1) * Math.min(l.rx, l.ry)
 }
@@ -227,11 +240,11 @@ function smin(a: number, b: number, k: number): number {
 }
 
 /** 岩體的距離（負的在岩石裡）。 */
-function outcropSdf(o: Outcrop, x: number, y: number): number {
+export function outcropSdf(o: Outcrop, x: number, y: number): number {
   const wx = x + terrainNoise(x * 0.09, y * 0.09, 921) * 1.4
   const wy = y + terrainNoise(x * 0.09 + 50, y * 0.09, 922) * 1.4
   let d = Infinity
-  const k = Math.max(1.5, o.w * 0.25)
+  const k = blendK(o.w, o.top - o.base)
   for (const l of o.lobes) d = d === Infinity ? ellipse(wx, wy, l) : smin(d, ellipse(wx, wy, l), k)
   return d + terrainNoise(x * 0.35, y * 0.35, 923) * 0.35
 }
@@ -847,17 +860,26 @@ export function geoOutcropsIn(x0: number, x1: number): Outcrop[] {
 }
 
 /**
- * 洞口在地面上開了多大的缺口：x 附近的地面底下就是水（洞口、天窗、豎井）時回傳 1，
- * 邊緣漸漸變 0。海床的網格在這裡往下凹，才看得到洞口。
+ * 洞口：x 正下方的地面底下就是水（洞口、天窗、豎井）時，回傳那段水的底（洞底的高度），
+ * 不是洞口回傳 null。海床的網格在洞口處降到洞底，才看得到洞口，
+ * 又不會停在洞裡半空中變成一片懸空的平台。
  */
-export function geoMouthAt(x: number): number {
-  if (!systemAt(x)) return 0
-  let open = 0
-  for (const dx of [-4, -2, 0, 2, 4]) {
-    const sx = x + dx
-    if (rockSdf(sx, bareSeabedY(sx) - 1.5) > 0) open = Math.max(open, 1 - Math.abs(dx) / 6)
+const mouthCache = new Map<number, number | null>()
+const mouthSpan: [number, number] = [0, 0]
+export function geoMouthFloor(x: number): number | null {
+  if (!systemAt(x)) return null
+  const key = Math.round(x * 4)
+  const hit = mouthCache.get(key)
+  if (hit !== undefined) return hit
+  const y = bareSeabedY(x) - 1.5
+  let floor: number | null = null
+  if (rockSdf(x, y) > 0) {
+    pickSpan(Math.floor(x / COL_W), y, mouthSpan)
+    floor = mouthSpan[0]
   }
-  return open
+  if (mouthCache.size > 20000) mouthCache.clear()
+  mouthCache.set(key, floor)
+  return floor
 }
 
 /**
@@ -897,6 +919,22 @@ function systemsNear(x: number): CaveSystem[] {
     if (s && x >= s.x0 && x <= s.x1) nearSys.push(s)
   }
   return nearSys
+}
+
+/**
+ * 這個長方形裡可能有洞窟（通道或洞窟）嗎：看洞窟系統的加速格子，
+ * 格子在建立時已經往外多留了通道半徑加 8 m，再多留一點給洞壁的扭曲。
+ * 回傳 false 就保證長方形裡沒有被洞窟挖掉的地方。
+ */
+export function cavesTouch(x0: number, y0: number, x1: number, y1: number): boolean {
+  const m = 3
+  for (const sys of systemsIn(x0 - m, x1 + m)) {
+    if (y1 + m < sys.y0 || y0 - m > sys.y1) continue
+    for (let gx = Math.floor((x0 - m) / GRID); gx <= Math.floor((x1 + m) / GRID); gx++)
+      for (let gy = Math.floor((y0 - m) / GRID); gy <= Math.floor((y1 + m) / GRID); gy++)
+        if (sys.grid.get(gx * 100003 + gy)?.length) return true
+  }
+  return false
 }
 
 /** 某點在不在新洞窟網路裡（洞窟距離為負，而且在地下）。 */
