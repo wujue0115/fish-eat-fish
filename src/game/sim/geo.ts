@@ -5,7 +5,7 @@ import { biomeAt, getMapSeed, seabedY, terrainHash, terrainNoise, type Biome } f
  * 地質（新一代地形，目前只在地圖上預覽）：海床上凸起的岩體，以及地底的洞窟網路。
  *
  * 地形用一個 2D 的「岩石距離場」描述：負的是岩石，正的是水，絕對值大約是到岩壁的距離。
- * 它由三層合成：海床（高度場）∪ 凸起的岩體（礁丘、岩脊、尖塔、海丘）− 洞窟（通道與洞室）。
+ * 它由三層合成：海床（高度場）∪ 凸起的岩體（礁丘、岩脊、尖塔、海丘）− 洞窟（通道與洞窟）。
  * 所以岩體可以有懸垂的岩簷，洞窟可以有岔路、迴圈、死路，洞口可以開在岩丘側面、頂上的天窗、
  * 陡坡或藍洞、海溝的壁上。全部由地圖種子決定，走多遠都能即時算出來。
  */
@@ -232,7 +232,8 @@ export interface CaveNode {
   x: number
   y: number
   entrance?: EntranceKind
-  room?: { kind: RoomKind; rx: number; ry: number }
+  /** 洞窟：rx、ry 是整間的半寬半高；形狀由幾團橢圓疊成（相對於節點中心）。 */
+  room?: { kind: RoomKind; rx: number; ry: number; lobes: Lobe[] }
   /** 入口開在哪個岩體上（沒有就是 -1）。 */
   outcrop: number
 }
@@ -268,10 +269,10 @@ export interface CaveSystem {
   grid: Map<number, number[]>
 }
 
-/** 每 3 km 一格，最多一個洞窟系統。 */
-export const SYSTEM_CELL = 3000
+/** 每 8 km 一格，最多一個洞窟系統。 */
+export const SYSTEM_CELL = 8000
 const GRID = 32
-/** 通道和洞室上方至少留這麼厚的岩石。 */
+/** 通道和洞窟上方至少留這麼厚的岩石。 */
 const ROOF_MIN = 5
 
 export function systemInCell(c: number): CaveSystem | null {
@@ -322,8 +323,8 @@ function findWall(
 
 function makeSystem(c: number): CaveSystem | null {
   const h = (k: number) => terrainHash(c, k, 940)
-  if (h(0) > 0.6) return null
-  const span = 900 + h(1) * 1300
+  if (h(0) > 0.75) return null
+  const span = 2500 + h(1) * 3000
   const x0 = c * SYSTEM_CELL + 150 + h(2) * (SYSTEM_CELL - span - 300)
   const x1 = x0 + span
   if (x1 > -600 && x0 < 600) return null
@@ -335,19 +336,19 @@ function makeSystem(c: number): CaveSystem | null {
     return node
   }
 
-  // 洞室分好幾層往下疊：最上層離地面十幾二十米，往下每層再深 50～130 m。
-  // 有些洞室就疊在上一間的正下方，中間用豎井連起來。
+  // 洞窟分好幾層往下疊：最上層離地面 20～50 m，往下每層再深 320～640 m。
+  // 有些洞窟就疊在上一間的正下方，中間用豎井連起來。
   const nLevels = 2 + Math.floor(h(30) * 3)
-  const levelSink: number[] = [12 + h(31) * 20]
-  for (let k = 1; k < nLevels; k++) levelSink.push(levelSink[k - 1]! + 50 + h(31 + k) * 80)
-  const nRooms = 3 + Math.floor(h(3) * 5)
+  const levelSink: number[] = [20 + h(31) * 30]
+  for (let k = 1; k < nLevels; k++) levelSink.push(levelSink[k - 1]! + 320 + h(31 + k) * 320)
+  const nRooms = 5 + Math.floor(h(3) * 7)
   const deepest = 1 + Math.floor(h(36) * (nRooms - 2))
   let prev: CaveNode | null = null
   for (let i = 0; i < nRooms; i++) {
     const hk = (k: number) => h(10 + i * 9 + k)
     const stacked = prev !== null && i !== nRooms - 1 && hk(6) < 0.35
     const x = stacked
-      ? prev!.x + (hk(0) - 0.5) * 40
+      ? prev!.x + (hk(0) - 0.5) * 120
       : lerp(x0 + span * 0.12, x1 - span * 0.12, (i + 0.2 + hk(0) * 0.6) / nRooms)
     const level =
       i === deepest
@@ -357,7 +358,7 @@ function makeSystem(c: number): CaveSystem | null {
           : stacked
             ? Math.min(nLevels - 1, levelOf.get(prev!.id)! + 1)
             : Math.floor(hk(7) * nLevels)
-    const big = level === nLevels - 1 && span > 1300 && hk(1) < 0.35
+    const big = level === nLevels - 1 && span > 3000 && hk(1) < 0.4
     const kind: RoomKind = big
       ? 'undersea'
       : hk(2) < 0.3
@@ -365,16 +366,16 @@ function makeSystem(c: number): CaveSystem | null {
         : hk(2) < 0.6
           ? 'cavern'
           : 'room'
-    const rx = big ? 120 + hk(3) * 120 : kind === 'cavern' ? 30 + hk(3) * 30 : 12 + hk(3) * 18
-    // 大洞室可以很高：像地底的大廳
-    const ry = big ? 35 + hk(4) * 35 : kind === 'cavern' ? 14 + hk(4) * 26 : 7 + hk(4) * 8
+    const rx = big ? 350 + hk(3) * 350 : kind === 'cavern' ? 150 + hk(3) * 150 : 70 + hk(3) * 80
+    // 大洞窟可以很高：像地底的大廳
+    const ry = big ? 240 + hk(4) * 220 : kind === 'cavern' ? 130 + hk(4) * 150 : 60 + hk(4) * 70
     const ground = minSeabed(x - rx, x + rx)
     const sink = levelSink[level]! + hk(5) * 20
     const node = add({
       kind: 'room',
       x,
       y: ground - ROOF_MIN - ry - sink,
-      room: { kind, rx, ry },
+      room: { kind, rx, ry, lobes: roomLobes(rx, ry, (k) => hk(40 + k)) },
       outcrop: -1,
     })
     levelOf.set(node.id, level)
@@ -449,25 +450,25 @@ function makeSystem(c: number): CaveSystem | null {
     })
   }
 
-  // 死路：從洞室往旁邊伸出去一小段，盡頭藏東西
+  // 死路：從洞窟往旁邊伸出去一小段，盡頭藏東西
   const rooms = nodes.filter((n) => n.kind === 'room')
-  const nDead = 1 + Math.floor(h(8) * 3)
+  const nDead = 2 + Math.floor(h(8) * 4)
   for (let i = 0; i < nDead; i++) {
     const hk = (k: number) => h(120 + i * 5 + k)
     const from = rooms[Math.floor(hk(0) * rooms.length)]!
     // 一半是往旁邊的支洞，一半是往下掉的深井
     const well = hk(4) < 0.5
-    const dx = (hk(1) < 0.5 ? -1 : 1) * (well ? 20 + hk(2) * 40 : 60 + hk(2) * 100)
+    const dx = (hk(1) < 0.5 ? -1 : 1) * (well ? 50 + hk(2) * 100 : 150 + hk(2) * 250)
     const x = from.x + dx
     const ground = minSeabed(x - 10, x + 10)
     const y = Math.min(
-      well ? from.y - 40 - hk(3) * 100 : from.y + (hk(3) - 0.5) * 60,
+      well ? from.y - 100 - hk(3) * 250 : from.y + (hk(3) - 0.5) * 150,
       ground - ROOF_MIN - 8,
     )
     add({ kind: 'deadend', x, y, outcrop: -1 })
   }
 
-  // 連線：洞室之間用最小生成樹連起來，再多一條形成迴圈；每個洞口接到最近的洞室；死路接回它的洞室
+  // 連線：洞窟之間用最小生成樹連起來，再多一條形成迴圈；每個洞口接到最近的洞窟；死路接回它的洞窟
   const pairs: [number, number][] = []
   const inTree = new Set([rooms[0]!.id])
   while (inTree.size < rooms.length) {
@@ -522,6 +523,24 @@ function makeSystem(c: number): CaveSystem | null {
   return sys
 }
 
+/** 洞窟的形狀：一大團在中間，旁邊黏 1～3 團小的，整間就不會是一顆蛋。 */
+function roomLobes(rx: number, ry: number, h: (k: number) => number): Lobe[] {
+  const lobes: Lobe[] = [{ x: (h(0) - 0.5) * rx * 0.2, y: 0, rx: rx * 0.65, ry: ry * 0.85 }]
+  const n = 1 + Math.floor(h(1) * 3)
+  for (let i = 0; i < n; i++) {
+    const side = i % 2 ? -1 : 1
+    const lrx = rx * (0.3 + h(2 + i * 3) * 0.2)
+    const lry = ry * (0.4 + h(3 + i * 3) * 0.3)
+    lobes.push({
+      x: side * (rx - lrx) * (0.7 + h(4 + i * 3) * 0.3),
+      y: (h(5 + i * 3) - 0.5) * (ry - lry) * 1.2,
+      rx: lrx,
+      ry: lry,
+    })
+  }
+  return lobes
+}
+
 /** 洞口往裡面的頭幾個轉折點：側面先水平鑽進岩體再往下，天窗直直往下，坑斜斜往下。 */
 function entranceLegs(n: CaveNode): [number, number][] {
   const pts: [number, number][] = [[n.x, n.y]]
@@ -554,7 +573,7 @@ function tunnel(sys: CaveSystem, a: CaveNode, b: CaveNode, salt: number): void {
   const from = sys.segs.length
   const head = a.kind === 'entrance' ? entranceLegs(a) : [[a.x, a.y] as [number, number]]
   const tail = b.kind === 'entrance' ? entranceLegs(b).reverse() : [[b.x, b.y] as [number, number]]
-  const radius = 2.5 + terrainHash(salt, 1, 950) * 3
+  const radius = 4 + terrainHash(salt, 1, 950) * 5
   /** 洞口那一段的半徑：開在岩體上時不能比岩體粗，不然整塊被挖空。 */
   const doorR = (n: CaveNode) => {
     const o = n.outcrop >= 0 ? outcropInCell(n.outcrop) : null
@@ -579,7 +598,7 @@ function tunnel(sys: CaveSystem, a: CaveNode, b: CaveNode, salt: number): void {
     for (let j = 1; j <= n; j++) push(lerp(sx, x, j / n), lerp(sy, y, j / n), doorR(a))
   }
   // 中間那段：蜿蜒、粗細變化，而且要埋在地下。
-  // 高低差大的時候拆成「橫向通道＋豎井」：洞口那頭直接往下掉，兩間洞室之間則在半路上往下
+  // 高低差大的時候拆成「橫向通道＋豎井」：洞口那頭直接往下掉，兩間洞窟之間則在半路上往下
   const [ex, ey] = tail[0]!
   const legs: [number, number][] = []
   const ddx = ex - px
@@ -592,7 +611,7 @@ function tunnel(sys: CaveSystem, a: CaveNode, b: CaveNode, salt: number): void {
           ? 0.95
           : 0.25 + terrainHash(salt, 2, 950) * 0.5
     const sx = px + ddx * f
-    const drift = (terrainHash(salt, 3, 950) - 0.5) * Math.min(30, Math.abs(ddy) * 0.15)
+    const drift = (terrainHash(salt, 3, 950) - 0.5) * Math.min(80, Math.abs(ddy) * 0.15)
     legs.push([sx, py], [sx + drift, ey], [ex, ey])
   } else legs.push([ex, ey])
   legs.forEach(([lx, ly], li) => {
@@ -605,7 +624,7 @@ function tunnel(sys: CaveSystem, a: CaveNode, b: CaveNode, salt: number): void {
     const nxp = -(ly - sy) / len
     const nyp = (lx - sx) / len
     // 豎井彎得少一點，橫向通道彎得多
-    const wobble = Math.min(len * (shaft ? 0.08 : 0.18), shaft ? 15 : 45)
+    const wobble = Math.min(len * (shaft ? 0.08 : 0.18), shaft ? 40 : 110)
     for (let j = 1; j <= n; j++) {
       const t = j / n
       const bend =
@@ -621,7 +640,7 @@ function tunnel(sys: CaveSystem, a: CaveNode, b: CaveNode, salt: number): void {
         lerp(1, 0.45, pinch)
       const lim = seabedY(x) - ROOF_MIN - r
       if (y > lim) y = lim
-      x = clamp(x, sys.x0 - 200, sys.x1 + 200)
+      x = clamp(x, sys.x0 - 400, sys.x1 + 400)
       push(x, y, r)
     }
   })
@@ -663,7 +682,7 @@ function index(sys: CaveSystem): void {
     y1 = Math.max(y1, d)
     touch(Math.floor(a / GRID), Math.floor(b / GRID), Math.floor(c / GRID), Math.floor(d / GRID), i)
   })
-  // 洞室用負的編號登記：-(節點編號 + 1)
+  // 洞窟用負的編號登記：-(節點編號 + 1)
   sys.nodes.forEach((n) => {
     if (!n.room) return
     const pad = 8
@@ -702,10 +721,14 @@ function systemSdf(sys: CaveSystem, x: number, y: number): number {
     let e: number
     if (i < 0) {
       const n = sys.nodes[-i - 1]!
-      const r = n.room!
-      // 洞室：底部平一點（地板）、頂上拱起
-      const ry = wy < n.y ? r.ry * 0.7 : r.ry
-      e = ellipse(wx, wy, { x: n.x, y: n.y, rx: r.rx, ry })
+      // 洞窟：每一團底部平一點（地板）、頂上拱起
+      e = Infinity
+      for (const l of n.room!.lobes) {
+        const ly = n.y + l.y
+        const ry = wy < ly ? l.ry * 0.7 : l.ry
+        const le = ellipse(wx, wy, { x: n.x + l.x, y: ly, rx: l.rx, ry })
+        e = e === Infinity ? le : smin(e, le, Math.min(l.rx, l.ry) * 0.5)
+      }
     } else {
       const s = sys.segs[i]!
       const dx = s.bx - s.ax

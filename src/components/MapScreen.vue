@@ -14,7 +14,7 @@ import {
 import { PHENOMENON_INFO } from '@/game/sim/phenomena'
 import { useGameStore } from '@/stores/game'
 import { cellKey, keyCol, keyRow } from '@/game/explore'
-import { drawGeoPreview, geoPreviewDepth } from '@/game/geoPreview'
+import { drawGeoPreview } from '@/game/geoPreview'
 import UiIcon from './UiIcon.vue'
 
 /**
@@ -99,13 +99,21 @@ let maxDepth = exploredDepth
 /** 開發用：預覽新一代的地質（岩體與洞窟網路），不管探索迷霧。 */
 const isDev = import.meta.env.DEV
 const preview = ref(false)
+/** 預覽時用真實比例（橫縱同一個比例尺），畫面最上緣是多深，可以上下拖曳。 */
+const viewTop = ref(0)
+/** 預覽時每個像素幾公尺。 */
+let mpp = 1
+/** 下一次畫的時候把縱向對到畫面中間那段海床。 */
+let recenter = false
 function togglePreview(): void {
   preview.value = !preview.value
+  recenter = true
   draw()
 }
 
-/** 深度換成畫面 y：開根號的刻度，淺海分得細，深溝也放得下。 */
+/** 深度換成畫面 y：平常是開根號的刻度，淺海分得細，深溝也放得下；預覽時是真實比例。 */
 function depthToY(depth: number, top: number, h: number): number {
+  if (preview.value) return top + (Math.max(0, depth) - viewTop.value) / mpp
   return top + Math.sqrt(Math.max(0, depth) / maxDepth) * h
 }
 
@@ -126,9 +134,12 @@ function draw(): void {
   const top = 18
   const h = H - top - 6
   const toX = (x: number) => ((x - cx.value) / span.value + 0.5) * W
-  maxDepth = preview.value
-    ? geoPreviewDepth(cx.value - span.value / 2, cx.value + span.value / 2)
-    : exploredDepth
+  maxDepth = exploredDepth
+  mpp = span.value / W
+  if (recenter) {
+    recenter = false
+    viewTop.value = Math.max(0, -seabedY(cx.value) - h * mpp * 0.25)
+  }
   // 天空
   ctx.fillStyle = 'rgba(120, 190, 230, 0.18)'
   ctx.fillRect(0, 0, W, top)
@@ -186,18 +197,19 @@ function draw(): void {
   if (preview.value)
     drawGeoPreview(ctx, {
       W,
-      top,
-      h,
+      H,
       x0: cx.value - span.value / 2,
       x1: cx.value + span.value / 2,
-      maxDepth,
+      toY: (y) => depthToY(-y, top, h),
+      fromY: (py) => -(viewTop.value + (py - top) * mpp),
     })
   // 海面
   ctx.strokeStyle = 'rgba(220, 245, 255, 0.6)'
   ctx.lineWidth = 1
+  const surface = Math.round(depthToY(0, top, h)) + 0.5
   ctx.beginPath()
-  ctx.moveTo(0, top + 0.5)
-  ctx.lineTo(W, top + 0.5)
+  ctx.moveTo(0, surface)
+  ctx.lineTo(W, surface)
   ctx.stroke()
 
   // 自然奇景
@@ -291,19 +303,28 @@ function zoom(k: number): void {
 }
 function locate(): void {
   cx.value = props.data.player.x
+  if (preview.value)
+    viewTop.value = Math.max(
+      0,
+      -props.data.player.y - (canvas.value?.clientHeight ?? 400) * mpp * 0.4,
+    )
   draw()
 }
 
 // 拖曳平移
 let dragX: number | null = null
+let dragY = 0
 function onDown(e: PointerEvent): void {
   dragX = e.clientX
+  dragY = e.clientY
   ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
 }
 function onMove(e: PointerEvent): void {
   if (dragX === null || !canvas.value) return
   cx.value -= ((e.clientX - dragX) / canvas.value.clientWidth) * span.value
+  if (preview.value) viewTop.value = Math.max(0, viewTop.value - (e.clientY - dragY) * mpp)
   dragX = e.clientX
+  dragY = e.clientY
   draw()
 }
 function onUp(): void {
@@ -392,7 +413,7 @@ onBeforeUnmount(() => {
       <span><i class="relic" />遠古石碑</span>
       <span><i class="wonder" />自然奇景</span>
       <span v-if="preview" class="tip"
-        >地質預覽：棕色是凸起的岩體、深藍是洞窟；綠點洞口（側／天／壁／坑）、白字洞室、金點死路</span
+        >地質預覽（真實比例，可上下拖曳）：棕色是凸起的岩體、深藍是洞窟；綠點洞口（側／天／壁／坑）、白字洞窟、金點死路</span
       >
       <span v-else class="tip">沒去過的地方是黑的；游過去就會畫出來</span>
     </div>

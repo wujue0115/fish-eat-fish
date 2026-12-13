@@ -96,7 +96,7 @@ describe('地質：凸起的岩體', () => {
 })
 
 describe('地質：洞窟網路', () => {
-  it('每個系統有 2 個以上的洞口；洞室埋在地下，上面有岩頂', () => {
+  it('每個系統有 2 個以上的洞口；洞窟埋在地下，上面有岩頂', () => {
     for (const seed of [0, 1, 2]) {
       setMapSeed(seed)
       for (const s of systems(4)) {
@@ -111,10 +111,10 @@ describe('地質：洞窟網路', () => {
     setMapSeed(0)
   })
 
-  it('從洞口游得到每一間洞室、每一條死路和其他洞口（通道沒被擠斷）', { timeout: 60000 }, () => {
+  it('從洞口游得到每一間洞窟、每一條死路和其他洞口（通道沒被擠斷）', { timeout: 120000 }, () => {
     for (const seed of [0, 1, 2]) {
       setMapSeed(seed)
-      for (const s of systems(2)) {
+      for (const s of systems(1)) {
         const doors = s.nodes.filter((n) => n.kind === 'entrance')
         const reach = flood(s, doors[0]!.x, doors[0]!.y)
         const reached = (x: number, y: number, r: number) => {

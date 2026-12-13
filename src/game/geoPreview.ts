@@ -7,19 +7,12 @@ import { seabedY } from './sim/terrain'
  */
 export interface GeoView {
   W: number
-  top: number
-  h: number
+  H: number
   x0: number
   x1: number
-  maxDepth: number
-}
-
-/** 預覽時縱軸要多深：看得到的海床和洞窟最深的地方。 */
-export function geoPreviewDepth(x0: number, x1: number): number {
-  let deep = 60
-  for (let x = x0; x <= x1; x += (x1 - x0) / 200) deep = Math.max(deep, -seabedY(x))
-  for (const s of systemsIn(x0, x1)) deep = Math.max(deep, -s.y0)
-  return deep * 1.08
+  /** 世界 y 換成畫面 y，以及反過來。 */
+  toY: (y: number) => number
+  fromY: (py: number) => number
 }
 
 const ROCK = '#5c4a3a'
@@ -27,17 +20,16 @@ const ROCK_EDGE = '#8a7058'
 const CAVE = '#0d2c48'
 const ENTRANCE_LABEL: Record<string, string> = { side: '側', skylight: '天', wall: '壁', pit: '坑' }
 const ROOM_LABEL: Record<string, string> = {
-  room: '洞室',
+  room: '洞窟',
   crystal: '晶洞',
-  cavern: '大洞室',
+  cavern: '大洞窟',
   undersea: '地底海',
 }
 
 export function drawGeoPreview(ctx: CanvasRenderingContext2D, v: GeoView): void {
   const span = v.x1 - v.x0
   const toX = (x: number) => ((x - v.x0) / span) * v.W
-  const toY = (y: number) => v.top + Math.sqrt(Math.max(0, -y) / v.maxDepth) * v.h
-  const fromY = (py: number) => -(((py - v.top) / v.h) ** 2) * v.maxDepth
+  const { toY, fromY } = v
   const fromX = (px: number) => v.x0 + (px / v.W) * span
   const step = 2
 
@@ -45,8 +37,8 @@ export function drawGeoPreview(ctx: CanvasRenderingContext2D, v: GeoView): void 
   const paint = (bx0: number, bx1: number, by0: number, by1: number, cave: boolean) => {
     const px0 = Math.max(0, Math.floor(toX(bx0)))
     const px1 = Math.min(v.W, Math.ceil(toX(bx1)))
-    const py0 = Math.max(v.top, Math.floor(toY(by1)))
-    const py1 = Math.min(v.top + v.h, Math.ceil(toY(by0)))
+    const py0 = Math.max(0, Math.floor(toY(by1)))
+    const py1 = Math.min(v.H, Math.ceil(toY(by0)))
     for (let px = px0; px < px1; px += step) {
       const x = fromX(px + step / 2)
       const ground = seabedY(x)
