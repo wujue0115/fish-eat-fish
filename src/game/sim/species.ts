@@ -2,6 +2,7 @@ import { BIRDS } from './fauna/birds'
 import { realMotion } from './motion'
 import { CAVES } from './fauna/caves'
 import { CAVES_MORE } from './fauna/cavesMore'
+import { CAVE_HUNTERS } from './fauna/caveHunters'
 import { CEPHALOPODS } from './fauna/cephalopods'
 import { CETACEANS } from './fauna/cetaceans'
 import { CRUSTACEANS } from './fauna/crustaceans'
@@ -449,6 +450,7 @@ export const SPECIES: readonly Species[] = [
   // 之後新增的物種接在最後，前面的圖鑑編號才不會變
   ...WRECK_HOLD,
   ...CAVES_MORE,
+  ...CAVE_HUNTERS,
 ].map(define)
 
 export function hasTrait(sp: Species, t: Trait): boolean {

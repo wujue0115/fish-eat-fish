@@ -1,0 +1,93 @@
+import { like } from './kit'
+import type { Def } from './types'
+
+/**
+ * 洞窟的掠食者：真的會躲在海蝕洞、礁洞裡等獵物的大傢伙。
+ * 洞窟又暗又窄，牠們埋伏在轉角和洞底，游進洞裡的魚要提防。
+ */
+export const CAVE_HUNTERS: readonly Def[] = [
+  {
+    key: 'caribbean-reef-shark',
+    name: '加勒比礁鯊',
+    group: 'shark',
+    len: [1.5, 3],
+    depth: [0, 380],
+    speed: 10,
+    hunter: true,
+    habitat: 'cave',
+    w: 3,
+    traits: ['dash'],
+    biomes: ['seacave', 'cave', 'cavern', 'undersea'],
+    color: 0x6e7680,
+    belly: 0xe6e8ea,
+    fin: 0x5e666e,
+    body: like('grey-reef', { height: 0.12 }),
+    look: '灰褐色的流線身體，鰭的尖端顏色較深，吻部短而圓，眼睛是綠色的。',
+    habit:
+      '會在海底洞穴裡一動也不動地「睡覺」：洞裡湧進的淡水讓牠身上的寄生蟲鬆脫。醒過來就沿著洞壁巡游，衝刺撲向躲在暗處的魚。',
+    home: '加勒比海的珊瑚礁；墨西哥女人島外的「睡鯊洞」最有名。',
+  },
+  {
+    key: 'dusky-grouper',
+    name: '暗色石斑魚',
+    group: 'fish',
+    len: [0.6, 1.5],
+    depth: [0, 300],
+    speed: 5,
+    hunter: true,
+    habitat: 'cave',
+    w: 4,
+    traits: ['ambush', 'gulp'],
+    color: 0x5a4434,
+    belly: 0xc8b490,
+    fin: 0x4a382c,
+    body: like('grouper', { height: 0.2 }),
+    look: '暗褐色的大頭石斑，身上散著不規則的淡金色斑塊，嘴巴大得嚇人。',
+    habit:
+      '一輩子守著同一個洞，躲在洞口的陰影裡一動也不動；魚游過嘴邊的瞬間張嘴一吸，連水帶魚整個吞進去。',
+    home: '地中海與東大西洋的岩礁洞穴，也見於巴西與非洲南部。',
+  },
+  {
+    key: 'grey-conger',
+    name: '灰康吉鰻',
+    group: 'fish',
+    len: [0.8, 1.4],
+    depth: [0, 80],
+    speed: 4,
+    hunter: true,
+    habitat: 'cave',
+    active: 'night',
+    w: 4,
+    traits: ['ambush', 'dash'],
+    color: 0x4a4e54,
+    belly: 0xb8bcc0,
+    fin: 0x2a2e34,
+    body: like('moray', { pattern: undefined }),
+    look: '灰黑色、光滑無鱗的長身體，背鰭和臀鰭的邊緣鑲著一條黑線，眼睛很大。',
+    habit:
+      '白天把身體藏在岩縫裡、只露出頭，晚上出洞獵食；獵物一靠近就從洞裡彈出來咬住，再縮回去。',
+    home: '印度—太平洋的珊瑚礁與岩礁，最常見於礁洞和岩縫裡。',
+  },
+  {
+    key: 'cave-dragonfish',
+    name: '盲龍魚',
+    group: 'fish',
+    len: [0.3, 0.6],
+    depth: [200, 2000],
+    speed: 5,
+    hunter: true,
+    habitat: 'cave',
+    w: 1.2,
+    glow: 0.8,
+    traits: ['lure', 'ambush'],
+    biomes: ['undersea', 'cavern', 'glowcave', 'crystal'],
+    color: 0x14141a,
+    belly: 0x22222a,
+    fin: 0x6a2a8a,
+    body: like('dragonfish', { eyeless: true }),
+    look: '全身漆黑，下巴吊著一根發著紫光的長鬚，滿嘴像針一樣的長牙，眼睛已經退化不見。',
+    habit:
+      '只住在最深、最黑的洞窟：牠看不見，靠長鬚末端的冷光把好奇的小魚引到嘴邊，再一口咬住。',
+    home: '想像中的深海洞穴物種，以真實的巨口魚（龍魚）為原型。',
+  },
+]
