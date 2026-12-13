@@ -476,7 +476,153 @@ export class Sfx {
     this.mallet(t, midi(81), 0.08, 0.25)
     this.mallet(t + 0.06, midi(74), 0.08, 0.35)
   }
+
+  /**
+   * 洞穴裡的怪聲：都從遠處傳來（大部分送進殘響、經過低通），pan 是從哪一邊（-1 左～1 右）。
+   * - knock：岩壁那頭一下、一下的敲擊，間隔不太規律
+   * - whisper：像有人在耳邊低語：帶通的噪音，共鳴的位置一直在移動（像嘴形在變）
+   * - moan：很長的低鳴，音高慢慢搖晃，像巨大的東西在呼吸
+   * - scrape：有東西刮過岩石：粗糙的噪音一段一段，往前拖
+   * - breath：背後忽然一大串氣泡，像有什麼在吐氣
+   * - heartbeat：自己的心跳，越來越快
+   */
+  eerie(kind: EerieKind, pan = 0): void {
+    const t = this.now()
+    if (t === null) return
+    const mix = this.mix!
+    const { ctx } = mix
+    const out = ctx.createGain()
+    const p = ctx.createStereoPanner()
+    p.pan.value = pan
+    const dry = ctx.createGain()
+    dry.gain.value = kind === 'heartbeat' ? 1 : 0.45
+    out.connect(p)
+    p.connect(dry).connect(mix.sfx)
+    if (kind !== 'heartbeat') p.connect(mix.reverb)
+    const noise = (at: number, dur: number, type: BiquadFilterType, f: number, q: number) => {
+      const src = ctx.createBufferSource()
+      src.buffer = mix.noise
+      const flt = ctx.createBiquadFilter()
+      flt.type = type
+      flt.frequency.setValueAtTime(f, at)
+      flt.Q.value = q
+      const g = ctx.createGain()
+      src.connect(flt).connect(g).connect(out)
+      src.start(at, Math.random() * 2, dur + 0.05)
+      return { flt, g }
+    }
+    if (kind === 'knock') {
+      // 三到五下，後面越來越慢，像有人在試探
+      const n = 3 + Math.floor(Math.random() * 3)
+      let at = t
+      for (let i = 0; i < n; i++) {
+        const o = ctx.createOscillator()
+        o.frequency.setValueAtTime(140 + Math.random() * 30, at)
+        o.frequency.exponentialRampToValueAtTime(70, at + 0.12)
+        const g = ctx.createGain()
+        g.gain.setValueAtTime(0.32, at)
+        g.gain.exponentialRampToValueAtTime(0.0001, at + 0.18)
+        o.connect(g).connect(out)
+        o.start(at)
+        o.stop(at + 0.2)
+        const { g: ng } = noise(at, 0.04, 'bandpass', 900, 2)
+        ng.gain.setValueAtTime(0.25, at)
+        ng.gain.exponentialRampToValueAtTime(0.0001, at + 0.04)
+        at += 0.45 + i * 0.12 + Math.random() * 0.25
+      }
+    } else if (kind === 'whisper') {
+      const dur = 1.6 + Math.random() * 1.2
+      const { flt, g } = noise(t, dur, 'bandpass', 1400, 6)
+      // 共鳴位置跳來跳去，像在說話；音量一陣一陣的
+      for (let k = 0; k <= 10; k++) {
+        const at = t + (k / 10) * dur
+        flt.frequency.linearRampToValueAtTime(900 + Math.random() * 2200, at)
+        g.gain.linearRampToValueAtTime(k === 0 || k === 10 ? 0 : 0.04 + Math.random() * 0.12, at)
+      }
+    } else if (kind === 'moan') {
+      const f0 = 62 + Math.random() * 30
+      const o = ctx.createOscillator()
+      o.type = 'sawtooth'
+      o.frequency.setValueAtTime(f0, t)
+      o.frequency.linearRampToValueAtTime(f0 * 1.5, t + 2.5)
+      o.frequency.linearRampToValueAtTime(f0 * 0.8, t + 6)
+      const lfo = ctx.createOscillator()
+      lfo.frequency.value = 4.5
+      const depth = ctx.createGain()
+      depth.gain.value = f0 * 0.03
+      lfo.connect(depth).connect(o.frequency)
+      const lp = ctx.createBiquadFilter()
+      lp.type = 'lowpass'
+      lp.frequency.setValueAtTime(260, t)
+      lp.frequency.linearRampToValueAtTime(600, t + 2.5)
+      lp.frequency.linearRampToValueAtTime(180, t + 6)
+      lp.Q.value = 8
+      const g = ctx.createGain()
+      g.gain.setValueAtTime(0, t)
+      g.gain.linearRampToValueAtTime(0.14, t + 2)
+      g.gain.linearRampToValueAtTime(0, t + 6.2)
+      o.connect(lp).connect(g).connect(out)
+      o.start(t)
+      lfo.start(t)
+      o.stop(t + 6.3)
+      lfo.stop(t + 6.3)
+    } else if (kind === 'scrape') {
+      const n = 2 + Math.floor(Math.random() * 3)
+      for (let i = 0; i < n; i++) {
+        const at = t + i * (0.7 + Math.random() * 0.4)
+        const len = 0.4 + Math.random() * 0.4
+        const { flt, g } = noise(at, len, 'bandpass', 500, 3)
+        flt.frequency.linearRampToValueAtTime(300 + Math.random() * 500, at + len)
+        g.gain.setValueAtTime(0, at)
+        g.gain.linearRampToValueAtTime(0.22, at + len * 0.3)
+        g.gain.linearRampToValueAtTime(0, at + len)
+      }
+    } else if (kind === 'breath') {
+      // 一大口氣：低沉的氣流聲，接著一大串泡泡往上
+      const { flt, g } = noise(t, 1.4, 'lowpass', 300, 1)
+      flt.frequency.linearRampToValueAtTime(700, t + 0.6)
+      g.gain.setValueAtTime(0, t)
+      g.gain.linearRampToValueAtTime(0.3, t + 0.4)
+      g.gain.linearRampToValueAtTime(0, t + 1.4)
+      for (let i = 0; i < 14; i++) {
+        const at = t + 0.3 + Math.random() * 1.1
+        const f = 180 + Math.random() * 260
+        const o = ctx.createOscillator()
+        o.frequency.setValueAtTime(f, at)
+        o.frequency.exponentialRampToValueAtTime(f * 1.9, at + 0.08)
+        const bg = ctx.createGain()
+        bg.gain.setValueAtTime(0.07, at)
+        bg.gain.exponentialRampToValueAtTime(0.0001, at + 0.12)
+        o.connect(bg).connect(out)
+        o.start(at)
+        o.stop(at + 0.13)
+      }
+    } else {
+      // 心跳：咚咚、咚咚，一下比一下快
+      let at = t
+      for (let i = 0; i < 6; i++) {
+        for (const [dt, vol] of [
+          [0, 0.4],
+          [0.16, 0.28],
+        ] as const) {
+          const o = ctx.createOscillator()
+          o.frequency.setValueAtTime(70, at + dt)
+          o.frequency.exponentialRampToValueAtTime(40, at + dt + 0.12)
+          const g = ctx.createGain()
+          g.gain.setValueAtTime(vol, at + dt)
+          g.gain.exponentialRampToValueAtTime(0.0001, at + dt + 0.16)
+          o.connect(g).connect(out)
+          o.start(at + dt)
+          o.stop(at + dt + 0.18)
+        }
+        at += 0.85 - i * 0.07
+      }
+    }
+  }
 }
+
+/** 洞穴裡的怪聲。 */
+export type EerieKind = 'knock' | 'whisper' | 'moan' | 'scrape' | 'breath' | 'heartbeat'
 
 /** 背景音樂的一種氣氛。 */
 interface Mood {

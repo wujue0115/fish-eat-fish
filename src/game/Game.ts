@@ -1,4 +1,4 @@
-import { Sfx, type MoodName } from './audio'
+import { Sfx, type EerieKind, type MoodName } from './audio'
 import type { ItemKind } from './sim/items'
 import { Controls } from './input/controls'
 import { GameRenderer } from './render/renderer'
@@ -338,6 +338,38 @@ const DEEP_BIOMES: ReadonlySet<Biome> = new Set(['plain', 'vents', 'seep', 'whal
 const DREAD_DARK = 0.55
 /** 晶洞、螢光洞再暗也閃閃發光，沉船艙有自己的音樂：不換。 */
 const BRIGHT_CAVES: ReadonlySet<Biome> = new Set(['crystal', 'glowcave', 'wreckhold'])
+
+/** 洞穴深處每隔多久（秒）傳來一次怪聲。 */
+const EERIE_GAP: readonly [number, number] = [22, 50]
+/** 怪聲有多少機率配一句提示（不是每次都說，才不會變成例行公事）。 */
+const EERIE_TIP = 0.45
+/** 洞穴裡的怪聲與它的提示；side 是「左邊」或「右邊」。 */
+const EERIE_TEXT: Record<Exclude<EerieKind, 'heartbeat'>, readonly ((side: string) => string)[]> = {
+  knock: [
+    (side) => `${side}的岩壁裡傳來一下、一下的敲擊聲……`,
+    () => '咚……咚……咚。聲音停了，又響了一次',
+  ],
+  whisper: [
+    () => '好像有什麼在耳邊低語……回頭卻什麼都沒有',
+    (side) => `${side}的黑暗裡，有聽不懂的細碎聲音`,
+  ],
+  moan: [
+    () => '洞穴深處傳來一聲很長、很長的低鳴',
+    () => '整個洞好像在呻吟，水都跟著震了一下',
+  ],
+  scrape: [
+    (side) => `有什麼東西刮過岩石，從${side}慢慢拖過去`,
+    () => '岩石摩擦的聲音……是什麼在通道裡爬？',
+  ],
+  breath: [
+    (side) => `${side}忽然冒出一大串氣泡，像有什麼在吐氣`,
+    () => '背後的水流動了一下，好像有東西剛剛游過',
+  ],
+}
+const EERIE_KINDS = Object.keys(EERIE_TEXT) as Exclude<EerieKind, 'heartbeat'>[]
+/** 吃得下你、大你兩倍以上的東西在這個距離內（但多半還在畫面外），心跳會加快。 */
+const LURK_RANGE: readonly [number, number] = [30, 90]
+const LURK_COOLDOWN = 60
 
 function moodFor(biome: Biome, depth: number, dark = 0): MoodName {
   // 洞窟深處（光照不到的地方）：很深的大洞室和地底海是 depths，其他是 dread
@@ -1089,16 +1121,67 @@ export class Game {
   }
   private lastFlash = 0
   private lastWeather: WeatherKind = 'clear'
+  private eerieIn = 12
+  private wasDeep = false
+  private deepTipAt = -Infinity
+  private lurkCd = 0
+
+  /**
+   * 洞穴深處的驚悚感：剛摸黑進去時說一句；之後隔一陣子就從左邊或右邊傳來怪聲，
+   * 有時配一句提示。真的有大傢伙在附近的黑暗裡時，聽得到自己的心跳。
+   */
+  private caveDread(me: Fish, dt: number, deep: boolean): void {
+    this.lurkCd = Math.max(0, this.lurkCd - dt)
+    if (!deep) {
+      this.wasDeep = false
+      this.eerieIn = Math.max(this.eerieIn, 10 + Math.random() * 10)
+      return
+    }
+    const now = this.world.time
+    if (!this.wasDeep && now - this.deepTipAt > 180) {
+      this.deepTipAt = now
+      this.hooks.onTip?.('光照不到這裡了……水裡迴盪著說不出來的聲音')
+    }
+    this.wasDeep = true
+    // 真的有東西：大你兩倍、吃得下你，在附近的黑暗裡
+    if (this.lurkCd <= 0) {
+      for (const f of this.world.fish) {
+        if (!f.alive || f === me || f.size < me.size * 2 || threatOf(f, me) !== 'eats-you')
+          continue
+        const d = Math.hypot(f.x - me.x, f.y - me.y)
+        if (d < LURK_RANGE[0] || d > LURK_RANGE[1]) continue
+        this.lurkCd = LURK_COOLDOWN
+        this.sfx.eerie('heartbeat')
+        this.hooks.onTip?.(
+          `心跳越來越快……${f.x < me.x ? '左邊' : '右邊'}的黑暗裡，有個很大的東西`,
+        )
+        this.eerieIn = Math.max(this.eerieIn, 15)
+        return
+      }
+    }
+    this.eerieIn -= dt
+    if (this.eerieIn > 0) return
+    this.eerieIn = EERIE_GAP[0] + Math.random() * (EERIE_GAP[1] - EERIE_GAP[0])
+    const kind = EERIE_KINDS[Math.floor(Math.random() * EERIE_KINDS.length)]!
+    const right = Math.random() < 0.5
+    this.sfx.eerie(kind, (right ? 1 : -1) * (0.5 + Math.random() * 0.4))
+    if (Math.random() < EERIE_TIP) {
+      const lines = EERIE_TEXT[kind]
+      this.hooks.onTip?.(lines[Math.floor(Math.random() * lines.length)]!(right ? '右邊' : '左邊'))
+    }
+  }
   private readonly span: [number, number] = [0, 0]
 
   private updateAudio(me: Fish, dt: number): void {
     const [, hi] = waterSpan(me.x, me.y, this.span)
     const dark = hi < 0 ? caveDarkness(me.x, me.y) : 0
-    this.sfx.music.setMood(moodFor(biomeHere(me.x, me.y), -me.y, dark))
+    const biome = biomeHere(me.x, me.y)
+    this.sfx.music.setMood(moodFor(biome, -me.y, dark))
     if (!this.active) {
       this.lastSize = me.size
       return
     }
+    if (!this.paused) this.caveDread(me, dt, dark >= DREAD_DARK && !BRIGHT_CAVES.has(biome))
     this.exploreTip(me, dt)
     this.journey(me, dt)
     this.weatherFx(me)
