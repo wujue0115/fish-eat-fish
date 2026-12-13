@@ -14,7 +14,7 @@ import {
   type WreckDef,
 } from '../sim/terrain'
 import { buildChest, type ChestView } from './chest'
-import { softGradient } from './style'
+import { clipUnderwater, softGradient } from './style'
 
 /**
  * 沉船的造景：碰撞與船艙的牆面、甲板由海床（seabed.ts）照地形畫出來，
@@ -440,7 +440,9 @@ export class Wrecks {
     gradientMap: softGradient(),
   })
 
-  constructor(private readonly scene: THREE.Scene) {}
+  constructor(private readonly scene: THREE.Scene) {
+    clipUnderwater(this.fittingMat)
+  }
 
   /** 換了地圖：丟掉全部，之後依新地形重建。 */
   reset(): void {
@@ -491,6 +493,7 @@ export class Wrecks {
       gradientMap: softGradient(),
       color: new THREE.Color(1, 1, 1).lerp(DEEP, smoothstep(80, 900, depth) * 0.45),
     })
+    clipUnderwater(plateMat)
     const plate = new THREE.Mesh(geo, plateMat)
     plate.frustumCulled = false
     const chest = buildChest(w.kind)

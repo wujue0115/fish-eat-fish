@@ -11,7 +11,7 @@ import {
 } from '../sim/geo'
 import { smoothstep } from '../sim/math'
 import { bareSeabedY, CAVE_ROOF_FRONT_Z, GEO_BACK_Z, isIcy } from '../sim/terrain'
-import { softGradient } from './style'
+import { clipUnderwater, softGradient } from './style'
 
 /**
  * 新一代地形（凸起的岩體、洞窟網路）的岩石剖面。
@@ -120,6 +120,7 @@ function rockMaterial(): THREE.MeshToonMaterial {
       )
   }
   mat.customProgramCacheKey = () => 'geo-rock'
+  clipUnderwater(mat)
   return mat
 }
 

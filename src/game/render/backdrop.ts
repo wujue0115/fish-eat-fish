@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { fbm2, hash2, lerp, valueNoise2 } from '../sim/math'
 import { seabedY } from '../sim/terrain'
-import { silhouetteMaterial, type StyleUniforms } from './style'
+import { clipUnderwater, silhouetteMaterial, type StyleUniforms } from './style'
 
 /**
  * 遠景剪影：三層純色的山丘、礁岩與海草林，越遠越接近水色。
@@ -158,6 +158,7 @@ export class Backdrop {
         m.renderOrder = -10 - Math.round(-def.z / 10)
       }
       rim.position.z = def.z + 0.1
+      clipUnderwater(rimMat)
       scene.add(body, rim, kelp)
       this.layers.push({ def, body, rim, kelp, bodyMat, rimMat, kelpMat })
     }

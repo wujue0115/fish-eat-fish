@@ -175,6 +175,48 @@ const KEEP_BEHIND_GLSL = `
   mvPosition = viewMatrix * keepW;
   gl_Position = projectionMatrix * mvPosition;`
 
+/** 鏡頭位置，給 clipUnderwater 用；環境每幀更新。 */
+export const WATER_CLIP_CAM = { value: new THREE.Vector3(0, 0, 50) }
+
+/**
+ * 水下的東西大多在遊玩平面後面：鏡頭跟著魚跳出水面時，透視會讓它們高過畫面上的水線，
+ * 像長在天空裡。從鏡頭看過去，視線穿過遊玩平面（z = 0）的地方在海面以上、
+ * 本身又在水下的部分就不畫（冰山、島這些露出水面的部分照畫）。
+ */
+export function clipUnderwater(mat: THREE.Material): void {
+  const prev = mat.onBeforeCompile.bind(mat)
+  mat.onBeforeCompile = (shader, renderer) => {
+    prev(shader, renderer)
+    shader.uniforms.uClipCam = WATER_CLIP_CAM
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vClipW;')
+      .replace(
+        '#include <fog_vertex>',
+        `#include <fog_vertex>
+        vec4 clipW = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          clipW = instanceMatrix * clipW;
+        #endif
+        vClipW = (modelMatrix * clipW).xyz;`,
+      )
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nuniform vec3 uClipCam;\nvarying vec3 vClipW;',
+      )
+      .replace(
+        'void main() {',
+        `void main() {
+        if (uClipCam.y > 0.0 && vClipW.y < 0.0 && vClipW.z < 0.0) {
+          float clipT = uClipCam.z / max(uClipCam.z - vClipW.z, 1e-3);
+          if (uClipCam.y + (vClipW.y - uClipCam.y) * clipT > 0.0) discard;
+        }`,
+      )
+  }
+  const key = mat.customProgramCacheKey.bind(mat)
+  mat.customProgramCacheKey = () => `${key()}-clip-water`
+}
+
 export interface OutlineOptions {
   /** 淺海時的外框顏色。 */
   dark: THREE.Color
@@ -236,6 +278,7 @@ export function outlineMaterial(u: StyleUniforms, o: OutlineOptions): THREE.Mate
   }
   // 不同設定產生的 shader 不同，要告訴 three.js 分開快取
   mat.customProgramCacheKey = () => `outline-${o.deform}-${o.masked ? 1 : 0}-behind`
+  clipUnderwater(mat)
   return mat
 }
 
@@ -276,6 +319,7 @@ export function propMaterial(u: StyleUniforms, sway = 0): THREE.MeshToonMaterial
       )
   }
   mat.customProgramCacheKey = () => `prop-${sway > 0 ? 'sway' : 'static'}-behind`
+  clipUnderwater(mat)
   return mat
 }
 
@@ -295,6 +339,7 @@ export function silhouetteMaterial(u: StyleUniforms, sway = 0): THREE.MeshBasicM
     }
     mat.customProgramCacheKey = () => 'silhouette-sway'
   }
+  clipUnderwater(mat)
   return mat
 }
 
@@ -373,5 +418,6 @@ export function softPlantMaterial(u: StyleUniforms, sway = 0): THREE.MeshToonMat
       )
   }
   mat.customProgramCacheKey = () => `soft-plant-${sway > 0 ? 'sway' : 'static'}-behind`
+  clipUnderwater(mat)
   return mat
 }

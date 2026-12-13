@@ -16,7 +16,7 @@ import {
   wreckAt,
   type WreckKind,
 } from '../sim/terrain'
-import { softGradient, type StyleUniforms } from './style'
+import { clipUnderwater, softGradient, type StyleUniforms } from './style'
 
 /**
  * 海床與洞頂岩層。世界沒有邊界，所以海床切成一段段（chunk），只保留鏡頭附近的幾段，
@@ -148,6 +148,7 @@ function floorMaterial(u: StyleUniforms): THREE.MeshToonMaterial {
       )
   }
   mat.customProgramCacheKey = () => 'seabed'
+  clipUnderwater(mat)
   return mat
 }
 
@@ -502,6 +503,7 @@ export class Seabed {
     u: StyleUniforms,
   ) {
     this.floorMat = floorMaterial(u)
+    clipUnderwater(this.roofMat)
   }
 
   /** 丟掉所有已生成的海床段（換了地圖），之後再依新地形重新生成。 */

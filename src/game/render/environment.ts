@@ -73,6 +73,7 @@ import {
   rayTexture,
   softPlantMaterial,
   type StyleUniforms,
+  WATER_CLIP_CAM,
 } from './style'
 
 /** 造景的擺放跟著地圖種子變：每一局的珊瑚、海草、沉船位置都不一樣。 */
@@ -1472,6 +1473,7 @@ export class Environment {
     this.snowMat.opacity = Math.min(1, lerp(0.55, 0.85, deep) * L.particleAmount)
 
     this.backdrop.update(this.fogColor, deep, focus.x)
+    WATER_CLIP_CAM.value.copy(camera.position)
     this.surface.update(
       dist,
       camera.position.x,
