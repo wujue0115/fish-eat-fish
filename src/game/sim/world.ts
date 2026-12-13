@@ -2826,9 +2826,11 @@ export class World {
         // 3 m 剩兩成，10 m 的大鯨不到一成
         const rarity =
           Math.min(1, (1 / sp.size) ** 0.9) / (1 + (this.present?.get(weights.length) ?? 0) * 1.2)
-        // 比玩家小很多的（不到一成二長）幾乎不放：對玩家沒意義，只會讓畫面變雜
+        // 比玩家小很多的（不到一成二長）幾乎不放：對玩家沒意義，只會讓畫面變雜。
+        // 洞穴專屬的小生物例外：洞裡就是靠牠們（發光的、透明的小蝦小蟹）撐起氣氛和圖鑑
+        const tiny = sp.habitat === 'cave' ? 0.5 : 0.03
         w =
-          fits * rarity * sp.spawnWeight * (rel < 0.12 ? 0.03 : rel < 0.9 ? 1.6 : rel < 3 ? 1 : 0.6)
+          fits * rarity * sp.spawnWeight * (rel < 0.12 ? tiny : rel < 0.9 ? 1.6 : rel < 3 ? 1 : 0.6)
         // 越大的群游物種，成群出現的機會越少（50 公分以下照常，1 m 剩六成多，3 m 剩三成多）
         if (sp.school) w *= clamp((1 / sp.size) ** 0.6, 0.3, 1)
         // 難度：出生點附近（danger 低）吃得下你的掠食者較少、小魚多；
