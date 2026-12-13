@@ -100,10 +100,10 @@ describe('World', () => {
       const prey = w.spawnFish(sardine, 0, -300, 0.3, 1)
       prey.x = a.x + snoutReach(SPECIES[a.species]!) * size
       prey.y = a.y + 2.2
-      expect(mouthTouches(a, prey), k).toBe(false)
+      expect([k, mouthTouches(a, prey)]).toEqual([k, false])
       // 正對著嘴就咬得到
       prey.y = a.y
-      expect(mouthTouches(a, prey), k).toBe(true)
+      expect([k, mouthTouches(a, prey)]).toEqual([k, true])
     }
   })
 
