@@ -56,7 +56,7 @@ import { LEGEND_RULES } from './sim/legends'
 
 /** 撿到道具時的提示。 */
 const ITEM_NOTICE: Readonly<Record<ItemKind, string>> = {
-  nutrient: '吃到營養團：體力回滿',
+  nutrient: '吃到營養團：12 秒內持續回體力',
   bubbles: '順著氣泡串加速！',
   shell: '背上空貝殼：60 秒內可以擋下一次被咬',
   glowalgae: '沾上發光藻：身邊亮起來了',
@@ -116,6 +116,7 @@ export interface HudState {
   shield: boolean
   /** 道具效果：氣泡串加速、背著的空貝殼、發光藻各剩幾秒（0 是沒有）。 */
   haste: number
+  vigor: number
   guard: number
   glow: number
   /** 中毒中（變慢、不能衝刺），與中毒還剩幾成（0..1，畫面邊緣的紫色跟著慢慢淡掉）。 */
@@ -1183,6 +1184,7 @@ export class Game {
       threatArrow,
       shield: me.shield > 0,
       haste: Math.ceil(me.haste),
+      vigor: Math.ceil(me.vigor),
       guard: me.guard ? Math.ceil(me.guardTime) : 0,
       glow: Math.ceil(me.glowTime),
       poison: me.poison > 0,

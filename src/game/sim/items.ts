@@ -1,6 +1,6 @@
 /**
  * 海裡可以撿的道具：都是海裡本來就有的東西，游過去碰到就生效。
- * - nutrient 營養團：一團發光的浮游生物，回滿體力、回一點血、長大一丁點；
+ * - nutrient 營養團：一團發光的浮游生物，十二秒內持續回體力（衝刺時也回），回一點血、長大一丁點；
  * - bubbles 氣泡串：從海底或熱泉冒上來的氣泡，順著衝一段，十秒內游得比較快；
  * - shell 空貝殼：背著 60 秒，這段時間內擋下一次被咬（不能疊加，再撿只是重新計時）；
  * - glowalgae 發光藻：在暗處照亮身邊一大圈，三十秒。
@@ -17,6 +17,9 @@ export interface Item {
   alive: boolean
 }
 
+/** 營養團持續回體力的時間（秒）與每秒回多少（體力上限是 1）：一共回大約一管半。 */
+export const VIGOR_TIME = 12
+export const VIGOR_RATE = 0.12
 /** 氣泡串加速的時間（秒）與倍率。 */
 export const HASTE_TIME = 10
 export const HASTE_MULTIPLIER = 1.3

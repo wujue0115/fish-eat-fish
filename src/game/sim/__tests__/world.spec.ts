@@ -724,10 +724,40 @@ describe('道具', () => {
     const events = w.step(1 / 60)
     expect(events.some((e) => e.type === 'item' && e.kind === 'nutrient')).toBe(true)
     expect(w.items).toHaveLength(0)
-    expect(me.stamina).toBe(1)
+    // 不是一口氣回滿，而是之後一段時間持續回
+    expect(me.stamina).toBeLessThan(0.2)
+    expect(me.vigor).toBeGreaterThan(11)
     expect(me.size).toBeGreaterThan(before)
     // 不到吃一條三成長小魚的一半
     expect(me.size - before).toBeLessThan((growSize(before, before * 0.3) - before) * 0.51)
+  })
+
+  it('營養團的效果時間內持續回體力，衝刺時也回，衝得比較久', () => {
+    const sprint = (nutrient: boolean) => {
+      const w = emptyWorld()
+      w.addPlayer('p1', { x: 2000, y: -30 })
+      const me = w.playerFish('p1')!
+      me.shield = 999
+      if (nutrient) w.items.push({ id: 1, kind: 'nutrient', x: me.x, y: me.y, alive: true })
+      w.step(1 / 60)
+      me.stamina = 1
+      const input = new Map([['p1', { x: 1, y: 0, boost: true }]])
+      let t = 0
+      while (!me.tired && t < 20) {
+        w.step(1 / 60, input)
+        t += 1 / 60
+      }
+      return t
+    }
+    expect(sprint(true)).toBeGreaterThan(sprint(false) * 1.3)
+    // 停下來休息：體力回得比平常快很多
+    const w = emptyWorld()
+    w.addPlayer('p1', { x: 2000, y: -30 })
+    const me = w.playerFish('p1')!
+    me.stamina = 0
+    w.items.push({ id: 1, kind: 'nutrient', x: me.x, y: me.y, alive: true })
+    for (let i = 0; i < 60 * 3; i++) w.step(1 / 60)
+    expect(me.stamina).toBeGreaterThan(0.9)
   })
 
   it('背著空貝殼被咬會擋下來', () => {

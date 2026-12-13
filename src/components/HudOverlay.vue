@@ -208,6 +208,7 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
           store.hud.stun ||
           store.hud.guard ||
           store.hud.haste ||
+          store.hud.vigor ||
           store.hud.glow
         "
         class="effects"
@@ -221,6 +222,10 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
         <span v-if="store.hud.guard" class="fx guard"
           ><UiIcon name="shield" :size="11" />貝殼
           <span class="num">{{ store.hud.guard }}</span></span
+        >
+        <span v-if="store.hud.vigor" class="fx vigor"
+          ><UiIcon name="heart" :size="11" />體力
+          <span class="num">{{ store.hud.vigor }}</span></span
         >
         <span v-if="store.hud.haste" class="fx haste"
           ><UiIcon name="bolt" :size="11" />加速
@@ -541,6 +546,9 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
 }
 .fx.haste {
   color: #bff4ff;
+}
+.fx.vigor {
+  color: #d8ff6a;
 }
 .fx.glow {
   color: #5effd0;

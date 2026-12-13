@@ -14,6 +14,8 @@ import {
   GUARD_SHIELD,
   HASTE_MULTIPLIER,
   HASTE_TIME,
+  VIGOR_RATE,
+  VIGOR_TIME,
   type Item,
   type ItemKind,
 } from './items'
@@ -136,6 +138,8 @@ export interface Fish {
   reentry: number
   /** 氣泡串的加速還剩幾秒。 */
   haste: number
+  /** 營養團持續回體力還剩幾秒。 */
+  vigor: number
   /** 背著空貝殼：下一次被咬會擋下來。 */
   guard: boolean
   /** 背著的貝殼還能用幾秒（時間到就掉了）。 */
@@ -981,6 +985,7 @@ export class World {
       cooldown: 0,
       reentry: 0,
       haste: 0,
+      vigor: 0,
       guard: false,
       guardTime: 0,
       glowTime: 0,
@@ -1134,6 +1139,7 @@ export class World {
     f.cooldown = Math.max(0, f.cooldown - dt)
     f.reentry = Math.max(0, f.reentry - dt)
     f.haste = Math.max(0, f.haste - dt)
+    f.vigor = Math.max(0, f.vigor - dt)
     f.guardTime = Math.max(0, f.guardTime - dt)
     if (f.guard && f.guardTime <= 0) f.guard = false
     f.glowTime = Math.max(0, f.glowTime - dt)
@@ -1165,7 +1171,9 @@ export class World {
     f.boosting = boosting
     f.stamina = clamp(
       f.stamina +
-        (boosting ? ((-dt / 2.5) * mods.drain * 100) / mods.maxStamina : (dt / 5) * mods.recover),
+        (boosting ? ((-dt / 2.5) * mods.drain * 100) / mods.maxStamina : (dt / 5) * mods.recover) +
+        // 營養團：一段時間內持續回體力，衝刺時也回（衝得比較久）
+        (f.vigor > 0 ? dt * VIGOR_RATE : 0),
       0,
       1,
     )
@@ -1981,8 +1989,8 @@ export class World {
 
   private applyItem(f: Fish, kind: ItemKind): void {
     if (kind === 'nutrient') {
-      f.stamina = 1
-      f.tired = false
+      // 不是一口氣回滿：之後十二秒持續回體力，再撿一個是重新計時
+      f.vigor = VIGOR_TIME * (f.mods?.pickup ?? 1)
       f.hp = Math.min(1, f.hp + 0.25)
       // 只長一丁點（大約吃掉三成長小魚的一半），一樣受這片海的成長上限和體型限制
       const grown = growSize(f.size, f.size * 0.3)
@@ -2069,7 +2077,7 @@ export class World {
     const biome = cave ? caveBiomeAt(x, y) : biomeAt(x)
     // 依環境挑道具：氣泡在淺海或熱泉、貝殼躺在淺海的海底、發光藻在洞窟和深海
     const w: Record<ItemKind, number> = {
-      // 營養團回滿體力，太常見就不用管體力了：比例壓低
+      // 營養團一段時間內持續回體力，太常見就不用管體力了：比例壓低
       nutrient: 0.45,
       bubbles: !cave && (depth < 30 || biome === 'vents') ? 0.5 : 0,
       // 洞底也常撿到貝殼：洞窟裡危險，多一層護殼值得鑽進去找
