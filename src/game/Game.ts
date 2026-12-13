@@ -336,6 +336,9 @@ const SONAR_RED = '#ff4a4a'
 const SONAR_CHEST = '#ffd76a'
 const STEP = 1 / 60
 
+/** 雷達上事件方向提示顯示多久（毫秒）。 */
+const EVENT_HINT_MS = 3000
+
 export class Game {
   world = new World(Math.floor(Math.random() * 2 ** 31))
   readonly renderer: GameRenderer
@@ -364,6 +367,8 @@ export class Game {
   private fps = 60
   private hudTimer = 0
   private sonar: HTMLCanvasElement | null = null
+  /** 雷達上短暫指出的事件方向（鯨落、沙丁魚風暴、傳說生物⋯⋯）：位置與消失的時間。 */
+  private eventHint: { x: number; y: number; until: number } | null = null
   private lastFish: Fish | undefined
   private readonly inputs = new Map<string, PlayerInput>()
   private saveTimer = SAVE_EVERY
@@ -803,6 +808,7 @@ export class Game {
           this.hooks.onRelic?.(ev.site)
         } else if (ev.type === 'omen' && ev.playerId === LOCAL_ID) {
           if (ev.phenomenon) this.hooks.onTip?.(PHENOMENON_INFO[ev.phenomenon].omen)
+          if (ev.x !== undefined && ev.y !== undefined) this.hintEvent(ev.x, ev.y)
           if (ev.legend !== undefined) {
             const rule = LEGEND_RULES.find((r) => r.key === SPECIES[ev.legend!]?.key)
             if (rule) this.hooks.onTip?.(rule.omen)
@@ -810,11 +816,13 @@ export class Game {
           }
         } else if (ev.type === 'phenomenon' && ev.playerId === LOCAL_ID) {
           this.wonders.push({ x: ev.x, y: ev.y, kind: ev.kind })
+          this.hintEvent(ev.x, ev.y)
           this.hooks.onTip?.(PHENOMENON_INFO[ev.kind].start)
           this.hooks.onPhenomenon?.(ev.kind)
           this.sfx.unlock()
         } else if (ev.type === 'legend' && ev.playerId === LOCAL_ID) {
           this.hooks.onLegend?.(ev.species)
+          this.hintEvent(ev.x, ev.y)
         } else if (ev.type === 'ink') {
           this.renderer.ink(ev.x, ev.y, ev.size)
           if (this.audible(ev.x, ev.y)) this.sfx.ink()
@@ -1203,6 +1211,11 @@ export class Game {
   }
 
   /** 雷達（側視）：只標出附近魚的位置與大小，不分能不能吃。範圍比畫面大，看得到畫面外的魚。 */
+  /** 雷達上指出事件的方向，顯示一小段時間。 */
+  private hintEvent(x: number, y: number): void {
+    this.eventHint = { x, y, until: performance.now() + EVENT_HINT_MS }
+  }
+
   private drawSonar(me: Fish): void {
     const c = this.sonar
     if (!c) return
@@ -1366,11 +1379,67 @@ export class Game {
     ctx.beginPath()
     ctx.arc(r, r, 3.5, 0, Math.PI * 2)
     ctx.fill()
+    this.drawEventHint(ctx, me, r, scale, range)
     ctx.restore()
     ctx.strokeStyle = 'rgba(190, 235, 255, 0.28)'
     ctx.beginPath()
     ctx.arc(r, r, r - 0.75, 0, Math.PI * 2)
     ctx.stroke()
+  }
+
+  /**
+   * 事件方向：在雷達範圍內就在那裡畫一圈擴散的光環，範圍外就在外圈畫一個指向它的箭頭；
+   * 一閃一閃，最後半秒淡出。
+   */
+  private drawEventHint(
+    ctx: CanvasRenderingContext2D,
+    me: Fish,
+    r: number,
+    scale: number,
+    range: number,
+  ): void {
+    const h = this.eventHint
+    if (!h) return
+    const now = performance.now()
+    const left = h.until - now
+    if (left <= 0) {
+      this.eventHint = null
+      return
+    }
+    const fade = Math.min(1, left / 500)
+    const pulse = 0.55 + 0.45 * Math.sin(now / 120)
+    const dx = h.x - me.x
+    const dy = h.y - me.y
+    const d = Math.hypot(dx, dy) || 1
+    ctx.strokeStyle = ctx.fillStyle = `rgba(255, 214, 102, ${(fade * pulse).toFixed(3)})`
+    ctx.lineWidth = 2
+    if (d < range) {
+      const px = r + dx * scale
+      const py = r - dy * scale
+      const t = (now / 900) % 1
+      ctx.beginPath()
+      ctx.arc(px, py, 3 + t * 9, 0, Math.PI * 2)
+      ctx.stroke()
+      ctx.beginPath()
+      ctx.arc(px, py, 2.5, 0, Math.PI * 2)
+      ctx.fill()
+      return
+    }
+    // 箭頭貼著外圈，尖端朝外指向事件
+    const ux = dx / d
+    const uy = -dy / d
+    const tip = r - 3
+    const base = r - 13
+    const tx = r + ux * tip
+    const ty = r + uy * tip
+    const bx = r + ux * base
+    const by = r + uy * base
+    ctx.beginPath()
+    ctx.moveTo(tx, ty)
+    ctx.lineTo(bx - uy * 6, by + ux * 6)
+    ctx.lineTo(bx + uy * 6, by - ux * 6)
+    ctx.closePath()
+    ctx.fill()
   }
 
   dispose(): void {

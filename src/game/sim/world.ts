@@ -320,6 +320,9 @@ export type WorldEvent =
       playerId: string
       phenomenon?: PhenomenonKind
       legend?: number
+      /** 奇景會發生的地方（傳說生物的預兆沒有位置）。 */
+      x?: number
+      y?: number
     }
   | {
       /** 自然奇景開始了。 */
@@ -2599,7 +2602,7 @@ export class World {
       at: this.time + OMEN_LEAD,
       playerId: a.playerId,
     }
-    this.events.push({ type: 'omen', playerId: a.playerId, phenomenon: kind })
+    this.events.push({ type: 'omen', playerId: a.playerId, phenomenon: kind, x, y })
     return true
   }
 
