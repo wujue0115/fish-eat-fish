@@ -238,10 +238,10 @@ describe('研究員等級與生態域專精', () => {
     expect(new Set(offer).size).toBe(4)
   })
 
-  it('灰鯖鮫要研究員 Lv.4 才解鎖', () => {
+  it('灰鯖鮫要研究員 Lv.5 才解鎖', () => {
     const ctx = { eaten: {}, visited: [], maxLength: 0, maxDepth: 0, lore: 0 }
-    expect(formUnlocked('mako', { ...ctx, species: 249 })).toBe(false)
-    expect(formUnlocked('mako', { ...ctx, species: 250 })).toBe(true)
+    expect(formUnlocked('mako', { ...ctx, species: 499 })).toBe(false)
+    expect(formUnlocked('mako', { ...ctx, species: 500 })).toBe(true)
   })
 
   it('在專精的生態域裡游得比較快', () => {

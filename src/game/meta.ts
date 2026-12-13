@@ -23,20 +23,23 @@ function eatenWith(ctx: UnlockContext, trait: Trait): number {
   return n
 }
 
+/** 灰鯖鮫形態要收集幾種（研究員最高等級）。 */
+const MAKO_SPECIES = 500
+
 /** 每個形態怎麼解鎖：說明與 [目前, 目標]。 */
 export const FORM_UNLOCK: Readonly<
   Record<FormId, { text: string; goal: (ctx: UnlockContext) => [number, number] }>
 > = {
   classic: { text: '一開始就有', goal: () => [1, 1] },
-  puffer: { text: '吃掉 3 隻會膨脹的魨類', goal: (c) => [eatenWith(c, 'puff'), 3] },
-  cuttle: { text: '吃掉 5 隻會噴墨的頭足類', goal: (c) => [eatenWith(c, 'ink'), 5] },
-  ray: { text: '吃掉 2 隻會放電的電鰩', goal: (c) => [eatenWith(c, 'shock'), 2] },
-  lantern: { text: '下潛到 300 公尺', goal: (c) => [Math.floor(c.maxDepth), 300] },
-  flyer: { text: '吃掉 3 隻會滑翔的飛魚', goal: (c) => [eatenWith(c, 'glide'), 3] },
-  tuna: { text: '長到 2 公尺', goal: (c) => [Math.floor(c.maxLength * 10) / 10, 2] },
+  puffer: { text: '吃掉 9 隻會膨脹的魨類', goal: (c) => [eatenWith(c, 'puff'), 9] },
+  cuttle: { text: '吃掉 15 隻會噴墨的頭足類', goal: (c) => [eatenWith(c, 'ink'), 15] },
+  ray: { text: '吃掉 6 隻會放電的電鰩', goal: (c) => [eatenWith(c, 'shock'), 6] },
+  lantern: { text: '下潛到 900 公尺', goal: (c) => [Math.floor(c.maxDepth), 900] },
+  flyer: { text: '吃掉 9 隻會滑翔的飛魚', goal: (c) => [eatenWith(c, 'glide'), 9] },
+  tuna: { text: '長到 6 公尺', goal: (c) => [Math.floor(c.maxLength * 10) / 10, 6] },
   mako: {
-    text: `研究員 Lv.4：圖鑑收集 ${250} 種`,
-    goal: (c) => [c.species, 250],
+    text: `研究員 Lv.5：圖鑑收集 ${MAKO_SPECIES} 種`,
+    goal: (c) => [c.species, MAKO_SPECIES],
   },
   coelacanth: { text: '讀完全部的遠古記憶', goal: (c) => [c.lore, LORE_TOTAL] },
 }
@@ -72,8 +75,8 @@ export const RESEARCH_LEVELS: readonly ResearchLevel[] = [
   { level: 1, species: 25, reward: '起始天賦', desc: '每一局出發前先挑一個演化天賦' },
   { level: 2, species: 75, reward: '重抽', desc: '每一局可以重抽一次天賦的選項' },
   { level: 3, species: 150, reward: '四選一', desc: '演化天賦從三選一變成四選一' },
-  { level: 4, species: 250, reward: '灰鯖鮫', desc: '解鎖新形態：海裡最快的鯊魚' },
-  { level: 5, species: 400, reward: '背殼出發', desc: '每一局出生時背著一個空貝殼（60 秒）' },
+  { level: 4, species: 250, reward: '背殼出發', desc: '每一局出生時背著一個空貝殼（60 秒）' },
+  { level: 5, species: MAKO_SPECIES, reward: '灰鯖鮫', desc: '解鎖新形態：海裡最快的鯊魚' },
 ]
 
 /** 研究員等級帶來的能力（遊戲每一局開始時用）。 */
@@ -100,6 +103,6 @@ export function researchOf(level: number): Research {
     startPerk: level >= 1,
     rerolls: level >= 2 ? 1 : 0,
     choices: level >= 3 ? 4 : 3,
-    startShell: level >= 5,
+    startShell: level >= 4,
   }
 }

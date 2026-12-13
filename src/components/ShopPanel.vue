@@ -10,8 +10,8 @@ const store = useGameStore()
 const supplies = computed(() =>
   SUPPLIES.map((s) => {
     const ready = store.record.supplies.includes(s.id)
-    // 研究員 Lv.5 本來就背著殼出發，不必再買
-    const owned = s.id === 'shell' && store.research >= 5
+    // 研究員 Lv.4 本來就背著殼出發，不必再買
+    const owned = s.id === 'shell' && store.research >= 4
     return { ...s, ready, owned, afford: store.record.pearls >= s.cost }
   }),
 )
