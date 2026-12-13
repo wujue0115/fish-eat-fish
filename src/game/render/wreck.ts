@@ -5,7 +5,6 @@ import {
   CAVE_ROOF_BACK_Z,
   CAVE_ROOF_FRONT_Z,
   WRECK_BACK_Z,
-  wreckAt,
   wreckChest,
   wreckDeckTop,
   wreckKeel,
@@ -407,6 +406,27 @@ interface Built {
   plateMat: THREE.MeshToonMaterial
   tex: THREE.CanvasTexture
   opacity: number
+  /** 船殼的外形（世界座標），用來判斷魚是不是被船殼擋住。 */
+  outline: THREE.Vector2[]
+}
+
+/** 魚離船殼外形多近（公尺）以內，船殼就淡出：在船殼後面的魚一定看得到。 */
+const REVEAL = 3
+
+/** (x, y) 在外形裡面，或離外形的邊不到 margin。 */
+function nearShape(pts: readonly THREE.Vector2[], x: number, y: number, margin: number): boolean {
+  let inside = false
+  let best = Infinity
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const a = pts[i]!
+    const b = pts[j]!
+    if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) inside = !inside
+    const dx = b.x - a.x
+    const dy = b.y - a.y
+    const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1)))
+    best = Math.min(best, Math.hypot(x - a.x - dx * t, y - a.y - dy * t))
+  }
+  return inside || best < margin
 }
 
 export class Wrecks {
@@ -441,17 +461,13 @@ export class Wrecks {
     for (const w of near) if (!this.built.has(w.seed)) this.build(w)
 
     this.time += dt
-    const inside = wreckAt(focusX)
     for (const [k, b] of this.built) {
       // 寶箱：關著的時候蓋縫透出一閃一閃的金光；打開了蓋子往後掀、金光暗下去
       const want = this.chestsTaken.has(k) ? 1 : 0
       b.open += (want - b.open) * Math.min(1, dt * 3)
       b.chest.update(b.open, this.time, k % 97)
-      const w = inside && inside.seed === k ? inside : null
-      const target =
-        w && focusY < wreckDeckTop(w, focusX) + 0.5 && focusY > wreckKeel(w, focusX)
-          ? INSIDE_OPACITY
-          : 1
+      // 魚在船殼的外形裡（包括船尾樓）或旁邊：船殼淡出，看得到裡面和魚
+      const target = nearShape(b.outline, focusX, focusY, REVEAL) ? INSIDE_OPACITY : 1
       b.opacity += (target - b.opacity) * Math.min(1, dt * 4)
       const solid = b.opacity > 0.98
       b.plateMat.opacity = b.opacity
@@ -480,7 +496,8 @@ export class Wrecks {
     chest.group.rotation.z = Math.atan2(wreckKeel(w, c.x + 1) - wreckKeel(w, c.x - 1), 2)
     const open = this.chestsTaken.has(w.seed) ? 1 : 0
     this.scene.add(fittings, plate, chest.group)
-    this.built.set(w.seed, { fittings, chest, open, plate, plateMat, tex, opacity: 1 })
+    const outline = plateShape(w).getPoints()
+    this.built.set(w.seed, { fittings, chest, open, plate, plateMat, tex, opacity: 1, outline })
   }
 
   private disposeOne(b: Built): void {
