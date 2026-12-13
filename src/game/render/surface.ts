@@ -120,7 +120,7 @@ const RAIN_FX_FRAG = `
       float cw = 0.05 + fl * 0.02;
       float ci = floor(u / cw) + fl * 1000.0;
       if (hash1(ci * 1.31) > uRain * 0.85) continue;
-      float rate = 0.7 + hash1(ci * 2.7) * 0.6;
+      float rate = 0.8 + hash1(ci * 2.7) * 0.5;
       float p = fract(uTime * rate + hash1(ci * 5.3));
       float dx = u - (floor(u / cw) + 0.2 + hash1(ci * 3.9) * 0.6) * cw;
       // 水線上濺開：一小段亮線往兩邊散開、變淡
@@ -128,7 +128,8 @@ const RAIN_FX_FRAG = `
       a += smoothstep(0.008, 0.002, d) * smoothstep(spread, spread * 0.6, abs(dx))
         * (1.0 - smoothstep(0.0, 0.4, p)) * 1.4;
       // 雨滴鑽進水裡：一小段往下的亮線，越深越淡
-      float y = p * (0.1 + fl * 0.04);
+      // 前三成的時間衝進水裡（和水面上的雨一樣快），之後停住、慢慢散掉
+      float y = min(p / 0.3, 1.0) * (0.1 + fl * 0.04) + max(p - 0.3, 0.0) * 0.02;
       float len = 0.025;
       a += smoothstep(0.0035, 0.001, abs(dx)) * smoothstep(y - len, y, d) * step(d, y)
         * (1.0 - p);
@@ -361,7 +362,8 @@ const SKY_FRAG = `
         float fl = float(L);
         if (rainA > 0.01) {
           // 近的一層粗而快，遠的一層細而慢
-          float speed = 1.6 + fl * 0.8;
+          // 速度和水下雨滴鑽進水裡的速度接近，看起來是同一場雨
+          float speed = 0.75 + fl * 0.3;
           vec2 q = sp;
           q.y += uTime * speed;
           q.x += q.y * uWind * 0.35 + fl * 3.7;
