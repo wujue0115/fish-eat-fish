@@ -9,6 +9,7 @@ import {
   CAVE_ROOF_BACK_Z,
   CAVE_ROOF_FRONT_Z,
   column,
+  floorY,
   newColumn,
   hasRoof,
   mangroveAt,
@@ -475,8 +476,60 @@ function buildAir(x0: number): THREE.BufferGeometry | null {
   return g
 }
 
+/**
+ * 魚會碰到的海底：在遊玩平面上沿著海床（洞窟裡是洞底）畫一條細細的深色線。
+ * 海床的網格往後延伸到遠方，整片描邊的話遠方的沙地也會有線，所以只畫這一條。
+ * aSide 是 -0.5（下緣）或 0.5（上緣），粗細照鏡頭距離，畫面上一樣粗。
+ */
+function buildFloorLine(x0: number): THREE.BufferGeometry {
+  const pos: number[] = []
+  const side: number[] = []
+  const idx: number[] = []
+  const STEP = 0.5
+  const n = Math.round(CHUNK / STEP)
+  for (let i = 0; i <= n; i++) {
+    const x = x0 + i * STEP
+    const y = floorY(x)
+    pos.push(x, y, 0.05, x, y, 0.05)
+    side.push(-0.5, 0.5)
+    if (i < n) {
+      const a = i * 2
+      idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3)
+    }
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.setAttribute('aSide', new THREE.Float32BufferAttribute(side, 1))
+  g.setIndex(idx)
+  return g
+}
+
+function floorLineMaterial(thick: { value: number }): THREE.MeshBasicMaterial {
+  const mat = new THREE.MeshBasicMaterial({
+    color: 0x07121c,
+    transparent: true,
+    opacity: 0.6,
+    depthWrite: false,
+    fog: false,
+  })
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uThick = thick
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aSide;\nuniform float uThick;')
+      .replace(
+        '#include <begin_vertex>',
+        // 線的中心略高於海底，下半截才不會埋進沙裡
+        '#include <begin_vertex>\ntransformed.y += (aSide + 0.3) * uThick;',
+      )
+  }
+  mat.customProgramCacheKey = () => 'floor-line'
+  clipUnderwater(mat)
+  return mat
+}
+
 interface Chunk {
   floor: THREE.Mesh
+  line: THREE.Mesh
   roof: THREE.Mesh | null
   isle: THREE.Mesh | null
   air: THREE.Mesh | null
@@ -506,6 +559,9 @@ export class Seabed {
     clipUnderwater(this.roofMat)
   }
 
+  private readonly lineThick = { value: 0.1 }
+  private readonly lineMat = floorLineMaterial(this.lineThick)
+
   /** 丟掉所有已生成的海床段（換了地圖），之後再依新地形重新生成。 */
   reset(): void {
     for (const ch of this.chunks.values()) this.dispose(ch)
@@ -513,7 +569,8 @@ export class Seabed {
   }
 
   /** 生成鏡頭附近缺少的海床段、丟掉太遠的。每幀最多生成一段，避免卡頓；腳下那段一定立刻生成。 */
-  update(focusX: number): void {
+  update(focusX: number, dist: number): void {
+    this.lineThick.value = dist * 0.004
     const lo = Math.floor((focusX - RANGE) / CHUNK)
     const hi = Math.floor((focusX + RANGE) / CHUNK)
     for (const [k, ch] of this.chunks) {
@@ -537,8 +594,10 @@ export class Seabed {
     const x0 = k * CHUNK
     const floor = new THREE.Mesh(buildFloor(x0), this.floorMat)
     floor.frustumCulled = false
-    floor.layers.enable(SOLID_LAYER)
     this.scene.add(floor)
+    const line = new THREE.Mesh(buildFloorLine(x0), this.lineMat)
+    line.frustumCulled = false
+    this.scene.add(line)
     const roofGeo = buildRoof(x0)
     let roof: THREE.Mesh | null = null
     if (roofGeo) {
@@ -558,6 +617,7 @@ export class Seabed {
     }
     this.chunks.set(k, {
       floor,
+      line,
       roof,
       isle: mesh(buildIsle(x0), this.roofMat),
       air: mesh(buildAir(x0), this.airMat),
@@ -565,8 +625,9 @@ export class Seabed {
   }
 
   private dispose(ch: Chunk): void {
-    this.scene.remove(ch.floor)
+    this.scene.remove(ch.floor, ch.line)
     ch.floor.geometry.dispose()
+    ch.line.geometry.dispose()
     for (const m of [ch.roof, ch.isle, ch.air]) {
       if (!m) continue
       this.scene.remove(m)

@@ -1487,7 +1487,7 @@ export class Environment {
       1 - smoothstep(SNOW_TEMP - 1, SNOW_TEMP + 1, surfaceTemp(focus.x)),
       bolt,
     )
-    this.seabed.update(focus.x)
+    this.seabed.update(focus.x, dist)
     this.geoRock.update(
       camera.position.x,
       camera.position.y - dist * CAMERA_TILT,
