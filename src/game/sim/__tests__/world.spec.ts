@@ -18,6 +18,7 @@ import {
   spawnRange,
   touchesBody,
   World,
+  wouldEat,
 } from '../world'
 
 const sardine = SPECIES.findIndex((s) => s.key === 'sardine')
@@ -105,6 +106,24 @@ describe('World', () => {
       prey.y = a.y
       expect([k, mouthTouches(a, prey)]).toEqual([k, true])
     }
+  })
+
+  it('路過的獵食魚群順嘴碰到玩家不會一口吃掉', () => {
+    const w = emptyWorld()
+    const p = w.addPlayer('p1', { x: 2000, y: -20 })
+    p.shield = 0
+    p.size = 0.15
+    // 一隻沒在追任何東西的倒牙魣，嘴巴正好碰到玩家
+    const fish = w.spawnFish(key('chevron-barracuda'), p.x, p.y, 0.6, 1)
+    fish.vx = 3
+    fish.vy = 0
+    fish.x = p.x - snoutReach(SPECIES[fish.species]!) * 0.6
+    fish.targetId = -1
+    fish.restTime = 0
+    expect(wouldEat(fish, p)).toBe(true)
+    expect(mouthTouches(fish, p)).toBe(true)
+    const ev = w.step(1 / 60, new Map([['p1', { x: 0, y: 0, boost: false }]]))
+    expect(ev.some((e) => e.type === 'playerDied')).toBe(false)
   })
 
   it('躲在海底的玩家還是會被撲下來的掠食者吃掉', () => {
@@ -608,7 +627,8 @@ describe('World', () => {
     shark.restTime = rest
     shark.vx = 3
     let died = false
-    for (let i = 0; i < 30 && !died; i++) {
+    // 要先盯上、追一下（BITE_NOTICE）才會咬
+    for (let i = 0; i < 120 && !died; i++) {
       const ev = w.step(1 / 60, new Map([['p1', { x: 0, y: 0, boost: false }]]))
       died = ev.some((e) => e.type === 'playerDied')
     }

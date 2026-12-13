@@ -377,6 +377,11 @@ const DASH_MULTIPLIER = 1.35
  */
 const PURSUIT_CHASE = 0.8
 const PURSUIT_LUNGE = 1.15
+/**
+ * AI 要盯著玩家追了這麼久（秒），咬到才算：路過的魚群順嘴碰到不會一口吃掉你，
+ * 一定會先跳出「掠食者正在追你」，留一點反應的時間。
+ */
+const BITE_NOTICE = 0.6
 /** 共用的暫存，避免每條魚每步都配置陣列。 */
 const span: [number, number] = [0, 0]
 /** 衝刺是平常游速的 1.6 倍（就是真實魚的衝刺速度）。 */
@@ -2207,6 +2212,8 @@ export class World {
         if (!wouldEat(e, o)) continue
         // 玩家身體任何部位碰到就吃；AI 要用嘴咬到（碰到身體其他地方由 resolveContacts 扣血）
         if (isPlayer ? !bodiesTouch(e, o) : !mouthTouches(e, o)) continue
+        if (!isPlayer && o.playerId !== null && (e.targetId !== o.id || e.chaseTime < BITE_NOTICE))
+          continue
         if (o.puff >= PUFF_GUARD) {
           // 碰到膨脹的河豚：被刺傷、彈開
           this.prick(e, o, events)
