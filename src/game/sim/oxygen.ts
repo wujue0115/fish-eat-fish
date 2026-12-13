@@ -1,0 +1,81 @@
+import {
+  CAVE_CELL,
+  caveOfCell,
+  caveDarkness,
+  column,
+  getMapSeed,
+  hasRoof,
+  inCave,
+  mapHash,
+  wreckAt,
+} from './terrain'
+
+/**
+ * 洞窟深處的乏氧水：真實的海水洞穴裡，越往深處水越不流動、溶氧越低（鹽躍層底下常常完全缺氧）。
+ * 魚在洞窟深處氧氣會慢慢用掉，用完就開始扣血；回到洞口附近或洞外很快就恢復。
+ * 洞裡有幾處「湧流口」：岩縫裡有新鮮海水湧進來、冒著氣泡，碰到就把氧氣補滿。
+ * 沉船艙不算（船艙通常連著外面的海水）。
+ */
+
+/** 在完全黑暗的深處，氧氣從滿到用完要幾秒。 */
+export const OXYGEN_TIME = 70
+/** 洞外或洞口附近，從空到滿要幾秒。 */
+export const OXYGEN_REFILL = 4
+/** 缺氧時每秒扣多少血（滿血的比例）。 */
+export const HYPOXIA_DAMAGE = 0.06
+/** 缺氧死掉時的「兇手」物種編號（不是任何生物）。 */
+export const HYPOXIA_KILLER = -2
+/** 碰到湧流口的距離。 */
+export const SPRING_RADIUS = 1.6
+
+/** 這個位置每秒氧氣的變化（負的是在消耗）。 */
+export function oxygenRate(x: number, y: number): number {
+  if (!inCave(x, y) || wreckAt(x)) return 1 / OXYGEN_REFILL
+  const dark = caveDarkness(x)
+  // 洞口的微光區還有新鮮的水
+  if (dark < 0.2) return 1 / OXYGEN_REFILL
+  return -dark / OXYGEN_TIME
+}
+
+export interface Spring {
+  id: number
+  x: number
+  /** 湧流口在洞底的高度。 */
+  y: number
+}
+
+const cache = new Map<number, Spring[]>()
+let cacheSeed = Number.NaN
+
+/** 一個洞窟格子裡的湧流口：在黑暗的那一段，大約每 110 m 一處（位置跟著地圖種子）。 */
+function springsInCell(c: number): Spring[] {
+  if (cacheSeed !== getMapSeed()) {
+    cache.clear()
+    cacheSeed = getMapSeed()
+  }
+  const hit = cache.get(c)
+  if (hit) return hit
+  const out: Spring[] = []
+  const b = caveOfCell(c)
+  if (b) {
+    const col = column(b.x0)
+    for (let k = 0, x = b.x0 + 60; x < b.x1 - 60; k++, x += 110) {
+      const sx = x + (mapHash(c * 64 + k, 1401) - 0.5) * 60
+      if (caveDarkness(sx) < 0.4) continue
+      column(sx, col)
+      if (!col.cave || !hasRoof(col) || col.isle || col.ceil - col.floor < 3) continue
+      out.push({ id: c * 64 + k, x: sx, y: col.floor + 0.6 })
+    }
+  }
+  if (cache.size > 2000) cache.clear()
+  cache.set(c, out)
+  return out
+}
+
+/** [x0, x1] 範圍裡的湧流口。 */
+export function springsIn(x0: number, x1: number): Spring[] {
+  const out: Spring[] = []
+  for (let c = Math.floor(x0 / CAVE_CELL) - 1; c <= Math.floor(x1 / CAVE_CELL) + 1; c++)
+    for (const s of springsInCell(c)) if (s.x >= x0 && s.x <= x1) out.push(s)
+  return out
+}

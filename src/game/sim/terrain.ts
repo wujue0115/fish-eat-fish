@@ -198,7 +198,7 @@ export function newColumn(): Column {
   }
 }
 
-const CAVE_CELL = 1200
+export const CAVE_CELL = 1200
 
 /**
  * 洞窟的種類，每一種的地形和樣子都不同：
@@ -621,6 +621,12 @@ const THEME_BIOME: Readonly<Record<CaveTheme, CaveBiome>> = {
 }
 
 /** x 所在的洞窟的兩端（不在洞窟範圍裡就是 null）。 */
+/** 第 c 個洞窟格子裡的洞窟範圍（沒有洞窟是 null）。 */
+export function caveOfCell(c: number): { x0: number; x1: number } | null {
+  const cave = caveInCell(c)
+  return cave ? { x0: cave.x0, x1: cave.x1 } : null
+}
+
 export function caveBounds(x: number): { x0: number; x1: number } | null {
   const cave = caveInCell(Math.floor(x / CAVE_CELL))
   if (!cave || x <= cave.x0 || x >= cave.x1) return null

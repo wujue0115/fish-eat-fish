@@ -58,6 +58,7 @@ onMounted(() => {
         onRelic: store.readRelic,
         onChest: store.openChest,
         onClam: store.openClam,
+        onHoard: store.openHoard,
         onVital: store.gainVital,
         onPhenomenon: store.recordWonder,
       },

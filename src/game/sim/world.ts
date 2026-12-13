@@ -7,6 +7,8 @@ import { hasTrait, PACE, PLAYER_SPECIES, sizeAt, SPECIES, type Species } from '.
 import { SpatialHash } from './spatialHash'
 import { ESCAPES } from './escape'
 import { clamCenter, clamsIn, CLAM_RADIUS } from './clams'
+import { hoardsIn, HOARD_RADIUS } from './hoards'
+import { HYPOXIA_DAMAGE, HYPOXIA_KILLER, oxygenRate, SPRING_RADIUS, springsIn } from './oxygen'
 import {
   GLOW_TIME,
   GUARD_SHIELD,
@@ -100,6 +102,8 @@ export interface Fish {
   stalkTime: number
   playerId: string | null
   stamina: number
+  /** 氧氣 0..1：洞窟深處的乏氧水裡會慢慢用掉，用完就開始扣血（只有玩家用得到）。 */
+  oxygen: number
   /** 體力用光了：要回到 TIRED_RECOVER 才能再衝刺。 */
   tired: boolean
   /** 無敵剩餘秒數（剛出生的玩家）。 */
@@ -275,6 +279,22 @@ export type WorldEvent =
       playerId: string
       id: number
       kind: WreckKind
+      x: number
+      y: number
+    }
+  | {
+      /** 玩家打開了洞窟深處的遠古寶藏；id 是洞窟格子編號。 */
+      type: 'hoard'
+      playerId: string
+      id: number
+      pearls: number
+      x: number
+      y: number
+    }
+  | {
+      /** 玩家游到洞窟裡的湧流口，氧氣補滿了。 */
+      type: 'spring'
+      playerId: string
       x: number
       y: number
     }
@@ -783,6 +803,8 @@ export class World {
   readonly chestsTaken = new Set<number>()
   /** 撞開過的巨蚌（巨蚌編號）。 */
   readonly clamsTaken = new Set<number>()
+  /** 打開過的洞窟寶藏（洞窟格子編號）。 */
+  readonly hoardsTaken = new Set<number>()
   /** 這一局撿走的永久道具。 */
   readonly vitalsTaken = new Set<number>()
   /** 已經撿滿的永久道具種類：碰到也不會撿起來，留在原地。 */
@@ -909,6 +931,7 @@ export class World {
       stalkTime: 0,
       playerId: null,
       stamina: 1,
+      oxygen: 1,
       tired: false,
       shield: 0,
       alive: true,
@@ -1042,6 +1065,7 @@ export class World {
     this.resolveEating(events)
     this.resolveContacts(events)
     this.pickItems(events)
+    this.breathe(dt, events)
     this.removeDead()
 
     this.populationTimer -= dt
@@ -1070,7 +1094,8 @@ export class World {
     f.stun = Math.max(0, f.stun - dt)
     f.poison = Math.max(0, f.poison - dt)
     f.hurtTimer = Math.max(0, f.hurtTimer - dt)
-    if (!f.boosting) f.hp = Math.min(1, f.hp + dt * HP_REGEN * (f.mods?.regen ?? 1))
+    // 缺氧的時候不會回血
+    if (!f.boosting && f.oxygen > 0) f.hp = Math.min(1, f.hp + dt * HP_REGEN * (f.mods?.regen ?? 1))
     f.dash = Math.max(0, f.dash - dt)
     f.dashCooldown = Math.max(0, f.dashCooldown - dt)
     f.cooldown = Math.max(0, f.cooldown - dt)
@@ -1778,6 +1803,41 @@ export class World {
     return true
   }
 
+  /**
+   * 玩家的氧氣：洞窟深處慢慢用掉，洞外很快補滿，碰到湧流口直接補滿；
+   * 用完了每秒扣血，扣光就是缺氧而死。
+   */
+  private breathe(dt: number, events: WorldEvent[]): void {
+    for (const ps of this.players.values()) {
+      const f = ps.alive ? this.byId.get(ps.fishId) : undefined
+      if (!f || !f.alive) continue
+      const reach = SPRING_RADIUS + f.size * 0.5
+      let fresh = false
+      for (const s of springsIn(f.x - reach, f.x + reach))
+        if ((s.x - f.x) ** 2 + (s.y + 1 - f.y) ** 2 < reach * reach) fresh = true
+      if (fresh) {
+        if (f.oxygen < 0.98) events.push({ type: 'spring', playerId: f.playerId!, x: f.x, y: f.y })
+        f.oxygen = 1
+        continue
+      }
+      f.oxygen = clamp(f.oxygen + dt * oxygenRate(f.x, f.y), 0, 1)
+      if (f.oxygen > 0 || f.shield > 0) continue
+      f.hp -= HYPOXIA_DAMAGE * dt
+      if (f.hp > 0) continue
+      f.hp = 0
+      f.alive = false
+      ps.alive = false
+      ps.fishId = -1
+      events.push({
+        type: 'playerDied',
+        playerId: f.playerId!,
+        killerId: -1,
+        killerSpecies: HYPOXIA_KILLER,
+        killerPlayerId: null,
+      })
+    }
+  }
+
   /** 玩家碰到道具就撿起來生效。 */
   private pickItems(events: WorldEvent[]): void {
     for (const ps of this.players.values()) {
@@ -1842,6 +1902,22 @@ export class World {
           kind: w.kind,
           x: c.x,
           y: c.y,
+        })
+      }
+      // 洞窟深處的寶藏：游到旁邊就打開
+      for (const h of hoardsIn(f.x - rr, f.x + rr)) {
+        if (this.hoardsTaken.has(h.id)) continue
+        if (!touchesBody(f, h.x, h.y + 0.6, HOARD_RADIUS)) continue
+        this.hoardsTaken.add(h.id)
+        ps.score += 500
+        this.scatterItems('glowalgae', 1, h.x, h.y + 1, 1)
+        events.push({
+          type: 'hoard',
+          playerId: f.playerId!,
+          id: h.id,
+          pearls: h.pearls,
+          x: h.x,
+          y: h.y + 0.6,
         })
       }
       // 巨蚌：慢慢碰不會開，要衝刺撞上去
@@ -1953,7 +2029,8 @@ export class World {
       nutrient: 0.45,
       bubbles: !cave && (depth < 30 || biome === 'vents') ? 0.5 : 0,
       shell: !cave && depth < 200 ? 0.35 : 0,
-      glowalgae: cave || depth > 200 ? 0.7 : 0,
+      // 洞窟越深處越常見：黑暗裡要靠它照路
+      glowalgae: cave ? 0.7 + caveDarkness(x) * 0.9 : depth > 200 ? 0.7 : 0,
     }
     let pick = this.rng() * (w.nutrient + w.bubbles + w.shell + w.glowalgae)
     let kind: ItemKind = 'nutrient'

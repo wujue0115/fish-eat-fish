@@ -183,6 +183,12 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
           }}<small>/{{ store.hud.staminaMax }}</small></span
         >
       </div>
+      <div v-if="store.hud.oxygen < 0.995" class="stat" title="氧氣（洞窟深處會用掉）">
+        <div class="bar oxygen" :class="{ low: store.hud.oxygen < 0.25 }">
+          <i :style="{ width: store.hud.oxygen * 100 + '%' }" />
+        </div>
+        <span class="value num oxygen-text">O₂ {{ Math.ceil(store.hud.oxygen * 100) }}%</span>
+      </div>
       <div class="meta">
         <span class="num">{{ Math.round(store.hud.depth) }} m</span>
         <span v-if="store.hud.biome">· {{ store.hud.biome }}</span>
@@ -472,6 +478,19 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
 /* 累了：回復到能衝刺之前是灰的 */
 .stamina.tired i {
   background: rgba(255, 255, 255, 0.35);
+}
+.oxygen {
+  height: 5px;
+}
+.oxygen i {
+  background: linear-gradient(90deg, #8ad8ff, #e8f8ff);
+}
+.oxygen.low i {
+  background: #ff6a5a;
+  animation: blink 0.5s infinite alternate;
+}
+.oxygen-text {
+  color: #bfe8ff;
 }
 .meta {
   display: flex;

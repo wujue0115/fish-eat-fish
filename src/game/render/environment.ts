@@ -59,6 +59,8 @@ import {
 } from './plants'
 import { Seabed } from './seabed'
 import { Clams } from './clam'
+import { Springs } from './springs'
+import { Hoards } from './hoard'
 import { Wrecks } from './wreck'
 import { WaterSurface } from './surface'
 import {
@@ -130,6 +132,9 @@ const MUSHROOM_COLORS = [0x76ff03, 0x18ffff, 0xffab40, 0xea80fc].map((h) => new 
 const ICE_COLORS = [0xffffff, 0xd8f4ff, 0xa8e2ff].map((h) => new THREE.Color(h))
 /** 發光洞的發光蕈與晶體：青綠、藍綠。 */
 const GLOW_COLORS = [0x5effd0, 0x3ee6ff, 0x9dff7a].map((h) => new THREE.Color(h))
+
+/** 洞窟裡同時亮著的發光造景光源數。 */
+const CAVE_LIGHTS = 3
 
 type CaveProp =
   | 'bell'
@@ -271,6 +276,16 @@ export class Environment {
   private readonly hemi = new THREE.HemisphereLight(0xdff6ff, 0x24405a, 1.3)
   private readonly sun = new THREE.DirectionalLight(0xffffff, 1.6)
   private readonly lamp = new THREE.PointLight(0xcfeeff, 0, 40, 0)
+  /**
+   * 洞窟裡的光源：會發光的晶簇、發光蕈。數量固定（改光源數目要重新編譯所有材質），
+   * 每一幀掛到離玩家最近的幾處發光造景上。
+   */
+  private readonly caveLights = Array.from(
+    { length: CAVE_LIGHTS },
+    () => new THREE.PointLight(0xffffff, 0, 14, 0),
+  )
+  /** 目前造景裡會發光的位置（重建造景時重算）。 */
+  private readonly glowSpots: { x: number; y: number; z: number; color: THREE.Color }[] = []
   private readonly snowBase = new Float32Array(SNOW_COUNT * 3)
   private readonly snow: THREE.Points
   private readonly snowMat: THREE.PointsMaterial
@@ -284,6 +299,8 @@ export class Environment {
   private readonly seabed: Seabed
   readonly wrecks: Wrecks
   readonly clams: Clams
+  private readonly springs: Springs
+  readonly hoards: Hoards
   private readonly col: Column = newColumn()
   private lastCell = Number.NaN
 
@@ -291,10 +308,12 @@ export class Environment {
     private readonly scene: THREE.Scene,
     private readonly u: StyleUniforms,
   ) {
-    scene.add(this.hemi, this.sun, this.sun.target, this.lamp)
+    scene.add(this.hemi, this.sun, this.sun.target, this.lamp, ...this.caveLights)
     this.seabed = new Seabed(scene, u)
     this.wrecks = new Wrecks(scene)
     this.clams = new Clams(scene)
+    this.springs = new Springs(scene)
+    this.hoards = new Hoards(scene)
     this.backdrop = new Backdrop(scene, u)
     this.surface = new WaterSurface(scene, u)
 
@@ -409,6 +428,28 @@ export class Environment {
     return mesh
   }
 
+  /** 把洞窟光源掛到離玩家最近的發光造景上；不在洞裡就全部關掉。 */
+  private updateCaveLights(focus: Focus, cave: number): void {
+    const near: { d: number; i: number }[] = []
+    if (cave > 0.02)
+      this.glowSpots.forEach((g, i) => {
+        const d = (g.x - focus.x) ** 2 + (g.y - focus.y) ** 2
+        if (d < 50 * 50) near.push({ d, i })
+      })
+    near.sort((a, b) => a.d - b.d)
+    this.caveLights.forEach((l, k) => {
+      const n = near[k]
+      if (!n) {
+        l.intensity = 0
+        return
+      }
+      const g = this.glowSpots[n.i]!
+      l.position.set(g.x, g.y, g.z + 1.5)
+      l.color.copy(g.color)
+      l.intensity = 1.8 * cave
+    })
+  }
+
   private updateRays(focus: Focus, depth: number, halfW: number, cave: number, boost = 1): void {
     // 清澈的外洋光束照得更深
     const strength = (1 - smoothstep(20, 130 * Math.min(1.6, boost), depth)) * (1 - cave) * boost
@@ -462,6 +503,8 @@ export class Environment {
     this.seabed.reset()
     this.wrecks.reset()
     this.clams.reset()
+    this.springs.reset()
+    this.hoards.reset()
     this.backdrop.reset()
   }
 
@@ -472,6 +515,7 @@ export class Environment {
 
     const k = this.kinds
     for (const kd of Object.values(k)) kd.reset()
+    this.glowSpots.length = 0
 
     const m = new THREE.Matrix4()
     const q = new THREE.Quaternion()
@@ -1150,8 +1194,11 @@ export class Environment {
         const sc = Math.min((0.7 + r(3) * 0.9) * big, (height * 0.35) / 2)
         const color =
           ice ?? (biome === 'glowcave' ? pick(GLOW_COLORS, r(5)) : pick(CRYSTAL_COLORS, r(5)))
-        if (sc > 0.25)
-          stand(variant ? k.crystal! : k.crystal2!, x, behind(sc, 0.6), sc, 0.6, 0.8, color, rot)
+        if (sc > 0.25) {
+          const z = behind(sc, 0.6)
+          stand(variant ? k.crystal! : k.crystal2!, x, z, sc, 0.6, 0.8, color, rot)
+          this.glowSpots.push({ x, y: backdropFloorY(x, z) + sc * 1.2, z, color })
+        }
       } else if (kindOf === 'mushroom' || kindOf === 'tuft') {
         // 發光蕈和發光絲一小片一小片地長：兩三叢擠在一起
         const tuft = kindOf === 'tuft'
@@ -1167,6 +1214,13 @@ export class Environment {
           const z = behind(sc, 0.45) - r(30 + j) * 0.8
           const kind = tuft ? k.tuft! : r(40 + j) < 0.5 ? k.mushroom! : k.mushroom2!
           stand(kind, fx, Math.max(back, z), sc, 0.45, tuft ? 0.6 : 0.5, color, rot + j * 2.1)
+          if (j === 0)
+            this.glowSpots.push({
+              x: fx,
+              y: backdropFloorY(fx, Math.max(back, z)) + sc * 0.6,
+              z: Math.max(back, z),
+              color,
+            })
         }
       } else if (kindOf === 'rock') {
         const sc = 0.5 + r(3) * 0.8
@@ -1347,7 +1401,12 @@ export class Environment {
     const fog = this.scene.fog as THREE.Fog
     fog.color.copy(this.fogColor)
     fog.near = dist * lerp(0.85, 0.9, cave)
-    fog.far = dist + lerp(lerp(150, 70, smoothstep(0, 500, depth)), 60, cave) * L.clarity
+    // 洞窟深處只看得到身邊一小圈；撿到發光藻能看遠一點
+    const glow = focus.glow ?? 0
+    const deepCave = smoothstep(0.55, 1, cave) * (1 - glow * 0.6)
+    fog.far =
+      dist +
+      lerp(lerp(150, 70, smoothstep(0, 500, depth)), lerp(60, 26, deepCave), cave) * L.clarity
     ;(this.scene.background as THREE.Color).copy(this.fogColor)
 
     // 陰天、下雨時淺海暗一點；閃電時海面附近亮一下
@@ -1370,12 +1429,13 @@ export class Environment {
 
     // 深處與洞窟裡靠自己身上的光看清周圍
     this.lamp.intensity = Math.max(
-      smoothstep(60, 350, depth) * 2.4,
-      cave * 2.2,
+      smoothstep(60, 350, depth) * 2.4 * (1 - deepCave * 0.5),
+      cave * lerp(2.2, 1.1, deepCave),
       night * sunlit * 0.45,
-      (focus.glow ?? 0) * 3,
+      glow * 3,
     )
-    this.lamp.distance = (25 + focus.size * 6) * (1 + (focus.glow ?? 0) * 1.2)
+    this.lamp.distance = (25 + focus.size * 6) * lerp(1, 0.5, deepCave) * (1 + glow * 1.2)
+    this.updateCaveLights(focus, cave)
     this.lamp.position.set(focus.x, focus.y + focus.size * 0.8, focus.size * 1.5)
     // 海中懸浮微粒：在鏡頭與遊玩平面之間的盒子裡循環，不會跑到水面上
     const cp = camera.position
@@ -1424,6 +1484,8 @@ export class Environment {
     this.seabed.update(focus.x)
     this.wrecks.update(focus.x, focus.y, dt)
     this.clams.update(focus.x, dt)
+    this.springs.update(focus.x, dt)
+    this.hoards.update(focus.x, dt)
     this.updateRays(
       focus,
       depth,

@@ -86,7 +86,9 @@ const upgrades = computed(() =>
     <p class="hint">
       珍珠的拿法：完成成就 +{{ PEARL_REWARD.achievement }}，衝刺撞開海底的巨蚌 +{{
         PEARL_REWARD.clam
-      }}，打開沉船寶箱 +{{ PEARL_REWARD.freighter }}～{{ PEARL_REWARD.galleon }}。
+      }}，打開沉船寶箱 +{{ PEARL_REWARD.freighter }}～{{
+        PEARL_REWARD.galleon
+      }}，找到洞窟深處的遠古寶藏 +3～5。
     </p>
   </section>
 </template>

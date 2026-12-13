@@ -46,6 +46,8 @@ import { relicsIn, type RelicSite } from './sim/relics'
 import { EXPLORE_CELL, fromColumns, revealAround } from './explore'
 import { VITAL_MAX, VITAL_STEP, vitalsIn, type VitalKind } from './sim/vitals'
 import { clamCenter, clamsIn } from './sim/clams'
+import { HYPOXIA_KILLER, springsIn } from './sim/oxygen'
+import { hoardsIn } from './sim/hoards'
 import { VITAL_INFO } from './vitalInfo'
 import { PHENOMENON_INFO, type PhenomenonKind } from './sim/phenomena'
 import { LEGEND_RULES } from './sim/legends'
@@ -101,6 +103,8 @@ export interface HudState {
   /** 血量與體力的上限（一開始都是 100）。 */
   hpMax: number
   staminaMax: number
+  /** 氧氣 0..1：洞窟深處的乏氧水裡會用掉（滿的時候 HUD 不顯示）。 */
+  oxygen: number
   /** 有吃得下你的大魚正在注視你（你在牠看得到的範圍內，牠正面朝著你）。 */
   threat: boolean
   /** 牠已經盯上你、正在追。 */
@@ -191,6 +195,8 @@ export interface GameHooks {
   onChest?(kind: WreckKind): void
   /** 撞開了海底的巨蚌。 */
   onClam?(): void
+  /** 打開了洞窟深處的寶藏，裡面有幾顆珍珠。 */
+  onHoard?(pearls: number): void
   /** 撿到永久道具（赤心珊瑚、海流結晶）。 */
   onVital?(kind: VitalKind): void
   /** 自然奇景開始了。 */
@@ -230,6 +236,8 @@ export interface RunSave {
   vitalsTaken?: number[]
   /** 這一局撞開過的巨蚌。 */
   clamsTaken?: number[]
+  /** 這一局打開過的洞窟寶藏。 */
+  hoardsTaken?: number[]
   legends?: string[]
   wonders?: { x: number; y: number; kind: PhenomenonKind }[]
 }
@@ -394,6 +402,11 @@ export class Game {
   private chestTipFor = -1
   /** 提示過怎麼打開巨蚌了沒（一局只講一次）。 */
   private clamTipped = false
+  /** 缺氧與湧流口的提示（一局各講一次）。 */
+  private springTipped = false
+  private oxygenTipped = false
+  /** 最近提示過的洞窟寶藏。 */
+  private hoardTipFor = -1
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -498,6 +511,7 @@ export class Game {
     for (const id of save.relicsTaken ?? []) this.world.relicsTaken.add(id)
     for (const id of save.chestsTaken ?? []) this.world.chestsTaken.add(id)
     for (const id of save.clamsTaken ?? []) this.world.clamsTaken.add(id)
+    for (const id of save.hoardsTaken ?? []) this.world.hoardsTaken.add(id)
     for (const id of save.vitalsTaken ?? []) this.world.vitalsTaken.add(id)
     for (const k of save.legends ?? []) this.world.legendsMet.add(k)
     const f = this.world.respawnPlayer(LOCAL_ID, loadout.form, this.mods(loadout.form, this.perks))
@@ -541,6 +555,7 @@ export class Game {
       relicsSeen: [...this.relicsSeen.values()],
       chestsTaken: [...this.world.chestsTaken],
       clamsTaken: [...this.world.clamsTaken],
+      hoardsTaken: [...this.world.hoardsTaken],
       vitalsTaken: [...this.world.vitalsTaken],
       legends: [...this.world.legendsMet],
       wonders: this.wonders,
@@ -564,6 +579,9 @@ export class Game {
     this.relicTipFor = -1
     this.chestTipFor = -1
     this.clamTipped = false
+    this.springTipped = false
+    this.oxygenTipped = false
+    this.hoardTipFor = -1
     this.vitalTips.clear()
     this.pauseReasons.clear()
     this.paused = false
@@ -755,6 +773,17 @@ export class Game {
             else f.stamina = Math.min(1, f.stamina + VITAL_STEP / f.mods.maxStamina)
           }
           this.hooks.onVital?.(ev.kind)
+        } else if (ev.type === 'hoard' && ev.playerId === LOCAL_ID) {
+          this.renderer.pickup(ev.x, ev.y, 'relic')
+          this.sfx.unlock()
+          this.hooks.onHoard?.(ev.pearls)
+        } else if (ev.type === 'spring' && ev.playerId === LOCAL_ID) {
+          this.renderer.pickup(ev.x, ev.y, 'bubbles')
+          this.sfx.pop()
+          if (!this.springTipped) {
+            this.springTipped = true
+            this.hooks.onTip?.('湧流口有新鮮的海水湧進來：氧氣補滿了')
+          }
         } else if (ev.type === 'clam' && ev.playerId === LOCAL_ID) {
           this.renderer.pickup(ev.x, ev.y, 'relic')
           this.sfx.unlock()
@@ -928,6 +957,18 @@ export class Game {
       this.chestTipFor = w.seed
       this.hooks.onTip?.('雷達上出現了方形的記號：沉船深處的艙房裡好像有寶箱')
     }
+    if (!this.oxygenTipped && me.oxygen < 0.85) {
+      this.oxygenTipped = true
+      this.hooks.onTip?.(
+        '洞窟深處的水不流動、氧氣很少：氧氣用完會開始扣血。找冒著氣泡的湧流口，或游回洞口',
+      )
+    }
+    for (const h of hoardsIn(me.x - sense, me.x + sense)) {
+      if (this.world.hoardsTaken.has(h.id) || this.hoardTipFor === h.id) continue
+      if (Math.abs(h.y - me.y) > sense) continue
+      this.hoardTipFor = h.id
+      this.hooks.onTip?.('雷達上出現了金色的星號：洞窟深處好像藏著一份古老的寶藏')
+    }
     if (!this.clamTipped)
       for (const clam of clamsIn(me.x - sense * 0.6, me.x + sense * 0.6)) {
         if (this.world.clamsTaken.has(clam.id) || Math.abs(clam.y - me.y) > sense * 0.6) continue
@@ -1058,7 +1099,10 @@ export class Game {
     this.paused = false
     this.offer = null
     this.hooks.onDeath({
-      killer: SPECIES[killerSpecies]?.name ?? '未知生物',
+      killer:
+        killerSpecies === HYPOXIA_KILLER
+          ? '缺氧（洞窟深處的水不流動）'
+          : (SPECIES[killerSpecies]?.name ?? '未知生物'),
       score: ps?.score ?? 0,
       kills: ps?.kills ?? 0,
       size: realLength(this.lastFish?.size ?? PLAYER_START_SIZE),
@@ -1112,6 +1156,7 @@ export class Game {
       hp: me.hp,
       hpMax: me.mods?.maxHp ?? 100,
       staminaMax: me.mods?.maxStamina ?? 100,
+      oxygen: me.oxygen,
       threat: danger !== null,
       chased: danger?.chasing ?? false,
       threatArrow,
@@ -1256,6 +1301,44 @@ export class Game {
       const dy = c.y - me.y
       if (dx * dx + dy * dy > r2) continue
       ctx.strokeRect(r + dx * scale - 2.5, r - dy * scale - 2.5, 5, 5)
+    }
+    // 洞窟寶藏：金色的四角星
+    ctx.fillStyle = SONAR_CHEST
+    for (const h of hoardsIn(me.x - range, me.x + range)) {
+      if (this.world.hoardsTaken.has(h.id)) continue
+      const dx = h.x - me.x
+      const dy = h.y - me.y
+      if (dx * dx + dy * dy > r2) continue
+      const px = r + dx * scale
+      const py = r - dy * scale
+      ctx.beginPath()
+      ctx.moveTo(px, py - 4)
+      ctx.lineTo(px + 1.2, py - 1.2)
+      ctx.lineTo(px + 4, py)
+      ctx.lineTo(px + 1.2, py + 1.2)
+      ctx.lineTo(px, py + 4)
+      ctx.lineTo(px - 1.2, py + 1.2)
+      ctx.lineTo(px - 4, py)
+      ctx.lineTo(px - 1.2, py - 1.2)
+      ctx.fill()
+    }
+    // 湧流口：淡藍色的三個小泡泡
+    ctx.fillStyle = 'rgba(160, 230, 255, 0.9)'
+    for (const sp of springsIn(me.x - range, me.x + range)) {
+      const dx = sp.x - me.x
+      const dy = sp.y - me.y
+      if (dx * dx + dy * dy > r2) continue
+      const px = r + dx * scale
+      const py = r - dy * scale
+      for (const [ox, oy, rr] of [
+        [0, 0, 1.6],
+        [1.8, -2.4, 1.1],
+        [-1.2, -4, 0.8],
+      ] as const) {
+        ctx.beginPath()
+        ctx.arc(px + ox, py + oy, rr, 0, Math.PI * 2)
+        ctx.fill()
+      }
     }
     // 巨蚌：白色的小圓圈
     ctx.strokeStyle = 'rgba(240, 236, 255, 0.85)'

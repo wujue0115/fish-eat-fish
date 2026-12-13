@@ -183,6 +183,7 @@ export const useGameStore = defineStore('game', () => {
     hp: 1,
     hpMax: 100,
     staminaMax: 100,
+    oxygen: 1,
     night: false,
     stamina: 1,
     tired: false,
@@ -479,6 +480,12 @@ export const useGameStore = defineStore('game', () => {
     showTip(`巨蚌被撞開了！裡面有 ${n} 顆珍珠`)
   }
 
+  /** 打開了洞窟深處的遠古寶藏：拿 3～5 顆珍珠。 */
+  function openHoard(n: number): void {
+    earn(n)
+    showTip(`洞窟深處的遠古寶藏打開了！裡面有 ${n} 顆珍珠`)
+  }
+
   function recordWonder(kind: PhenomenonKind): void {
     record.wonders[kind] = (record.wonders[kind] ?? 0) + 1
     saveRecord()
@@ -643,6 +650,7 @@ export const useGameStore = defineStore('game', () => {
     readRelic,
     openChest,
     openClam,
+    openHoard,
     gainVital,
     recordWonder,
     recordLegend,
