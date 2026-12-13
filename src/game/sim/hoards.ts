@@ -101,6 +101,38 @@ function hoardInSystem(sys: CaveSystem): Hoard | null {
   return h
 }
 
+/** 死路盡頭的小寶藏編號從這裡開始。 */
+const CACHE_ID = 5_000_000
+const cacheCache = new Map<number, Hoard[]>()
+
+/**
+ * 死路盡頭的小寶藏：岔出去的死路大多藏著一小份（2 顆珍珠），
+ * 繞進岔路不會白跑一趟，也讓玩家有理由把整個洞窟系統游遍。
+ */
+function cachesInSystem(sys: CaveSystem): Hoard[] {
+  if (cacheSeed !== getMapSeed()) {
+    cache.clear()
+    geoCache.clear()
+    cacheCache.clear()
+    cacheSeed = getMapSeed()
+  }
+  const hit = cacheCache.get(sys.id)
+  if (hit) return hit
+  const out: Hoard[] = []
+  const span: [number, number] = [0, 0]
+  sys.nodes.forEach((n, k) => {
+    if (n.kind !== 'deadend') return
+    const id = CACHE_ID + (sys.id + 100_000) * 50 + k
+    if (mapHash(id, 1506) > 0.7) return
+    const [lo, hi] = waterSpan(n.x, n.y, span)
+    if (hi - lo < 2.5 || hi >= 0) return
+    out.push({ id, x: n.x, y: lo, pearls: 2 })
+  })
+  if (cacheCache.size > 50) cacheCache.clear()
+  cacheCache.set(sys.id, out)
+  return out
+}
+
 /** [x0, x1] 範圍裡的寶藏。 */
 export function hoardsIn(x0: number, x1: number): Hoard[] {
   const out: Hoard[] = []
@@ -111,6 +143,7 @@ export function hoardsIn(x0: number, x1: number): Hoard[] {
   for (const sys of systemsIn(x0, x1)) {
     const h = hoardInSystem(sys)
     if (h && h.x >= x0 && h.x <= x1) out.push(h)
+    for (const c of cachesInSystem(sys)) if (c.x >= x0 && c.x <= x1) out.push(c)
   }
   return out
 }

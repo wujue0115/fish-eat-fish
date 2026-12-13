@@ -1,18 +1,31 @@
 import { describe, expect, it } from 'vitest'
 import { hoardsIn } from '../hoards'
-import { caveDarkness, inCave, setMapSeed } from '../terrain'
+import { caveDarkness, inCave, setMapSeed, waterSpan } from '../terrain'
 import { World } from '../world'
 
 describe('洞窟深處的遠古寶藏', () => {
   it('藏在洞窟最黑的地方，給 3～6 顆珍珠', () => {
     setMapSeed(2)
-    const all = hoardsIn(-80000, 80000)
+    const all = hoardsIn(-80000, 80000).filter((h) => h.id < 5_000_000)
     expect(all.length).toBeGreaterThan(10)
     for (const h of all) {
       expect(caveDarkness(h.x, h.y + 1)).toBeGreaterThanOrEqual(0.95)
       expect(inCave(h.x, h.y + 1)).toBe(true)
       expect(h.pearls).toBeGreaterThanOrEqual(3)
       expect(h.pearls).toBeLessThanOrEqual(6)
+    }
+    setMapSeed(0)
+  })
+
+  it('洞窟系統岔出去的死路盡頭藏著一小份（2 顆珍珠），在洞底', () => {
+    setMapSeed(2)
+    const caches = hoardsIn(-80000, 80000).filter((h) => h.id >= 5_000_000)
+    expect(caches.length).toBeGreaterThan(5)
+    for (const h of caches) {
+      expect(h.pearls).toBe(2)
+      expect(inCave(h.x, h.y + 1)).toBe(true)
+      const [lo] = waterSpan(h.x, h.y + 0.5, [0, 0])
+      expect(h.y).toBeCloseTo(lo, 1)
     }
     setMapSeed(0)
   })
