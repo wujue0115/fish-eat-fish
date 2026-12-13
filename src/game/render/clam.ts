@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { SOLID_LAYER } from './outlinePass'
 import { clamsIn, type Clam } from '../sim/clams'
 import { lerp } from '../sim/math'
 import { seabedY } from '../sim/terrain'
@@ -161,6 +162,7 @@ export class Clams {
     glow.position.set(SX, 0.05, 0.3)
     glow.scale.setScalar(1.6)
     group.add(bottom, mantle, pearl, lid, glow)
+    for (const m of [bottom, mantle, lid.children[0]!]) m.layers.enable(SOLID_LAYER)
     // 鉸合在左右其中一邊，殼的中心對準撞擊點
     const flip = c.look > 0.5 ? -1 : 1
     group.scale.set(size * flip, size, size)

@@ -37,6 +37,12 @@ export function fishMaskMaterial(
   return mat
 }
 
+/**
+ * 會撞到的東西（岩石、洞壁、沉船船殼、巨蚌）開啟這個圖層：描邊時另外畫進一張遮罩，
+ * 邊緣畫一圈細細的深色外框，和背景、裝飾區分開來。
+ */
+export const SOLID_LAYER = 2
+
 const COMPOSITE_VERT = /* glsl */ `
 varying vec2 vUv;
 void main() {
@@ -51,6 +57,9 @@ uniform sampler2D tScene;
 uniform sampler2D tSceneDepth;
 uniform sampler2D tMask;
 uniform sampler2D tMaskDepth;
+uniform sampler2D tSolid;
+uniform sampler2D tSolidDepth;
+uniform float uSolidWidth;
 uniform vec2 uTexel;
 uniform float uWidth;
 uniform float uNear;
@@ -66,6 +75,26 @@ void main() {
   float sceneD = viewDist(tSceneDepth, vUv);
   float maskA = texture2D(tMask, vUv).a;
   float maskD = maskA > 0.5 ? viewDist(tMaskDepth, vUv) : 1e9;
+  // 會撞到的東西：看得到的那一面，旁邊是水、遠很多的東西或轉折很大的面，就畫細細的深色邊
+  vec4 so = texture2D(tSolid, vUv);
+  if (so.a > 0.5) {
+    float sd = viewDist(tSolidDepth, vUv);
+    if (sd <= sceneD + 0.05) {
+      vec3 sn = so.rgb * 2.0 - 1.0;
+      // 周圍 12 個點有幾個是「邊外」，數量換成濃淡，斜線才不會斷成虛線
+      float hits = 0.0;
+      for (int i = 0; i < 12; i++) {
+        float a = float(i) * 0.5235988;
+        vec2 uv = vUv + vec2(cos(a), sin(a)) * uSolidWidth * uTexel;
+        vec4 o = texture2D(tSolid, uv);
+        float od = viewDist(tSolidDepth, uv);
+        if (o.a < 0.5 || od > sd + max(0.5, sd * 0.06) || dot(sn, o.rgb * 2.0 - 1.0) < 0.55)
+          hits += 1.0;
+      }
+      col = mix(col, vec3(0.02, 0.03, 0.05), clamp(hits / 3.0, 0.0, 1.0) * 0.75);
+    }
+  }
+
   // 這個像素上看得到的魚（沒有被海草、石頭擋住）
   float here = maskD <= sceneD + 0.05 ? maskD : 1e9;
 
@@ -106,6 +135,9 @@ export class FishOutlinePass {
   readonly maskScene = new THREE.Scene()
   private readonly sceneRT: THREE.WebGLRenderTarget
   private readonly maskRT: THREE.WebGLRenderTarget
+  private readonly solidRT: THREE.WebGLRenderTarget
+  private readonly solidMat = new THREE.MeshNormalMaterial({ side: THREE.DoubleSide })
+  private readonly layers = new THREE.Layers()
   private readonly quadScene = new THREE.Scene()
   private readonly quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
   private readonly material: THREE.ShaderMaterial
@@ -121,6 +153,9 @@ export class FishOutlinePass {
     this.maskRT = new THREE.WebGLRenderTarget(1, 1, {
       depthTexture: new THREE.DepthTexture(1, 1),
     })
+    this.solidRT = new THREE.WebGLRenderTarget(1, 1, {
+      depthTexture: new THREE.DepthTexture(1, 1),
+    })
     this.material = new THREE.ShaderMaterial({
       vertexShader: COMPOSITE_VERT,
       fragmentShader: lowPower ? compositeFrag(12, 6) : compositeFrag(16, 8),
@@ -129,6 +164,9 @@ export class FishOutlinePass {
         tSceneDepth: { value: this.sceneRT.depthTexture },
         tMask: { value: this.maskRT.texture },
         tMaskDepth: { value: this.maskRT.depthTexture },
+        tSolid: { value: this.solidRT.texture },
+        tSolidDepth: { value: this.solidRT.depthTexture },
+        uSolidWidth: { value: 1.2 },
         uTexel: { value: new THREE.Vector2(1, 1) },
         uWidth: { value: 2.5 },
         uNear: { value: 0.5 },
@@ -146,8 +184,10 @@ export class FishOutlinePass {
   setSize(width: number, height: number, lineWidth: number): void {
     this.sceneRT.setSize(width, height)
     this.maskRT.setSize(width, height)
+    this.solidRT.setSize(width, height)
     this.material.uniforms.uTexel!.value.set(1 / width, 1 / height)
     this.material.uniforms.uWidth!.value = lineWidth
+    this.material.uniforms.uSolidWidth!.value = Math.max(2.2, lineWidth * 0.75)
   }
 
   render(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera): void {
@@ -163,6 +203,20 @@ export class FishOutlinePass {
     renderer.setRenderTarget(this.maskRT)
     renderer.clear()
     renderer.render(this.maskScene, camera)
+
+    // 會撞到的東西：只畫 SOLID_LAYER 的物件，顏色是法向量（找轉折）、深度另外存
+    renderer.setRenderTarget(this.solidRT)
+    renderer.clear()
+    this.layers.mask = camera.layers.mask
+    camera.layers.set(SOLID_LAYER)
+    const bg = scene.background
+    const over = scene.overrideMaterial
+    scene.background = null
+    scene.overrideMaterial = this.solidMat
+    renderer.render(scene, camera)
+    scene.overrideMaterial = over
+    scene.background = bg
+    camera.layers.mask = this.layers.mask
     renderer.setClearColor(this.clear, alpha)
 
     renderer.setRenderTarget(null)
@@ -172,6 +226,8 @@ export class FishOutlinePass {
   dispose(): void {
     this.sceneRT.dispose()
     this.maskRT.dispose()
+    this.solidRT.dispose()
+    this.solidMat.dispose()
     this.material.dispose()
   }
 }

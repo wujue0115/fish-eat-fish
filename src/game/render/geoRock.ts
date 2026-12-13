@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { SOLID_LAYER } from './outlinePass'
 import {
   cavesTouch,
   geoCaveBiome,
@@ -205,6 +206,7 @@ export class GeoRock {
     if (geo) {
       mesh = new THREE.Mesh(geo, this.mat)
       mesh.frustumCulled = false
+      mesh.layers.enable(SOLID_LAYER)
       this.scene.add(mesh)
     }
     this.tiles.set(`${i},${j}`, { mesh, seen: this.frame })

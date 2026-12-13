@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { SOLID_LAYER } from './outlinePass'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { lerp, mulberry32, smoothstep } from '../sim/math'
 import {
@@ -474,6 +475,9 @@ export class Wrecks {
       b.plateMat.transparent = !solid
       // 淡出時不寫深度：裡面的魚和外框才畫得出來
       b.plateMat.depthWrite = solid
+      // 淡出時看到的是船艙裡面，船殼就不描邊
+      if (solid) b.plate.layers.enable(SOLID_LAYER)
+      else b.plate.layers.disable(SOLID_LAYER)
     }
   }
 

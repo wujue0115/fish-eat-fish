@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { SOLID_LAYER } from './outlinePass'
 import { fbm2, smoothstep, valueNoise2 } from '../sim/math'
 import {
   backdropFloorY,
@@ -534,18 +535,22 @@ export class Seabed {
     const x0 = k * CHUNK
     const floor = new THREE.Mesh(buildFloor(x0), this.floorMat)
     floor.frustumCulled = false
+    floor.layers.enable(SOLID_LAYER)
     this.scene.add(floor)
     const roofGeo = buildRoof(x0)
     let roof: THREE.Mesh | null = null
     if (roofGeo) {
       roof = new THREE.Mesh(roofGeo, this.roofMat)
       roof.frustumCulled = false
+      roof.layers.enable(SOLID_LAYER)
       this.scene.add(roof)
     }
     const mesh = (geo: THREE.BufferGeometry | null, mat: THREE.Material) => {
       if (!geo) return null
       const m = new THREE.Mesh(geo, mat)
       m.frustumCulled = false
+      // 氣室的水面不是實體
+      if (mat !== this.airMat) m.layers.enable(SOLID_LAYER)
       this.scene.add(m)
       return m
     }
