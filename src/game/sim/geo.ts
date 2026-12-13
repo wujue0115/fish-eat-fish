@@ -328,18 +328,36 @@ function makeSystem(c: number): CaveSystem | null {
   const x1 = x0 + span
   if (x1 > -600 && x0 < 600) return null
   const nodes: CaveNode[] = []
+  const levelOf = new Map<number, number>()
   const add = (n: Omit<CaveNode, 'id'>): CaveNode => {
     const node = { ...n, id: nodes.length }
     nodes.push(node)
     return node
   }
 
-  // 洞室：埋在地下，上面至少留 ROOF_MIN 的岩石；越往系統中間越深
-  const nRooms = 2 + Math.floor(h(3) * 4)
+  // 洞室分好幾層往下疊：最上層離地面十幾二十米，往下每層再深 50～130 m。
+  // 有些洞室就疊在上一間的正下方，中間用豎井連起來。
+  const nLevels = 2 + Math.floor(h(30) * 3)
+  const levelSink: number[] = [12 + h(31) * 20]
+  for (let k = 1; k < nLevels; k++) levelSink.push(levelSink[k - 1]! + 50 + h(31 + k) * 80)
+  const nRooms = 3 + Math.floor(h(3) * 5)
+  const deepest = 1 + Math.floor(h(36) * (nRooms - 2))
+  let prev: CaveNode | null = null
   for (let i = 0; i < nRooms; i++) {
     const hk = (k: number) => h(10 + i * 9 + k)
-    const x = lerp(x0 + span * 0.12, x1 - span * 0.12, (i + 0.2 + hk(0) * 0.6) / nRooms)
-    const big = span > 1400 && i === Math.floor(nRooms / 2) && hk(1) < 0.25
+    const stacked = prev !== null && i !== nRooms - 1 && hk(6) < 0.35
+    const x = stacked
+      ? prev!.x + (hk(0) - 0.5) * 40
+      : lerp(x0 + span * 0.12, x1 - span * 0.12, (i + 0.2 + hk(0) * 0.6) / nRooms)
+    const level =
+      i === deepest
+        ? nLevels - 1
+        : i === 0
+          ? 0
+          : stacked
+            ? Math.min(nLevels - 1, levelOf.get(prev!.id)! + 1)
+            : Math.floor(hk(7) * nLevels)
+    const big = level === nLevels - 1 && span > 1300 && hk(1) < 0.35
     const kind: RoomKind = big
       ? 'undersea'
       : hk(2) < 0.3
@@ -348,11 +366,19 @@ function makeSystem(c: number): CaveSystem | null {
           ? 'cavern'
           : 'room'
     const rx = big ? 120 + hk(3) * 120 : kind === 'cavern' ? 30 + hk(3) * 30 : 12 + hk(3) * 18
-    const ry = big ? 35 + hk(4) * 35 : kind === 'cavern' ? 14 + hk(4) * 12 : 7 + hk(4) * 8
+    // 大洞室可以很高：像地底的大廳
+    const ry = big ? 35 + hk(4) * 35 : kind === 'cavern' ? 14 + hk(4) * 26 : 7 + hk(4) * 8
     const ground = minSeabed(x - rx, x + rx)
-    const sink =
-      10 + hk(5) * (40 + Math.min(200, -ground * 0.4)) * Math.sin(((i + 0.5) / nRooms) * Math.PI)
-    add({ kind: 'room', x, y: ground - ROOF_MIN - ry - sink, room: { kind, rx, ry }, outcrop: -1 })
+    const sink = levelSink[level]! + hk(5) * 20
+    const node = add({
+      kind: 'room',
+      x,
+      y: ground - ROOF_MIN - ry - sink,
+      room: { kind, rx, ry },
+      outcrop: -1,
+    })
+    levelOf.set(node.id, level)
+    prev = node
   }
 
   // 洞口：2～4 個，種類盡量不同；優先開在岩體側面和陡坡上
@@ -429,10 +455,15 @@ function makeSystem(c: number): CaveSystem | null {
   for (let i = 0; i < nDead; i++) {
     const hk = (k: number) => h(120 + i * 5 + k)
     const from = rooms[Math.floor(hk(0) * rooms.length)]!
-    const dx = (hk(1) < 0.5 ? -1 : 1) * (60 + hk(2) * 100)
+    // 一半是往旁邊的支洞，一半是往下掉的深井
+    const well = hk(4) < 0.5
+    const dx = (hk(1) < 0.5 ? -1 : 1) * (well ? 20 + hk(2) * 40 : 60 + hk(2) * 100)
     const x = from.x + dx
     const ground = minSeabed(x - 10, x + 10)
-    const y = Math.min(from.y + (hk(3) - 0.5) * 60, ground - ROOF_MIN - 8)
+    const y = Math.min(
+      well ? from.y - 40 - hk(3) * 100 : from.y + (hk(3) - 0.5) * 60,
+      ground - ROOF_MIN - 8,
+    )
     add({ kind: 'deadend', x, y, outcrop: -1 })
   }
 
@@ -446,7 +477,7 @@ function makeSystem(c: number): CaveSystem | null {
       if (!inTree.has(a.id)) continue
       for (const b of rooms) {
         if (inTree.has(b.id)) continue
-        const d = Math.hypot(a.x - b.x, (a.y - b.y) * 2)
+        const d = Math.hypot(a.x - b.x, (a.y - b.y) * 1.2)
         if (d < bestD) {
           bestD = d
           best = [a.id, b.id]
@@ -547,29 +578,53 @@ function tunnel(sys: CaveSystem, a: CaveNode, b: CaveNode, salt: number): void {
     const sy = py
     for (let j = 1; j <= n; j++) push(lerp(sx, x, j / n), lerp(sy, y, j / n), doorR(a))
   }
-  // 中間那段：蜿蜒、粗細變化，而且要埋在地下
+  // 中間那段：蜿蜒、粗細變化，而且要埋在地下。
+  // 高低差大的時候拆成「橫向通道＋豎井」：洞口那頭直接往下掉，兩間洞室之間則在半路上往下
   const [ex, ey] = tail[0]!
-  const sx = px
-  const sy = py
-  const len = Math.hypot(ex - sx, ey - sy)
-  const n = Math.max(2, Math.ceil(len / 6))
-  const nxp = -(ey - sy) / (len || 1)
-  const nyp = (ex - sx) / (len || 1)
-  const wobble = Math.min(len * 0.18, 45)
-  for (let j = 1; j <= n; j++) {
-    const t = j / n
-    const bend = terrainNoise(t * 3.2, salt * 0.17, 951) * wobble * Math.sin(Math.PI * t)
-    let x = lerp(sx, ex, t) + nxp * bend
-    let y = lerp(sy, ey, t) + nyp * bend
-    // 偶爾收成窄縫
-    const pinch = smoothstep(0.55, 0.8, terrainNoise(t * 5, salt * 0.31, 952))
-    const r = radius * (1 + terrainNoise(t * 7, salt * 0.23, 953) * 0.3) * lerp(1, 0.45, pinch)
-    const ground = seabedY(x)
-    const lim = ground - ROOF_MIN - r
-    if (y > lim) y = lim
-    x = clamp(x, sys.x0 - 200, sys.x1 + 200)
-    push(x, y, r)
-  }
+  const legs: [number, number][] = []
+  const ddx = ex - px
+  const ddy = ey - py
+  if (Math.abs(ddy) > 40 && Math.abs(ddy) > Math.abs(ddx) * 0.5) {
+    const f =
+      a.kind === 'entrance'
+        ? 0.05
+        : b.kind === 'entrance'
+          ? 0.95
+          : 0.25 + terrainHash(salt, 2, 950) * 0.5
+    const sx = px + ddx * f
+    const drift = (terrainHash(salt, 3, 950) - 0.5) * Math.min(30, Math.abs(ddy) * 0.15)
+    legs.push([sx, py], [sx + drift, ey], [ex, ey])
+  } else legs.push([ex, ey])
+  legs.forEach(([lx, ly], li) => {
+    const sx = px
+    const sy = py
+    const len = Math.hypot(lx - sx, ly - sy)
+    if (len < 1) return
+    const shaft = Math.abs(ly - sy) > Math.abs(lx - sx) * 2
+    const n = Math.max(2, Math.ceil(len / 6))
+    const nxp = -(ly - sy) / len
+    const nyp = (lx - sx) / len
+    // 豎井彎得少一點，橫向通道彎得多
+    const wobble = Math.min(len * (shaft ? 0.08 : 0.18), shaft ? 15 : 45)
+    for (let j = 1; j <= n; j++) {
+      const t = j / n
+      const bend =
+        terrainNoise(t * 3.2, salt * 0.17 + li * 5.3, 951) * wobble * Math.sin(Math.PI * t)
+      let x = lerp(sx, lx, t) + nxp * bend
+      let y = lerp(sy, ly, t) + nyp * bend
+      // 偶爾收成窄縫；豎井稍微粗一點
+      const pinch = smoothstep(0.55, 0.8, terrainNoise(t * 5, salt * 0.31 + li * 2.1, 952))
+      const r =
+        radius *
+        (shaft ? 1.25 : 1) *
+        (1 + terrainNoise(t * 7, salt * 0.23 + li * 1.7, 953) * 0.3) *
+        lerp(1, 0.45, pinch)
+      const lim = seabedY(x) - ROOF_MIN - r
+      if (y > lim) y = lim
+      x = clamp(x, sys.x0 - 200, sys.x1 + 200)
+      push(x, y, r)
+    }
+  })
   for (let i = 1; i < tail.length; i++) {
     const [x, y] = tail[i]!
     const m = Math.max(1, Math.ceil(Math.hypot(x - px, y - py) / 6))
