@@ -221,9 +221,7 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
           ><UiIcon name="trophy" :size="11" />專精</span
         >
         <span v-if="store.hud.guard" class="fx guard"
-          ><UiIcon name="shield" :size="11" />貝殼<template v-if="store.hud.guards > 1"
-            >×{{ store.hud.guards }}</template
-          >
+          ><UiIcon name="shield" :size="11" />貝殼
           <span class="num">{{ store.hud.guard }}</span></span
         >
         <span v-if="store.hud.vigor" class="fx vigor"

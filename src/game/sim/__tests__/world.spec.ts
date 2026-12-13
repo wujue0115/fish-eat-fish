@@ -779,7 +779,7 @@ describe('道具', () => {
     expect(p.guard).toBe(false)
   })
 
-  it('疊了兩個貝殼：擋掉一次只用掉一個，還能再擋一次', () => {
+  it('疊了兩個貝殼也只擋一次：疊加的是時間', () => {
     const w = emptyWorld()
     const p = w.addPlayer('p1', { x: 0, y: -300 })
     p.y = Math.max(-300, floorY(p.x) + 20)
@@ -793,9 +793,8 @@ describe('道具', () => {
     for (let i = 0; i < 600 && !guarded; i++)
       guarded = w.step(1 / 60).some((e) => e.type === 'guard' && e.playerId === 'p1')
     expect(guarded).toBe(true)
-    expect(p.guard).toBe(true)
-    expect(p.guardTime).toBeGreaterThan(GUARD_TIME * 0.9)
-    expect(p.guardTime).toBeLessThanOrEqual(GUARD_TIME)
+    expect(p.guard).toBe(false)
+    expect(p.guardTime).toBe(0)
   })
 
   it('身上有發光藻時，比自己小很多的魚會被光吸引游過來', () => {

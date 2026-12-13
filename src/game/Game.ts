@@ -34,7 +34,6 @@ import {
   sonarRange,
   SPAWN_SHIELD,
   giveGuard,
-  GUARD_TIME,
   World,
   type Fish,
   type PlayerInput,
@@ -59,7 +58,7 @@ import { LEGEND_RULES } from './sim/legends'
 const ITEM_NOTICE: Readonly<Record<ItemKind, string>> = {
   nutrient: '吃到營養團：12 秒內持續回體力',
   bubbles: '順著氣泡串加速！',
-  shell: '背上空貝殼：60 秒內可以擋下一次被咬，多撿幾個可以疊加',
+  shell: '背上空貝殼：60 秒內可以擋下一次被咬，多撿幾個時間會疊加',
   glowalgae: '沾上發光藻：身邊亮起來，小魚會被光吸引游過來',
 }
 /** 撞開巨蚌、寶箱、寶藏時的提示。 */
@@ -125,8 +124,6 @@ export interface HudState {
   haste: number
   vigor: number
   guard: number
-  /** 背著幾個貝殼（每個擋一次）。 */
-  guards: number
   glow: number
   /** 中毒中（變慢、不能衝刺），與中毒還剩幾成（0..1，畫面邊緣的紫色跟著慢慢淡掉）。 */
   poison: boolean
@@ -1201,7 +1198,6 @@ export class Game {
       haste: Math.ceil(me.haste),
       vigor: Math.ceil(me.vigor),
       guard: me.guard ? Math.ceil(me.guardTime) : 0,
-      guards: me.guard ? Math.ceil(me.guardTime / GUARD_TIME - 1e-6) : 0,
       glow: Math.ceil(me.glowTime),
       poison: me.poison > 0,
       poisonLeft: clamp(me.poison / POISON_FULL, 0, 1),

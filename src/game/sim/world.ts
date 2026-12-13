@@ -1860,9 +1860,9 @@ export class World {
   /** 玩家背著空貝殼：被咬的那一下擋了下來，咬的一方被殼崩到愣住。回傳 true 表示沒被吃掉。 */
   private guarded(e: Fish, o: Fish, events: WorldEvent[]): boolean {
     if (!o.guard || o.playerId === null) return false
-    // 擋一次用掉一個貝殼（60 秒）；疊了好幾個的話剩下的還在，繼續擋下一次
-    o.guardTime = Math.max(0, o.guardTime - GUARD_TIME)
-    o.guard = o.guardTime > 0
+    // 擋下一次就碎了（疊加的只是背著的時間，不是次數）
+    o.guard = false
+    o.guardTime = 0
     o.shield = GUARD_SHIELD
     e.stun = Math.max(e.stun, 0.8)
     e.targetId = -1
