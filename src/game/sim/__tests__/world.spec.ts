@@ -778,6 +778,47 @@ describe('道具', () => {
     expect(w.playerFish('p1')?.alive).toBe(true)
     expect(p.guard).toBe(false)
   })
+
+  it('疊了兩個貝殼：擋掉一次只用掉一個，還能再擋一次', () => {
+    const w = emptyWorld()
+    const p = w.addPlayer('p1', { x: 0, y: -300 })
+    p.y = Math.max(-300, floorY(p.x) + 20)
+    p.shield = 0
+    p.size = 0.6
+    giveGuard(p)
+    giveGuard(p)
+    const hunter = w.spawnFish(shark, p.x - 25, p.y, 10, 1)
+    hunter.restTime = 0
+    let guarded = false
+    for (let i = 0; i < 600 && !guarded; i++)
+      guarded = w.step(1 / 60).some((e) => e.type === 'guard' && e.playerId === 'p1')
+    expect(guarded).toBe(true)
+    expect(p.guard).toBe(true)
+    expect(p.guardTime).toBeGreaterThan(GUARD_TIME * 0.9)
+    expect(p.guardTime).toBeLessThanOrEqual(GUARD_TIME)
+  })
+
+  it('身上有發光藻時，比自己小很多的魚會被光吸引游過來', () => {
+    const run = (glow: boolean) => {
+      const w = emptyWorld()
+      const p = w.addPlayer('p1', { x: 2000, y: -30 })
+      p.size = 1
+      p.shield = 1e9
+      p.glowTime = glow ? 30 : 0
+      const sardine = SPECIES.findIndex((sp) => sp.key === 'sardine')
+      const fish = w.spawnFish(sardine, p.x + 8, p.y, 0.15, 1)
+      for (let i = 0; i < 60 * 5; i++) {
+        p.x = p.px = 2000
+        p.y = p.py = -30
+        p.glowTime = glow ? 30 : 0
+        w.step(1 / 60)
+      }
+      return Math.hypot(fish.x - p.x, fish.y - p.y)
+    }
+    // 被光吸引的游到嘴邊；沒有光的照樣游走或逃開
+    expect(run(true)).toBeLessThan(3)
+    expect(run(false)).toBeGreaterThan(6)
+  })
 })
 
 describe('地形碰撞', () => {
@@ -895,7 +936,7 @@ describe('撿道具、追玩家、跳出水面', () => {
 })
 
 describe('空貝殼', () => {
-  it('背 60 秒就掉了，再撿一個只會重新計時、不會疊加', () => {
+  it('背 60 秒就掉了，再撿一個時間會疊加', () => {
     const w = emptyWorld()
     const p = w.addPlayer('p1', { x: 2000, y: -30 })
     p.shield = 1e9
@@ -909,10 +950,15 @@ describe('空貝殼', () => {
       w.step(1 / 60)
     }
     expect(p.guard).toBe(true)
-    // 背到一半再撿一個：回到 60 秒，不是 90 秒
+    // 背到一半再撿一個：剩下的 30 秒再加 60 秒
     giveGuard(p)
-    expect(p.guardTime).toBe(GUARD_TIME)
-    for (let i = 0; i < (GUARD_TIME + 1) * 60; i++) {
+    expect(p.guardTime).toBeCloseTo(GUARD_TIME * 1.5, 3)
+    for (let i = 0; i < (GUARD_TIME * 1.5 - 1) * 60; i++) {
+      pin()
+      w.step(1 / 60)
+    }
+    expect(p.guard).toBe(true)
+    for (let i = 0; i < 2 * 60; i++) {
       pin()
       w.step(1 / 60)
     }

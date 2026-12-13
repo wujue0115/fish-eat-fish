@@ -506,11 +506,14 @@ export const SPAWN_SHIELD = 3
  */
 /** 背上空貝殼能撐多久（秒）。 */
 export const GUARD_TIME = 60
+/** 發光藻的光吸引得到體長不到玩家幾分之一的魚。 */
+const GLOW_LURE_RATIO = 1.6
 
 /** 背上一個空貝殼：不能疊加，再撿一個只是把時間重新算回滿的。 */
 export function giveGuard(f: Fish): void {
+  // 時間可以疊加：已經背著貝殼再撿一個，剩下的時間再加 60 秒
+  f.guardTime = (f.guard ? f.guardTime : 0) + GUARD_TIME
   f.guard = true
-  f.guardTime = GUARD_TIME
 }
 
 export function viewScale(size: number): number {
@@ -1454,7 +1457,10 @@ export class World {
       // 頭足類被追近了就噴墨
       if (dangerous && inker && f.cooldown <= 0 && f.stun <= 0 && d < f.size * 2 + o.size * 0.8)
         this.squirt(f, o)
-      if (dangerous && hasTrait(osp, 'lure') && o.size > f.size * 2.5) {
+      // 身上有發光藻的玩家也像一盞誘餌燈：比自己小很多的魚被光吸引游過來（真的海裡，
+      // 浮游生物和小魚會往光聚集）
+      const glowing = o.playerId !== null && o.glowTime > 0 && o.size > f.size * GLOW_LURE_RATIO
+      if (dangerous && (glowing || (hasTrait(osp, 'lure') && o.size > f.size * 2.5))) {
         // 小魚被深海魚的發光誘餌吸引，不把牠當成危險
         if (d < lureD && d < 10 + o.size * 2.5) {
           lureD = d
@@ -1621,7 +1627,8 @@ export class World {
       const tip = snoutReach(SPECIES[lure.species]!) * lure.size * 1.1
       dirX = lure.x + hx * tip - f.x
       dirY = lure.y + lure.size * 0.3 - f.y
-      speed = sp.speed * 0.45
+      // 玩家身上發光藻的光一大片，小魚游過來得比較快
+      speed = sp.speed * (lure.playerId !== null ? 0.75 : 0.45)
       f.targetId = -1
     } else {
       f.targetId = -1
@@ -1833,8 +1840,9 @@ export class World {
   /** 玩家背著空貝殼：被咬的那一下擋了下來，咬的一方被殼崩到愣住。回傳 true 表示沒被吃掉。 */
   private guarded(e: Fish, o: Fish, events: WorldEvent[]): boolean {
     if (!o.guard || o.playerId === null) return false
-    o.guard = false
-    o.guardTime = 0
+    // 擋一次用掉一個貝殼（60 秒）；疊了好幾個的話剩下的還在，繼續擋下一次
+    o.guardTime = Math.max(0, o.guardTime - GUARD_TIME)
+    o.guard = o.guardTime > 0
     o.shield = GUARD_SHIELD
     e.stun = Math.max(e.stun, 0.8)
     e.targetId = -1
@@ -1989,20 +1997,21 @@ export class World {
 
   private applyItem(f: Fish, kind: ItemKind): void {
     if (kind === 'nutrient') {
-      // 不是一口氣回滿：之後十二秒持續回體力，再撿一個是重新計時
-      f.vigor = VIGOR_TIME * (f.mods?.pickup ?? 1)
+      // 不是一口氣回滿：之後十二秒持續回體力；再撿一個，時間疊加上去
+      f.vigor += VIGOR_TIME * (f.mods?.pickup ?? 1)
       f.hp = Math.min(1, f.hp + 0.25)
       // 只長一丁點（大約吃掉三成長小魚的一半），一樣受這片海的成長上限和體型限制
       const grown = growSize(f.size, f.size * 0.3)
       const over = Math.max(0, f.size / growthCapAt(f.x, Math.max(0, -f.y)) - 1)
       f.size += (grown - f.size) * Math.exp(-over * 10) * 0.5
     } else if (kind === 'bubbles') {
-      f.haste = HASTE_TIME * (f.mods?.pickup ?? 1)
+      f.haste += HASTE_TIME * (f.mods?.pickup ?? 1)
       f.stamina = Math.max(f.stamina, 0.6)
     } else if (kind === 'shell') {
       giveGuard(f)
     } else {
-      f.glowTime = GLOW_TIME * (f.mods?.pickup ?? 1)
+      // 時間可以疊加
+      f.glowTime += GLOW_TIME * (f.mods?.pickup ?? 1)
     }
   }
 
