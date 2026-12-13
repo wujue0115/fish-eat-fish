@@ -7,8 +7,10 @@ import { haloTexture } from './style'
  * 氣泡用一組循環的點：每顆從縫口出發，邊晃邊往上，飄到頂就回到縫口重來。
  */
 
-const BUBBLES = 28
+const BUBBLES = 40
 const RISE = 4.5
+/** 鏡頭在這個距離時（小魚）照原本大小畫；鏡頭拉遠（魚變大）就跟著放大，才看得到。 */
+const NEAR_DIST = 8
 const RANGE = 90
 
 interface Built {
@@ -24,18 +26,21 @@ export class Springs {
   private readonly bubbleMat = new THREE.PointsMaterial({
     map: haloTexture(),
     color: 0xd8f4ff,
-    size: 0.32,
+    size: 0.4,
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
+    // 洞裡的霧很濃，套上霧會被染成暗色，疊加發光就整個看不見了
+    fog: false,
   })
   private readonly glowMat = new THREE.SpriteMaterial({
     map: haloTexture(),
     color: 0x7ad8ff,
     transparent: true,
-    opacity: 0.55,
+    opacity: 0.7,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
+    fog: false,
   })
 
   constructor(private readonly scene: THREE.Scene) {}
@@ -51,7 +56,9 @@ export class Springs {
     b.glow.material.dispose()
   }
 
-  update(focusX: number, dt: number): void {
+  update(focusX: number, dt: number, dist = NEAR_DIST): void {
+    const k = Math.min(6, Math.max(1, dist / NEAR_DIST))
+    this.bubbleMat.size = 0.4 * k
     const near = springsIn(focusX - RANGE, focusX + RANGE)
     const keep = new Set(near.map((s) => s.id))
     for (const [k, b] of this.built) {
@@ -66,13 +73,15 @@ export class Springs {
       for (let i = 0; i < BUBBLES; i++) {
         // 每顆的相位不同，往上越飄越快、越晃越大
         const t = (this.time * 0.35 + i / BUBBLES + Math.sin(i * 12.9) * 0.1) % 1
-        const sway = Math.sin(this.time * 3 + i * 1.7) * 0.25 * t
-        b.pos[i * 3] = x + Math.sin(i * 7.3) * 0.35 + sway
-        b.pos[i * 3 + 1] = y + t * t * RISE
+        const sway = Math.sin(this.time * 3 + i * 1.7) * 0.25 * t * k
+        b.pos[i * 3] = x + Math.sin(i * 7.3) * 0.35 * k + sway
+        b.pos[i * 3 + 1] = y + t * t * RISE * k
         b.pos[i * 3 + 2] = Math.cos(i * 5.1) * 0.4
       }
       b.points.geometry.getAttribute('position').needsUpdate = true
-      b.glow.material.opacity = 0.4 + Math.sin(this.time * 2 + x) * 0.12
+      b.glow.material.opacity = 0.6 + Math.sin(this.time * 2 + x) * 0.15
+      b.glow.scale.setScalar(4.5 * k)
+      b.glow.position.y = y + 0.6 * k
     }
   }
 

@@ -1311,21 +1311,26 @@ export class Environment {
       }
       const kindOf = CAVE_PROP_MIX[biome](r(3))
       const variant = r(9) < 0.5
+      // 大的鐘乳石、水晶很粗：照它的半徑往後推，前緣不能凸到遊玩平面前面擋住魚
+      const behind = (sc: number, radius: number) => Math.max(back, Math.min(z, -0.4 - sc * radius))
       if (kindOf === 'stalactite' || kindOf === 'bell') {
         const sc = Math.min(0.5 + r(6) * 0.9, (height * 0.15) / 2.4)
-        if (sc > 0.25) placeAt(variant ? k.stalactite! : k.stalactite2!, x, hi + 0.1, z, s.setScalar(sc), ice, rot)
+        if (sc > 0.25)
+          placeAt(variant ? k.stalactite! : k.stalactite2!, x, hi + 0.1, behind(sc, 0.9), s.setScalar(sc), ice, rot)
       } else if (kindOf === 'stalagmite') {
         const big = biome === 'cavern' || biome === 'undersea' ? 2.2 : 1
         const sc = Math.min((0.6 + r(6)) * big, (height * 0.3) / 2.4)
-        if (sc > 0.25) placeAt(variant ? k.stalagmite! : k.stalagmite2!, x, lo - 0.1, z, s.setScalar(sc), ice, rot)
+        if (sc > 0.25)
+          placeAt(variant ? k.stalagmite! : k.stalagmite2!, x, lo - 0.1, behind(sc, 0.9), s.setScalar(sc), ice, rot)
       } else if (kindOf === 'crystal') {
         const big = biome === 'crystal' ? 2 : biome === 'icecave' ? 1.5 : 1
         const sc = Math.min((0.7 + r(6) * 0.9) * big, (height * 0.35) / 2)
         const color =
           ice ?? (biome === 'glowcave' ? pick(GLOW_COLORS, r(5)) : pick(CRYSTAL_COLORS, r(5)))
         if (sc > 0.25) {
-          placeAt(variant ? k.crystal! : k.crystal2!, x, lo - 0.1, z, s.setScalar(sc), color, rot)
-          this.glowSpots.push({ x, y: lo + sc * 1.2, z, color })
+          const cz = behind(sc, 0.7)
+          placeAt(variant ? k.crystal! : k.crystal2!, x, lo - 0.1, cz, s.setScalar(sc), color, rot)
+          this.glowSpots.push({ x, y: lo + sc * 1.2, z: cz, color })
         }
       } else if (kindOf === 'mushroom' || kindOf === 'tuft') {
         const tuft = kindOf === 'tuft'
@@ -1610,7 +1615,7 @@ export class Environment {
     )
     this.wrecks.update(focus.x, focus.y, dt)
     this.clams.update(focus.x, dt)
-    this.springs.update(focus.x, dt)
+    this.springs.update(focus.x, dt, dist)
     this.hoards.update(focus.x, dt)
     this.updateRays(
       focus,
