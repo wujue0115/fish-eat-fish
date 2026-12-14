@@ -3004,6 +3004,7 @@ export class World {
       danger,
       floorBiome,
       sizeLimitAt(x, -y),
+      preySize(anchor),
     ] as const
     let species = -1
     this.spawnTemp = surfaceTemp(x)
@@ -3088,6 +3089,8 @@ export class World {
     danger = 1,
     floorBiome = biome,
     sizeLimit = Infinity,
+    /** 玩家吞起來有多大（身長乘上身形的胖瘦），判斷掠食者吃不吃得下玩家用。 */
+    playerBulk = playerSize,
     /** 只挑吃得下玩家的掠食者（大洋性的也能出現在特化的生態域）。 */
     onlyThreats = false,
     /** 離洞口多深（0..1）：越深處，沒有眼睛的洞穴生物越多，靠視覺的越少。 */
@@ -3112,7 +3115,8 @@ export class World {
             ((sp.habitat === 'cave' && biome !== 'wreckhold') || (d >= minD && d <= maxD))
           : sp.habitat !== 'cave' && d >= minD && d <= maxD && sp.minSize * 1.2 < room
       if (sp.spawnWeight > 0 && habitatOk && sp.habitat !== 'air') {
-        const rel = sp.size / playerSize
+        // 和玩家比的是吞起來的大小：一樣長的翻車魚對玩家來說吃不下，細長的鰻吃得下
+        const rel = (sp.size * girth(sp)) / playerSize
         // 太大的生物只在遠方和深海出現：超過這裡的上限就越來越少，到 1.25 倍就沒有
         const over = sp.size / sizeLimit
         const fits = over > 1 ? Math.max(0, 1 - (over - 1) / 0.25) : 1
@@ -3129,7 +3133,7 @@ export class World {
         if (sp.school) w *= clamp((1 / sp.size) ** 0.6, 0.3, 1)
         // 難度：出生點附近（danger 低）吃得下你的掠食者較少、小魚多；
         // 離出生點越遠、越深，危險的生物越多
-        const threat = eatsFish(sp) && sp.size * preyRatio(sp) >= playerSize
+        const threat = eatsFish(sp) && sp.size * preyRatio(sp) >= playerBulk
         if (onlyThreats && (!threat || sp.bottom)) w = 0
         if (threat) w *= lerp(0.1, 2.4, danger)
         else if (rel > 3) w *= lerp(0.5, 1.2, danger)
