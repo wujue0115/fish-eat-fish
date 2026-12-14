@@ -34,7 +34,7 @@ export const PHENOMENON_INFO: Readonly<
     name: '沙丁魚風暴',
     omen: '附近的小魚突然都朝同一個方向游……前方的海水在翻騰',
     start: '沙丁魚風暴！一大群小魚擠成一團，快去分一口',
-    where: '兩百五十公尺內的開闊水域，白天黑夜都可能',
+    where: '開闊水域水深 250 公尺內，體長達 2 公尺後可至 300 公尺',
   },
   spawning: {
     name: '珊瑚產卵',
@@ -57,7 +57,7 @@ export const PHENOMENON_INFO: Readonly<
   carcass: {
     name: '鯨落',
     omen: '上方有一大片陰影慢慢沉下來……',
-    start: '一具鯨魚的屍體沉到了附近，食腐動物都來了',
+    start: '跟著鯨體下潛，沉到海床時會引來食腐生物',
     where: '三百公尺以下的深海',
   },
   migration: {

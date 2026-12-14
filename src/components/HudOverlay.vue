@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
+import { routes, type Route } from '@/game/sim/expedition'
 import type { Game } from '@/game/Game'
 import { ZONES } from '@/game/sim/terrain'
 import { SPECIES } from '@/game/sim/species'
@@ -13,6 +14,11 @@ const props = defineProps<{ game: Game; isTouch: boolean }>()
 const store = useGameStore()
 const part = (id: HudPart) => partStyle(store.settings.layout, id)
 const sonar = useTemplateRef<HTMLCanvasElement>('sonar')
+const guideOpen = ref(false)
+function chooseRoute(route: Route) {
+  props.game.trackRoute(route)
+  guideOpen.value = false
+}
 const isDev = import.meta.env.DEV
 
 // 深度計用開根號的刻度：淺海分得細，最深的海溝也放得下
@@ -282,6 +288,36 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
 
     <!-- 上方中間：提示 -->
     <div class="center-stack" data-part="notices" :style="part('notices')">
+      <div
+        v-if="store.hud.size >= 2 && !store.editingLayout"
+        class="guide"
+        @pointerdown.stop
+        @touchstart.stop
+      >
+        <button
+          :aria-expanded="guideOpen"
+          aria-label="探索手冊"
+          @click.stop="guideOpen = !guideOpen"
+        >
+          <b>◇ {{ store.hud.route === 'off' ? '探索' : routes[store.hud.route ?? 'auto'] }}</b>
+          {{ store.hud.guide }} ▾
+        </button>
+        <div v-if="guideOpen" class="routes">
+          <strong>本局探索</strong><small>{{ store.hud.journal }}</small>
+          <small
+            >追蹤三處相隔 25 m 的線索，留在棲地等候傳說。伴游與石室可獲珍珠。選「巨獸」後，體長 3 m
+            起可衝刺撞擊大型掠食者尾部三次。</small
+          >
+          <button
+            v-for="(label, id) in routes"
+            :key="id"
+            :aria-pressed="store.hud.route === id"
+            @click.stop="chooseRoute(id)"
+          >
+            {{ label }}
+          </button>
+        </div>
+      </div>
       <!-- 調整介面時，沒有提示也要有東西可以拖 -->
       <div v-if="store.editingLayout" class="pill tip">
         <UiIcon name="compass" :size="16" />提示訊息會出現在這裡
@@ -640,6 +676,45 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
 }
 
 /* 上方中間的提示 */
+.guide {
+  pointer-events: auto;
+  text-align: center;
+  position: relative;
+  z-index: 3;
+}
+.guide button,
+.routes {
+  background: rgba(4, 28, 44, 0.92);
+  color: #e3fafb;
+  border: 1px solid #78ece952;
+  border-radius: 12px;
+  font: 600 13px/1.5 sans-serif;
+  cursor: pointer;
+  padding: 7px 10px;
+}
+.guide b,
+.routes button[aria-pressed='true'] {
+  color: #7cebd6;
+}
+.routes {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(250px, 75vw);
+  max-height: 54vh;
+  overflow-y: auto;
+  cursor: auto;
+}
+.routes small {
+  display: block;
+  margin: 6px;
+  line-height: 1.5;
+}
+.routes button {
+  margin: 2px;
+  min-width: 28%;
+}
 .center-stack {
   position: absolute;
   top: calc(18px + var(--safe-t));
@@ -978,6 +1053,10 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
   }
 }
 @media (max-width: 559px) {
+  .routes {
+    left: 0;
+    transform: none;
+  }
   .hud {
     grid-template-columns: minmax(0, 1fr) var(--radar-size);
   }

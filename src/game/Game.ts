@@ -6,6 +6,7 @@ import { clamp } from './sim/math'
 import { PLAYER_SPECIES, realLength, SPECIES } from './sim/species'
 import { clockText } from './sim/daylight'
 import { SNOW_TEMP, weatherName, type WeatherKind } from './sim/weather'
+import type { Route, Vault } from './sim/expedition'
 import { growthCapAt, threatOf } from './sim/threat'
 import {
   BIOME_NAMES,
@@ -82,6 +83,9 @@ const ITEM_SONAR: Readonly<Record<ItemKind, string>> = {
 const FIRST_VISIT_SCORE = 100
 
 export interface HudState {
+  journal?: string
+  guide?: string
+  route?: Route
   /** 在圖鑑集滿的生態域裡（專精加成）。 */
   mastery: boolean
   /** 這一局的形態與技能：技能名稱（沒有技能是空字串）、冷卻剩幾成（0 是好了）。 */
@@ -174,6 +178,7 @@ export interface MapData {
   home: { x: number; y: number }
   relics: readonly MapRelic[]
   /** 這一局看過自然奇景的地方。 */
+  vaults?: Vault[]
   wonders: readonly { x: number; y: number; kind: PhenomenonKind }[]
 }
 
@@ -209,6 +214,7 @@ export interface GameHooks {
   /** 撞開了海底的巨蚌。 */
   onClam?(): void
   /** 打開了洞窟深處的寶藏，裡面有幾顆珍珠。 */
+  onExpedition?(pearls: number, label: string): void
   onHoard?(pearls: number): void
   /** 撿到永久道具（赤心珊瑚、海流結晶）。 */
   onVital?(kind: VitalKind): void
@@ -250,6 +256,14 @@ export interface RunSave {
   /** 這一局撞開過的巨蚌。 */
   clamsTaken?: number[]
   /** 這一局打開過的洞窟寶藏。 */
+  expedition?: {
+    seen: Vault[]
+    opened: number[]
+    taken: number[]
+    studied: string[]
+    clues: [string, { x: number; y: number }[]][]
+    route: Route
+  }
   hoardsTaken?: number[]
   legends?: string[]
   wonders?: { x: number; y: number; kind: PhenomenonKind }[]
@@ -357,10 +371,7 @@ const EERIE_TEXT: Record<Exclude<EerieKind, 'heartbeat'>, readonly ((side: strin
     () => '好像有什麼在耳邊低語……回頭卻什麼都沒有',
     (side) => `${side}的黑暗裡，有聽不懂的細碎聲音`,
   ],
-  moan: [
-    () => '洞穴深處傳來一聲很長、很長的低鳴',
-    () => '整個洞好像在呻吟，水都跟著震了一下',
-  ],
+  moan: [() => '洞穴深處傳來一聲很長、很長的低鳴', () => '整個洞好像在呻吟，水都跟著震了一下'],
   scrape: [
     (side) => `有什麼東西刮過岩石，從${side}慢慢拖過去`,
     () => '岩石摩擦的聲音……是什麼在通道裡爬？',
@@ -595,6 +606,16 @@ export class Game {
     for (const id of save.relicsTaken ?? []) this.world.relicsTaken.add(id)
     for (const id of save.chestsTaken ?? []) this.world.chestsTaken.add(id)
     for (const id of save.clamsTaken ?? []) this.world.clamsTaken.add(id)
+    if (save.expedition) {
+      const e = this.world.expedition,
+        saved = save.expedition
+      e.seen = new Map(saved.seen.map((s) => [s.id, s]))
+      e.opened = new Set(saved.opened)
+      e.taken = new Set(saved.taken)
+      e.studied = new Set(saved.studied)
+      e.clues = new Map(saved.clues)
+      e.route = saved.route
+    }
     for (const id of save.hoardsTaken ?? []) this.world.hoardsTaken.add(id)
     for (const id of save.vitalsTaken ?? []) this.world.vitalsTaken.add(id)
     for (const k of save.legends ?? []) this.world.legendsMet.add(k)
@@ -639,6 +660,14 @@ export class Game {
       relicsSeen: [...this.relicsSeen.values()],
       chestsTaken: [...this.world.chestsTaken],
       clamsTaken: [...this.world.clamsTaken],
+      expedition: {
+        seen: [...this.world.expedition.seen.values()],
+        opened: [...this.world.expedition.opened],
+        taken: [...this.world.expedition.taken],
+        studied: [...this.world.expedition.studied],
+        clues: [...this.world.expedition.clues].map(([key, points]) => [key, [...points]]),
+        route: this.world.expedition.route,
+      },
       hoardsTaken: [...this.world.hoardsTaken],
       vitalsTaken: [...this.world.vitalsTaken],
       legends: [...this.world.legendsMet],
@@ -661,6 +690,8 @@ export class Game {
     this.revealedAt.x = this.revealedAt.y = Infinity
     this.relicsSeen.clear()
     this.wonders = []
+    this.exploreTipIn = 20
+    this.stuckFor = 0
     this.relicTipFor = -1
     this.chestTipFor = -1
     this.clamTipped = false
@@ -763,6 +794,9 @@ export class Game {
       cell: EXPLORE_CELL,
       player: { x: f?.x ?? SPAWN_POINT.x, y: f?.y ?? SPAWN_POINT.y },
       home: { x: SPAWN_POINT.x, y: SPAWN_POINT.y },
+      vaults: [...this.world.expedition.seen.values()].filter(
+        (s) => !this.world.expedition.taken.has(s.id),
+      ),
       relics: [...this.relicsSeen.values()],
       wonders: this.wonders,
     }
@@ -790,6 +824,10 @@ export class Game {
   /** 音效開關。 */
   setSfx(on: boolean): void {
     this.sfx.setEnabled(on)
+  }
+
+  trackRoute(route: Route): void {
+    this.world.expedition.route = route
   }
 
   setSonarCanvas(el: HTMLCanvasElement | null): void {
@@ -837,7 +875,8 @@ export class Game {
           if (ev.playerId === LOCAL_ID) {
             this.hooks.onNotice?.(HURT_TEXT[ev.kind](SPECIES[ev.sourceSpecies]?.name ?? '牠'), true)
             if (ev.kind === 'venom') this.sfx.poison()
-            else if (ev.kind === 'spike' || ev.kind === 'bump' || ev.kind === 'bite') this.sfx.hurt()
+            else if (ev.kind === 'spike' || ev.kind === 'bump' || ev.kind === 'bite')
+              this.sfx.hurt()
             else if (ev.kind === 'slime') this.sfx.slime()
             else if (ev.kind === 'punch') this.sfx.punch()
           }
@@ -847,6 +886,10 @@ export class Game {
         } else if (ev.type === 'dodge' && ev.playerId === LOCAL_ID) {
           this.hooks.onNotice?.('閃身！躲過了這一口')
           this.sfx.dash()
+        } else if (ev.type === 'expedition' && ev.playerId === LOCAL_ID) {
+          this.renderer.pickup(ev.x, ev.y, 'relic')
+          this.sfx.unlock()
+          this.hooks.onExpedition?.(ev.pearls, ev.label)
         } else if (ev.type === 'vital' && ev.playerId === LOCAL_ID) {
           this.renderer.pickup(ev.x, ev.y, 'relic')
           this.sfx.unlock()
@@ -970,11 +1013,12 @@ export class Game {
   private exploreTip(me: Fish, dt: number): void {
     this.exploreTipIn -= dt
     const depth = Math.max(0, -me.y)
-    // 剛到上限時還是照常長大（超過上限才越長越慢）：超過一成五、成長慢到剩兩成左右，
-    // 而且一直待在這種地方二十秒以上，才提示該換地方了
-    const stuck = !inCave(me.x, me.y) && me.size >= growthCapAt(me.x, depth) * STUCK_OVER
+    // 持續超過當地成長上限就提醒換獵場。
+    const mature = me.size >= 4
+    const stuck =
+      !inCave(me.x, me.y) && me.size >= growthCapAt(me.x, depth) * (mature ? 1.04 : STUCK_OVER)
     this.stuckFor = stuck ? this.stuckFor + dt : 0
-    if (this.exploreTipIn > 0 || this.stuckFor < STUCK_TIME) return
+    if (this.exploreTipIn > 0 || this.stuckFor < (mature ? 8 : STUCK_TIME)) return
     this.exploreTipIn = 90
     const deeper = -floorY(me.x) > depth + 60
     this.hooks.onTip?.(
@@ -1174,15 +1218,12 @@ export class Game {
     // 真的有東西：大你兩倍、吃得下你，在附近的黑暗裡
     if (this.lurkCd <= 0) {
       for (const f of this.world.fish) {
-        if (!f.alive || f === me || f.size < me.size * 2 || threatOf(f, me) !== 'eats-you')
-          continue
+        if (!f.alive || f === me || f.size < me.size * 2 || threatOf(f, me) !== 'eats-you') continue
         const d = Math.hypot(f.x - me.x, f.y - me.y)
         if (d < LURK_RANGE[0] || d > LURK_RANGE[1]) continue
         this.lurkCd = LURK_COOLDOWN
         this.sfx.eerie('heartbeat')
-        this.hooks.onTip?.(
-          `心跳越來越快……${f.x < me.x ? '左邊' : '右邊'}的黑暗裡，有個很大的東西`,
-        )
+        this.hooks.onTip?.(`心跳越來越快……${f.x < me.x ? '左邊' : '右邊'}的黑暗裡，有個很大的東西`)
         this.eerieIn = Math.max(this.eerieIn, 15)
         return
       }
@@ -1302,6 +1343,17 @@ export class Game {
     const form = formOf(this.loadout.form)
     const cd = form.cooldown * (me.mods?.cooldown ?? 1)
     this.hooks.onHud({
+      journal:
+        '奇景 ' +
+        new Set(this.wonders.map((w) => w.kind)).size +
+        ' · 石室 ' +
+        this.world.expedition.taken.size +
+        ' · 傳說 ' +
+        this.world.legendsMet.size +
+        ' · 伴游 ' +
+        this.world.expedition.studied.size,
+      guide: this.world.expedition.text,
+      route: this.world.expedition.route,
       mastery: this.world.players.get(LOCAL_ID)?.mastery ?? false,
       skill: form.skill ? SKILL_INFO[form.skill].name : '',
       skillCd: form.skill && cd > 0 ? clamp(me.cooldown / cd, 0, 1) : 0,

@@ -1,3 +1,4 @@
+import { VaultView } from './vaults'
 import * as THREE from 'three'
 import { boltX } from '../sim/weather'
 import { clamp, smoothstep } from '../sim/math'
@@ -192,6 +193,8 @@ const GROWN_ZOOM = 0.2
 export class GameRenderer {
   readonly renderer: THREE.WebGLRenderer
   readonly scene = new THREE.Scene()
+  private vaults = new VaultView(this.scene)
+  private whale = SPECIES.findIndex((s) => s.key === 'blue-whale')
   readonly camera = new THREE.PerspectiveCamera(BASE_FOV, 1, 0.15, 700)
   private readonly uniforms: StyleUniforms = { uTime: { value: 0 }, uDeep: { value: 0 } }
   private readonly env: Environment
@@ -446,6 +449,13 @@ export class GameRenderer {
     this.view.halfH = halfH
     this.env.wrecks.chestsTaken = world.chestsTaken
     this.env.wrecks.chestsOpen = world.chestsOpen
+    this.vaults.update(
+      world.expedition,
+      this.view.x,
+      this.view.y,
+      Math.max(halfW, halfH) * 1.3,
+      world.time,
+    )
     this.env.clams.taken = world.clamsTaken
     this.env.clams.opened = world.clamsOpen
     this.env.hoards.taken = world.hoardsTaken
@@ -602,6 +612,17 @@ export class GameRenderer {
       this.phases.set(f.id, p)
       sm.phase.setX(i, p)
     }
+    const fall = world.expedition.fall
+    if (fall && this.whale >= 0) {
+      const sm = this.meshFor(this.whale)
+      if (sm && sm.count < sm.capacity) {
+        const i = sm.count++
+        this.m.makeRotationY(Math.PI / 2).multiply(this.r.makeRotationZ(Math.PI))
+        this.m.scale(this.s.setScalar(32)).setPosition(fall.x, fall.y, -3)
+        sm.mesh.setMatrixAt(i, this.m)
+        sm.phase.setX(i, 0)
+      }
+    }
     for (const sm of this.allMeshes) {
       sm.mesh.count = sm.count
       sm.mask.count = sm.count
@@ -638,7 +659,8 @@ export class GameRenderer {
     // 看得到的範圍照 viewScale 平滑地跟著體型變大：魚在畫面上一直慢慢變大，
     // 不會在某個大小前後忽快忽慢（30 公分時和原本一樣）
     // 長到 30 公分以後鏡頭再慢慢拉近一些，到 2 公尺拉近兩成：長大了在畫面上看得出來變大
-    const g = viewScale(f.size) * startZoomOut(f.size) * (1 - GROWN_ZOOM * smoothstep(0.6, 4, f.size))
+    const g =
+      viewScale(f.size) * startZoomOut(f.size) * (1 - GROWN_ZOOM * smoothstep(0.6, 4, f.size))
     const needH = 4.76 * ZOOM * g
     const needW = (portrait ? 5.16 * PORTRAIT_ZOOM : 7.16) * ZOOM * g
     const targetDist = Math.max(needH / tanH, needW / (tanH * aspect))

@@ -687,6 +687,10 @@ export const useGameStore = defineStore('game', () => {
     openChest,
     openClam,
     openHoard,
+    rewardExpedition(n: number, label: string) {
+      earn(n)
+      showTip(label + ' · 獲得 ' + n + ' 顆珍珠')
+    },
     gainVital,
     recordWonder,
     recordLegend,

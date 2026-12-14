@@ -1,3 +1,4 @@
+import { Expedition, eligible } from './expedition'
 import { profileHalfHeight, snoutReach } from './bodyShape'
 import { dayPhase, daylight } from './daylight'
 import { lightningAt, STORM_DEPTH, weatherAt, type Weather } from './weather'
@@ -217,6 +218,7 @@ export const MASTERY_GROWTH = 1.1
 const MASTERY_ITEMS = 2
 
 export type WorldEvent =
+  | { type: 'expedition'; playerId: string; pearls: number; label: string; x: number; y: number }
   | {
       type: 'eat'
       eaterId: number
@@ -887,6 +889,15 @@ export function habitatAllows(sp: Species, x: number, y: number): boolean {
 }
 
 export class World {
+  readonly expedition = new Expedition()
+  rewardExplorer(f: Fish, pearls: number, label: string) {
+    if (f.playerId === null) return
+    const ps = this.players.get(f.playerId)
+    if (ps) ps.score += 250 * pearls
+    this.scatterItems('nutrient', 3, f.x, f.y, 8)
+    this.events.push({ type: 'expedition', playerId: f.playerId, pearls, label, x: f.x, y: f.y })
+  }
+
   readonly fish: Fish[] = []
   /** 海裡可以撿的道具。 */
   readonly items: Item[] = []
@@ -943,6 +954,7 @@ export class World {
   readonly legendsMet = new Set<string>()
   /** 下一次自然奇景的倒數（秒）與傳說生物的檢查倒數。 */
   private phenomenonTimer = PHENOMENON_FIRST
+  private reachedOpenSea = false
   private legendTimer = LEGEND_CHECK
   /** 已經出現預兆、幾秒後才發生的事。 */
   private pending:
@@ -1193,7 +1205,18 @@ export class World {
       f.stalkId = -1
     }
 
+    const fall = this.expedition.fall
+    if (fall) {
+      if (fall.y > fall.bottom) {
+        fall.y = Math.max(fall.bottom, fall.y - dt * 4)
+        if (fall.y === fall.bottom) {
+          fall.until = this.time + 75
+          this.feedScavengers(fall.x, fall.y, this.wonderAnchor()?.fish.size ?? 4)
+        }
+      } else if (this.time >= fall.until) this.expedition.fall = undefined
+    }
     this.rebuildGrid()
+    this.huntGiants()
     this.resolveEating(events)
     this.resolveContacts(events)
     this.pickItems(events)
@@ -1211,6 +1234,12 @@ export class World {
         // 每兩三分鐘到五分鐘一次；這次附近沒有合適的就晚一點再試
         this.rareTimer = this.rareEvent() ? 150 + this.rng() * 150 : 30
       }
+      const anchor = this.wonderAnchor()
+      if (anchor && anchor.fish.size >= 4 && !this.reachedOpenSea) {
+        this.reachedOpenSea = true
+        this.phenomenonTimer = Math.min(45, this.phenomenonTimer)
+      }
+      if (anchor) this.expedition.update(this, anchor.fish, 0.25)
       this.updateWonders()
     }
     return events
@@ -2314,7 +2343,8 @@ export class World {
       // 扭出來以後還放不下整個身體就繼續縮著（最多 SQUEEZE_MAX 秒）
       f.squeeze = Math.max(0, f.squeeze - dt)
       f.squeezeFor = (f.squeezeFor ?? 0) + dt
-      if (!f.squeeze && f.squeezeFor < SQUEEZE_MAX && this.fits(f.size, f.x, f.y) === 0) f.squeeze = dt
+      if (!f.squeeze && f.squeezeFor < SQUEEZE_MAX && this.fits(f.size, f.x, f.y) === 0)
+        f.squeeze = dt
       if (!f.squeeze) f.squeezeFor = 0
     }
     const push = Math.hypot(input.x, input.y)
@@ -2478,6 +2508,34 @@ export class World {
   /** 盯著的時候游到攻擊距離附近就停住（之前照常游過來）。 */
   private holdsStare(f: Fish, d: number): boolean {
     return d <= attackRange(f.size) * 1.2
+  }
+
+  // 只在追蹤巨獸時啟用。每次尾擊後要拉開距離，重新接近。
+  private huntGiants() {
+    const e = this.expedition
+    if (e.route !== 'giant') return
+    const f = this.wonderAnchor()?.fish
+    if (!f || f.size < 6 || !f.boosting || f.stun > 0) return
+    if (e.hunt && this.time - e.hunt.last < 2) return
+    for (const g of this.grid.query(f.x, f.y, f.size * 2, this.queryBuf)) {
+      if (!e.canHunt(f, g) || g.shield > 0) continue
+      const [hx, hy] = heading(g)
+      const [fx, fy] = heading(f)
+      if (fx * hx + fy * hy < 0.4 || (g.x - f.x) * hx + (g.y - f.y) * hy < g.size * 0.28) continue
+      if (!mouthTouches(f, g)) continue
+      const count = e.hunt?.id === g.id && this.time - e.hunt.last < 20 ? e.hunt.count + 1 : 1
+      e.hunt = { id: g.id, count, last: this.time }
+      f.vx = -hx * 5
+      f.vy = -hy * 5
+      g.vx += hx * 4
+      g.vy += hy * 4
+      if (count === 3) {
+        g.alive = false
+        e.hunt = undefined
+        this.rewardExplorer(f, 2, '狩獵成功 · ' + SPECIES[g.species]!.name)
+      }
+      break
+    }
   }
 
   private resolveEating(events: WorldEvent[]): void {
@@ -2689,7 +2747,9 @@ export class World {
       const grown = growSize(e.size, o.size)
       const over = Math.max(0, e.size / growthCapAt(e.x, Math.max(0, -e.y)) - 1)
       const mastery = this.players.get(e.playerId)?.mastery ? MASTERY_GROWTH : 1
-      e.size += (grown - e.size) * Math.exp(-over * 10) * (e.mods?.growth ?? 1) * mastery
+      // 2～4 公尺之間平滑提高覓食回饋，仍受當地食物上限影響。
+      const bonus = 1 + 0.4 * smoothstep(4, 4.2, e.size) * (1 - smoothstep(8, 10, e.size))
+      e.size += (grown - e.size) * bonus * Math.exp(-over * 10) * (e.mods?.growth ?? 1) * mastery
     } else {
       // 吃飽了：好一陣子不再獵食（真的掠食者一天只獵幾次）
       e.targetId = -1
@@ -2889,7 +2949,8 @@ export class World {
     this.phenomenonTimer -= 0.25
     if (this.phenomenonTimer <= 0) {
       // 中後期的深海（DEEP_WONDERS 以下）比淺海常發生
-      const deep = (this.wonderAnchor()?.fish.y ?? 0) < -DEEP_WONDERS
+      const anchor = this.wonderAnchor()?.fish
+      const deep = !!anchor && (anchor.y < -DEEP_WONDERS || anchor.size >= 4)
       this.phenomenonTimer = this.omenPhenomenon()
         ? deep
           ? 120 + this.rng() * 90
@@ -2910,12 +2971,12 @@ export class World {
     const night = this.light < 0.5
     const floor = biomeAt(f.x)
     const kinds: PhenomenonKind[] = []
-    if (depth < 250) kinds.push('baitball')
+    if (depth < 250 || (f.size >= 4 && depth <= 300)) kinds.push('baitball')
     if (night && depth < 60 && ['reef', 'rocky', 'kelp', 'meadow'].includes(floor))
       kinds.push('spawning')
     if (night && depth < 200) kinds.push('bloom')
     if (floor === 'vents' && depth > 400) kinds.push('eruption')
-    if (depth > 300) kinds.push('carcass')
+    if (depth > 300 && !this.expedition.fall) kinds.push('carcass')
     if (night && depth > DEEP_WONDERS && depth < 1000) kinds.push('migration')
     if (depth > 500 && SNOW_FLOORS.has(floor)) kinds.push('snowfall')
     if (!kinds.length) return false
@@ -2933,6 +2994,7 @@ export class World {
       at: this.time + OMEN_LEAD,
       playerId: a.playerId,
     }
+    this.expedition.event = { kind, x, y, until: this.time + OMEN_LEAD }
     this.events.push({ type: 'omen', playerId: a.playerId, phenomenon: kind, x, y })
     return true
   }
@@ -3045,7 +3107,8 @@ export class World {
       if (prey >= 0)
         this.crowd(prey, 30 + Math.floor(this.rng() * 20), x, y, 4 + size * 3, size * 0.6)
       const hunter = this.pickNear(size, 1.1, 2.5, x - 8, depth, (sp) => sp.hunter && !sp.bottom)
-      if (hunter >= 0) this.crowd(hunter, 2 + Math.floor(this.rng() * 2), x - 8, y - 4, 6, size * 2.5)
+      if (hunter >= 0)
+        this.crowd(hunter, 2 + Math.floor(this.rng() * 2), x - 8, y - 4, 6, size * 2.5)
       this.scatterItems('glowalgae', 2, x, y, 16 + size * 4)
     } else if (kind === 'snowfall') {
       // 海底鋪滿有機碎屑：營養團撒得很開，底棲的小生物出來吃
@@ -3059,18 +3122,29 @@ export class World {
       this.scatterItems('bubbles', 6, x, y + 3, 14 + size * 3)
       this.scatterItems('nutrient', 2, x, y + 3, 14 + size * 3)
     } else {
-      this.scatterItems('nutrient', 4, x, y + 1, 14 + size * 3)
-      const scav = this.pickNear(
-        size,
-        0.1,
-        1.2,
+      this.expedition.fall = {
         x,
-        depth,
-        (sp) => sp.biomes?.includes('whalefall') ?? false,
-      )
-      if (scav >= 0) this.crowd(scav, 14, x, y + 2, 6 + size * 2, size)
+        y: Math.min(-8, Math.max(y + 48, a.y + 20)),
+        bottom: y,
+        until: Infinity,
+      }
     }
+    this.expedition.event = { kind, x, y, until: this.time + 40 }
     this.events.push({ type: 'phenomenon', playerId, kind, x, y })
+  }
+
+  private feedScavengers(x: number, y: number, size: number) {
+    const depth = -y
+    this.scatterItems('nutrient', 4, x, y + 1, 14 + size * 3)
+    const scav = this.pickNear(
+      size,
+      0.1,
+      1.2,
+      x,
+      depth,
+      (sp) => sp.biomes?.includes('whalefall') ?? false,
+    )
+    if (scav >= 0) this.crowd(scav, 14, x, y + 2, 6 + size * 2, size)
   }
 
   /** 玩家所在的地方、時間、體型都對了，就有機會讓一隻傳說生物發出預兆。 */
@@ -3078,14 +3152,10 @@ export class World {
     const a = this.wonderAnchor()
     if (!a) return false
     const f = a.fish
-    const here = biomeHere(f.x, f.y)
-    const len = f.size / 2
     for (const rule of LEGEND_RULES) {
-      if (this.legendsMet.has(rule.key)) continue
-      if (rule.lore && !this.loreComplete) continue
-      if (!rule.biomes.includes(here) || -f.y < rule.minDepth || len < rule.minLength) continue
-      if (rule.night && this.light >= 0.5) continue
-      if (this.rng() >= rule.chance) continue
+      if (!eligible(rule, f, this)) continue
+      if ((this.expedition.clues.get(rule.key)?.length ?? 0) < 3 && this.rng() >= rule.chance)
+        continue
       const species = SPECIES.findIndex((sp) => sp.key === rule.key)
       if (species < 0) continue
       this.pending = { what: 'legend', species, at: this.time + OMEN_LEAD, playerId: a.playerId }
