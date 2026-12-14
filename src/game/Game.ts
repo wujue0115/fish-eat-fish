@@ -396,24 +396,14 @@ const SONAR_CHEST = '#ffd76a'
 const STEP = 1 / 60
 
 /**
- * 長大的加成：每長 25 公分檢查一次（最多算到 30 公尺），血量和體力的上限照體長的
- * 對數提高：小時候長一點就加很多，越大每 25 公分加得越少。
- * 大型掠食者也是每大一倍咬重五成（見 bite.ts），所以被剛好吃得下你的魚咬一口，
- * 不管多大都大約扣兩三成；遇到大你好幾倍的還是一兩口就要命。
- *
- * | 體長 | 0.25 m | 0.5 m | 1 m | 2 m | 4 m | 8 m | 15 m | 30 m |
- * | 血量 | +40    | +63   | +93 | +127| +163| +202| +237 | +277 |
- * | 體力 | +25    | +40   | +58 | +79 | +102| +126| +148 | +173 |
+ * 長大的加成：每長 25 公分，血量上限 +15、體力上限 +10（最多算到 15 公尺）。
+ * 2 公尺是 +120 / +80，4 公尺 +240 / +160，15 公尺 +900 / +600。
  */
 const GROW_EVERY = 0.25
-const GROW_MAX_STEPS = 120
-const GROW_HP = 40
-const GROW_STAMINA = 25
+const GROW_MAX_STEPS = 60
+const GROW_HP = 15
+const GROW_STAMINA = 10
 
-/** 長過 steps 個 25 公分，上限一共多多少（per 是第一個 25 公分加的量）。 */
-function growBonus(steps: number, per: number): number {
-  return Math.round(per * Math.log2(1 + steps))
-}
 /** 超過這一帶成長上限的幾倍（成長已經明顯變慢），而且持續幾秒，才提示往別處去。 */
 const STUCK_OVER = 1.15
 const STUCK_TIME = 20
@@ -525,9 +515,9 @@ export class Game {
     const m = applyUpgrades(computeMods(form, perks), this.upgrades)
     m.maxHp += VITAL_STEP * this.vitality.heart
     m.maxStamina += VITAL_STEP * this.vitality.current
-    // 每長 25 公分，血量和體力的上限都提高（越大加得越少，見 growBonus）
-    m.maxHp += growBonus(this.growSteps, GROW_HP)
-    m.maxStamina += growBonus(this.growSteps, GROW_STAMINA)
+    // 每長 25 公分，血量和體力的上限各加固定的量
+    m.maxHp += GROW_HP * this.growSteps
+    m.maxStamina += GROW_STAMINA * this.growSteps
     return m
   }
 
@@ -1105,12 +1095,12 @@ export class Game {
     this.offerNow(need)
   }
 
-  /** 每長 25 公分：血量和體力的上限提高（越大加得越少），多出來的那一截直接補上。 */
+  /** 每長 25 公分：血量和體力的上限各加固定的量，多出來的那一截直接補上。 */
   private checkGrowth(me: Fish): void {
     const steps = growStepsOf(me.size)
     if (steps <= this.growSteps || !me.mods) return
-    const hp = growBonus(steps, GROW_HP) - growBonus(this.growSteps, GROW_HP)
-    const stamina = growBonus(steps, GROW_STAMINA) - growBonus(this.growSteps, GROW_STAMINA)
+    const hp = GROW_HP * (steps - this.growSteps)
+    const stamina = GROW_STAMINA * (steps - this.growSteps)
     this.growSteps = steps
     const next = this.mods(this.loadout.form, this.perks)
     me.hp = Math.min(1, (me.hp * me.mods.maxHp + hp) / next.maxHp)
