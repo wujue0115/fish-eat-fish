@@ -88,6 +88,24 @@ it('深海的垂直洄游和海雪暴會帶來一群生物和一團道具', () =
     player.size = 1
     w['startPhenomenon'](kind, x + 500, y, 'p')
     expect(w.fish.filter((f) => f.playerId === null).length, kind).toBeGreaterThan(3)
-    expect(w.items.length, kind).toBeGreaterThan(3)
+    expect(w.items.length, kind).toBeGreaterThan(0)
   }
+})
+
+it('自然奇景撒的道具不會擠成一堆，發光、加速的時間最多疊兩份', () => {
+  setMapSeed(0)
+  const w = new World(42, { targetPopulation: 0, targetItems: 0 })
+  const player = w.addPlayer('p', { x: 0, y: -8 })
+  player.size = 1
+  w['startPhenomenon']('bloom', 400, -20, 'p')
+  const items = w.items
+  expect(items.length).toBeGreaterThan(0)
+  expect(items.length).toBeLessThanOrEqual(6)
+  for (const a of items)
+    for (const b of items)
+      if (a !== b) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(4)
+  for (let i = 0; i < 10; i++) w['applyItem'](player, 'glowalgae')
+  const one = player.glowTime / 2
+  w['applyItem'](player, 'glowalgae')
+  expect(player.glowTime).toBeCloseTo(one * 2)
 })

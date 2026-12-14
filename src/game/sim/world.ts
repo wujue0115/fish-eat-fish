@@ -83,6 +83,15 @@ const PHENOMENON_FIRST = 120
 const LEGEND_CHECK = 20
 /** 預兆之後幾秒才發生。 */
 const OMEN_LEAD = 6
+/** 自然奇景撒出來的道具彼此至少隔這麼遠（公尺）。 */
+const ITEM_GAP = 4
+/** 有時間的道具效果（發光、加速、回體力）最多疊到幾份。 */
+const STACK_MAX = 2
+
+/** 再撿到一份 add 秒的效果：疊加上去，但最多 STACK_MAX 份。 */
+function stackTime(left: number, add: number): number {
+  return Math.max(left, Math.min(left + add, add * STACK_MAX))
+}
 /** 比這更深（公尺）是中後期的深海：自然奇景大約兩倍常見。 */
 const DEEP_WONDERS = 200
 /** 海雪暴落在這些深海海底。 */
@@ -2109,22 +2118,22 @@ export class World {
   private applyItem(f: Fish, kind: ItemKind): void {
     if (kind === 'nutrient') {
       // 不是一口氣回滿：之後十二秒持續回體力；再撿一個，時間疊加上去
-      f.vigor += VIGOR_TIME * (f.mods?.pickup ?? 1)
+      f.vigor = stackTime(f.vigor, VIGOR_TIME * (f.mods?.pickup ?? 1))
       f.hp = Math.min(1, f.hp + 0.25)
       // 只長一丁點（大約吃掉三成長小魚的一半），一樣受這片海的成長上限和體型限制
       const grown = growSize(f.size, f.size * 0.3)
       const over = Math.max(0, f.size / growthCapAt(f.x, Math.max(0, -f.y)) - 1)
       f.size += (grown - f.size) * Math.exp(-over * 10) * 0.5
     } else if (kind === 'bubbles') {
-      f.haste += HASTE_TIME * (f.mods?.pickup ?? 1)
+      f.haste = stackTime(f.haste, HASTE_TIME * (f.mods?.pickup ?? 1))
       f.stamina = Math.max(f.stamina, 0.6)
     } else if (kind === 'shell') {
       giveGuard(f)
     } else if (kind === 'air') {
       f.oxygen = 1
     } else {
-      // 時間可以疊加
-      f.glowTime += GLOW_TIME * (f.mods?.pickup ?? 1)
+      // 時間可以疊加，但最多兩份
+      f.glowTime = stackTime(f.glowTime, GLOW_TIME * (f.mods?.pickup ?? 1))
     }
   }
 
@@ -2810,14 +2819,18 @@ export class World {
     return true
   }
 
-  /** 在 (x, y) 附近撒一團道具。 */
+  /** 在 (x, y) 附近撒一團道具：彼此至少隔 ITEM_GAP，不會擠成一堆一口氣全吃到。 */
   private scatterItems(kind: ItemKind, n: number, x: number, y: number, r: number): void {
-    for (let i = 0; i < n; i++) {
+    let placed = 0
+    for (let tries = 0; placed < n && tries < n * 4; tries++) {
       const ix = x + (this.rng() - 0.5) * 2 * r
       const [lo, hi] = waterSpan(ix, y, span)
       if (hi - lo < 1.5) continue
       const iy = clamp(y + (this.rng() - 0.5) * r, lo + 0.6, hi - 0.6)
+      if (this.items.some((it) => it.alive && (it.x - ix) ** 2 + (it.y - iy) ** 2 < ITEM_GAP ** 2))
+        continue
       this.items.push({ id: this.nextItemId++, kind, x: ix, y: iy, alive: true })
+      placed++
     }
   }
 
@@ -2902,12 +2915,12 @@ export class World {
       const hunter = this.pickNear(size, 1.1, 2.5, x + 8, depth, (sp) => sp.hunter && !sp.bottom)
       if (hunter >= 0) this.crowd(hunter, 2 + Math.floor(this.rng() * 2), x + 8, y, 6, size * 2.5)
     } else if (kind === 'spawning') {
-      this.scatterItems('nutrient', 12, x, y, 10 + size * 3)
+      this.scatterItems('nutrient', 6, x, y, 16 + size * 4)
       const prey = this.pickNear(size, 0.15, 0.6, x, depth, (sp) => sp.school && !sp.hunter)
       if (prey >= 0) this.crowd(prey, 20, x, y, 4 + size * 3, size * 0.6)
     } else if (kind === 'bloom') {
-      this.scatterItems('glowalgae', 10, x, y, 12 + size * 3)
-      this.scatterItems('nutrient', 4, x, y, 12 + size * 3)
+      this.scatterItems('glowalgae', 4, x, y, 18 + size * 4)
+      this.scatterItems('nutrient', 2, x, y, 18 + size * 4)
     } else if (kind === 'migration') {
       // 一大群往上游的深海小魚，幾隻跟上來的掠食者，沿路掉下一些發光藻
       const prey = this.pickNear(size, 0.15, 0.6, x, depth, (sp) => sp.school && !sp.hunter)
@@ -2915,20 +2928,20 @@ export class World {
         this.crowd(prey, 30 + Math.floor(this.rng() * 20), x, y, 4 + size * 3, size * 0.6)
       const hunter = this.pickNear(size, 1.1, 2.5, x - 8, depth, (sp) => sp.hunter && !sp.bottom)
       if (hunter >= 0) this.crowd(hunter, 2 + Math.floor(this.rng() * 2), x - 8, y - 4, 6, size * 2.5)
-      this.scatterItems('glowalgae', 4, x, y, 10 + size * 3)
+      this.scatterItems('glowalgae', 2, x, y, 16 + size * 4)
     } else if (kind === 'snowfall') {
       // 海底鋪滿有機碎屑：營養團撒得很開，底棲的小生物出來吃
-      this.scatterItems('nutrient', 10, x, y, 14 + size * 3)
-      this.scatterItems('glowalgae', 3, x, y, 14 + size * 3)
+      this.scatterItems('nutrient', 5, x, y, 20 + size * 4)
+      this.scatterItems('glowalgae', 1, x, y, 20 + size * 4)
       // 很深的海底不一定有底棲的小生物：那就找其他不獵食的（水母之類）
       let grazer = this.pickNear(size, 0.1, 0.8, x, depth, (sp) => sp.bottom && !sp.hunter)
       if (grazer < 0) grazer = this.pickNear(size, 0.05, 0.8, x, depth, (sp) => !sp.hunter)
       if (grazer >= 0) this.crowd(grazer, 8, x, y, 10 + size * 2, size)
     } else if (kind === 'eruption') {
-      this.scatterItems('bubbles', 14, x, y + 3, 8 + size * 2)
-      this.scatterItems('nutrient', 3, x, y + 3, 8 + size * 2)
+      this.scatterItems('bubbles', 6, x, y + 3, 14 + size * 3)
+      this.scatterItems('nutrient', 2, x, y + 3, 14 + size * 3)
     } else {
-      this.scatterItems('nutrient', 8, x, y + 1, 8 + size * 2)
+      this.scatterItems('nutrient', 4, x, y + 1, 14 + size * 3)
       const scav = this.pickNear(
         size,
         0.1,
