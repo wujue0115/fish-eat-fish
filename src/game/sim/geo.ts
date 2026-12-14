@@ -1118,17 +1118,22 @@ function march(f: (y: number) => number, y: number, dir: 1 | -1, limit: number):
   return water
 }
 
-/** 在岩石裡：往上、往下找最近的水。 */
-function escape(f: (y: number) => number, y: number): number {
+/**
+ * 在岩石裡：往上、往下找最近的水。往下不低於 floor：岩體底下是海床，
+ * 距離場只看岩體時會把海床底下當成水，從那裡往上找邊界會一步跨過整塊岩體。
+ */
+function escape(f: (y: number) => number, y: number, floor = -Infinity): number {
   let up = y
   let down = y
   for (let i = 0; i < 300; i++) {
     const du = f(up)
     if (du > 0) return up
-    const dd = f(down)
-    if (dd > 0) return down
+    if (down > floor) {
+      const dd = f(down)
+      if (dd > 0) return down
+      down -= clamp(-dd * 0.7, 0.1, 4)
+    }
     up += clamp(-du * 0.7, 0.1, 4)
-    down -= clamp(-dd * 0.7, 0.1, 4)
   }
   return up
 }
@@ -1214,7 +1219,7 @@ export function geoSpan(x: number, y: number, out: [number, number]): boolean {
   if (out[1] < 0 && out[1] < top - 30) return true
   const f = (t: number) => outcropField(outs, x, t)
   let t = clamp(y, out[0], out[1])
-  if (f(t) <= 0) t = Math.min(escape(f, t), out[1])
+  if (f(t) <= 0) t = Math.min(escape(f, t, out[0]), out[1])
   const lo = march(f, t, -1, out[0])
   const hi = march(f, t, 1, out[1])
   out[0] = lo
