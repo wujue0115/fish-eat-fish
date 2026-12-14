@@ -717,6 +717,12 @@ export function growSize(size: number, preySize: number): number {
   return Math.cbrt(size ** 3 + preySize ** 3 * eff)
 }
 
+/** 超過當地門檻仍保留正常成長量的 15%，避免回到淺海時進度停滯。 */
+function localGrowthFactor(f: Fish): number {
+  const over = Math.max(0, f.size / growthCapAt(f.x, Math.max(0, -f.y)) - 1)
+  return Math.max(0.15, Math.exp(-over * 10))
+}
+
 /** 盯上玩家後，進入這個距離才全速追咬。 */
 export function attackRange(size: number): number {
   return 2 + size * 1.5
@@ -2205,8 +2211,7 @@ export class World {
       f.hp = Math.min(1, f.hp + 0.25)
       // 只長一丁點（大約吃掉三成長小魚的一半），一樣受這片海的成長上限和體型限制
       const grown = growSize(f.size, f.size * 0.3)
-      const over = Math.max(0, f.size / growthCapAt(f.x, Math.max(0, -f.y)) - 1)
-      f.size += (grown - f.size) * Math.exp(-over * 10) * 0.5
+      f.size += (grown - f.size) * localGrowthFactor(f) * 0.5
     } else if (kind === 'bubbles') {
       f.haste += HASTE_TIME * (f.mods?.pickup ?? 1)
       f.stamina = Math.max(f.stamina, 0.6)
@@ -2782,11 +2787,10 @@ export class World {
       }
       // 這一帶的食物養不起更大的魚：超過上限後長大的幅度急遽變小
       const grown = growSize(e.size, o.size)
-      const over = Math.max(0, e.size / growthCapAt(e.x, Math.max(0, -e.y)) - 1)
       const mastery = this.players.get(e.playerId)?.mastery ? MASTERY_GROWTH : 1
       // 2～4 公尺之間平滑提高覓食回饋，仍受當地食物上限影響。
       const bonus = 1 + 0.4 * smoothstep(4, 4.2, e.size) * (1 - smoothstep(8, 10, e.size))
-      e.size += (grown - e.size) * bonus * Math.exp(-over * 10) * (e.mods?.growth ?? 1) * mastery
+      e.size += (grown - e.size) * bonus * localGrowthFactor(e) * (e.mods?.growth ?? 1) * mastery
     } else {
       // 吃飽了：好一陣子不再獵食（真的掠食者一天只獵幾次）
       e.targetId = -1

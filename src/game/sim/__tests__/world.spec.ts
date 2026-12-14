@@ -58,6 +58,20 @@ describe('World', () => {
     expect(w.players.get('p1')!.score).toBeGreaterThan(0)
   })
 
+  it('2.30 m 回到淺海，吃掉 50 cm 的魚仍能累積下一公分的進度', () => {
+    const w = emptyWorld()
+    const p = w.addPlayer('p1')
+    p.shield = 0
+    p.size = 4.601
+    const prey = w.spawnFish(sardine, p.x + snoutReach(SPECIES[p.species]!) * p.size, p.y, 1)
+    prey.vx = prey.vy = 0
+    const events = w.step(1 / 60, new Map([['p1', { x: 1, y: 0, boost: false }]]))
+    expect(events.some((e) => e.type === 'eat' && e.preyId === prey.id)).toBe(true)
+    const progress = (p.size * 50 - 230) * 100
+    expect(progress).toBeGreaterThan(5.5)
+    expect(progress).toBeLessThan(6)
+  })
+
   it('吃不下比自己大的魚', () => {
     const w = emptyWorld()
     const p = w.addPlayer('p1')

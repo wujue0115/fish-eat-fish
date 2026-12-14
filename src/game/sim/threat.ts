@@ -139,8 +139,8 @@ export function sizeLimitAt(x: number, depth: number): number {
 }
 
 /**
- * 玩家在這裡最大長得到多大（遊戲單位）：這一帶的食物只養得起這麼大的魚，
- * 超過以後吃再多也幾乎長不大，得換到更外洋、更深的生態域。出生點約 0.52（26 公分）。
+ * 當地正常成長的體型門檻（遊戲單位），
+ * 超過後成長效率逐漸降至 15%。出生點約 0.52（26 公分）。
  */
 export function growthCapAt(x: number, depth: number): number {
   return sizeLimitAt(x, depth) * 0.65
