@@ -9,6 +9,7 @@ import { CETACEANS } from './fauna/cetaceans'
 import { CRUSTACEANS } from './fauna/crustaceans'
 import { DEEP_SEA } from './fauna/deep'
 import { DEEP_MORE } from './fauna/deepMore'
+import { DEEP_MID } from './fauna/deepMid'
 import { INVERTEBRATES } from './fauna/invertebrates'
 import { ELASMO } from './fauna/elasmo'
 import { LEGENDS } from './fauna/legends'
@@ -453,6 +454,7 @@ export const SPECIES: readonly Species[] = [
   ...CAVES_MORE,
   ...CAVE_HUNTERS,
   ...CAVE_GIANTS,
+  ...DEEP_MID,
 ].map(define)
 
 export function hasTrait(sp: Species, t: Trait): boolean {

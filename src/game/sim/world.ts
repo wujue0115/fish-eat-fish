@@ -473,14 +473,14 @@ const RICHNESS: Readonly<Record<Biome, number>> = {
   mangrove: 0.8,
   rocky: 0.7,
   meadow: 0.65,
-  coldcoral: 0.62,
-  vents: 0.62,
-  whalefall: 0.62,
+  coldcoral: 0.68,
+  vents: 0.68,
+  whalefall: 0.68,
   ice: 0.5,
-  seep: 0.52,
+  seep: 0.6,
   sargassum: 0.45,
   sand: 0.4,
-  sponge: 0.48,
+  sponge: 0.56,
   // 洞窟是一個個封閉的小生態系：洞穴生物擠在裡面，游進去要一直有東西看、有東西吃
   cave: 0.75,
   crystal: 0.6,
@@ -492,10 +492,10 @@ const RICHNESS: Readonly<Record<Biome, number>> = {
   glowcave: 0.8,
   wreckhold: 0.5,
   bluehole: 0.36,
-  slope: 0.36,
+  slope: 0.44,
   ocean: 0.25,
-  plain: 0.2,
-  hadal: 0.14,
+  plain: 0.28,
+  hadal: 0.2,
 }
 /** 深海裡的綠洲：靠化學能或鯨骨維生，不因為深就變少。 */
 const OASIS: ReadonlySet<Biome> = new Set(['vents', 'seep', 'whalefall', 'coldcoral', 'sponge'])
@@ -3230,6 +3230,12 @@ export class World {
         const tiny = sp.habitat === 'cave' ? 0.5 : 0.03
         w =
           fits * rarity * sp.spawnWeight * (rel < 0.12 ? tiny : rel < 0.9 ? 1.6 : rel < 3 ? 1 : 0.6)
+        // 中後期的深海：原本不是巴掌大的小魚就是巨鯨大魷，多放一些跟玩家差不多大的
+        // （0.4～2.5 倍：再長一點就吃得下的、勢均力敵的），少一點太小的
+        if (caveHeight <= 0) {
+          const mid = rel >= 0.4 && rel <= 2.5 ? 2.2 : rel < 0.3 ? 0.7 : 1
+          w *= lerp(1, mid, smoothstep(150, 300, depth))
+        }
         // 越大的群游物種，成群出現的機會越少（50 公分以下照常，1 m 剩六成多，3 m 剩三成多）
         if (sp.school) w *= clamp((1 / sp.size) ** 0.6, 0.3, 1)
         // 難度：出生點附近（danger 低）吃得下你的掠食者較少、小魚多；

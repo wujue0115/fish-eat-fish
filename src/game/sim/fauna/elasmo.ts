@@ -423,7 +423,7 @@ export const ELASMO: readonly Def[] = [
     bottom: true,
     hunter: true,
     w: 0.4,
-    biomes: ['slope', 'coldcoral'],
+    biomes: ['slope', 'coldcoral', 'seep', 'sponge'],
     color: 0x5a5050,
     belly: 0x7a7070,
     fin: 0x4a4040,

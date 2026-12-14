@@ -105,3 +105,19 @@ it('自然奇景撒的道具不會擠成一堆', () => {
     for (const b of items)
       if (a !== b) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(4)
 })
+
+it('中後期的深海有跟玩家差不多大的生物，不是只有小魚和巨獸', () => {
+  setMapSeed(0)
+  const w = new World(7, { targetPopulation: 0, targetItems: 0 })
+  const ps = 3
+  for (const [b, d, fd] of [['whalefall', 1200, 1500], ['sponge', 600, 800], ['vents', 1500, 1800]] as const) {
+    let mid = 0
+    const N = 600
+    for (let i = 0; i < N; i++) {
+      const k = w['pickSpecies'](d, ps, 0, b, Infinity, fd, 0.6, b, Infinity, ps)
+      const rel = SPECIES[k]!.size / ps
+      if (rel >= 0.4 && rel <= 2.5) mid++
+    }
+    expect(mid / N, b).toBeGreaterThan(0.3)
+  }
+})
