@@ -13,8 +13,9 @@ it('水母保留透光傘體和較實的口腕或櫛板', () => {
       low = Math.min(low, c.getW(i))
       high = Math.max(high, c.getW(i))
     }
-    expect(low, sp.key).toBeLessThan(0.5)
-    expect(high, sp.key).toBeGreaterThan(0.6)
+    expect(low, sp.key).toBeGreaterThan(0.45)
+    expect(low, sp.key).toBeLessThan(0.7)
+    expect(high, sp.key).toBeGreaterThan(0.9)
     g.dispose()
   }
 })

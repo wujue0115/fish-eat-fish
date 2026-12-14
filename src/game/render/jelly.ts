@@ -35,14 +35,14 @@ export function gelColors(g: THREE.BufferGeometry, sp: Species) {
   for (let i = 0; i < c.count; i++) {
     const alpha =
       limb.getX(i) === 1 || glow.getX(i) > 1
-        ? 0.8
+        ? 0.92
         : limb.getX(i) === 2
           ? 0.92
           : sp.body.variant === 'box'
-            ? 0.19
+            ? 0.54
             : sp.key === 'crystal-jelly'
-              ? 0.17
-              : 0.31
+              ? 0.48
+              : 0.65
     rgba.set([c.getX(i), c.getY(i), c.getZ(i), alpha], i * 4)
   }
   g.setAttribute('color', new THREE.BufferAttribute(rgba, 4))
