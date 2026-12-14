@@ -172,7 +172,6 @@ function createSpeciesMesh(
     fishMaskMaterial(u, isPlayer ? OUTLINE_PLAYER : OUTLINE_DARK, deepOutline, deform),
     capacity,
   )
-  if (sp.body.kind === 'jelly') mask.visible = false
   mask.instanceMatrix = mesh.instanceMatrix
   mask.frustumCulled = false
   mask.count = 0
