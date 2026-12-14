@@ -32,6 +32,11 @@ export interface Lobe {
   y: number
   rx: number
   ry: number
+  /**
+   * 礁丘頂上的那一團：底下留著岩簷。其他團的下半截直直往下接到海床，兩端不會是
+   * 懸空的尖角，底下也不會夾出越來越窄、魚會卡住的楔形縫。
+   */
+  cap?: boolean
 }
 
 export interface Outcrop {
@@ -170,6 +175,7 @@ function makeOutcrop(c: number): Outcrop | null {
         y: up ? top - tall * 0.3 : base + tall * (0.15 + t * 0.4),
         rx: up ? w * (1.05 + hk(1) * 0.25) : w * (0.55 + hk(1) * 0.3),
         ry: up ? tall * 0.32 : tall * 0.45,
+        cap: up,
       })
     } else {
       // 岩脊、海丘：沿著寬度排開，中間最高
@@ -230,7 +236,9 @@ function blendK(w: number, tall: number): number {
 }
 
 function ellipse(x: number, y: number, l: Lobe): number {
-  return (Math.hypot((x - l.x) / l.rx, (y - l.y) / l.ry) - 1) * Math.min(l.rx, l.ry)
+  // 中線以下（cap 以外）是直直往下的柱子：上半是圓頂，側面垂直接進海床
+  const dy = y < l.y && !l.cap ? 0 : (y - l.y) / l.ry
+  return (Math.hypot((x - l.x) / l.rx, dy) - 1) * Math.min(l.rx, l.ry)
 }
 
 /** 平滑的聯集：接縫是圓的。 */
