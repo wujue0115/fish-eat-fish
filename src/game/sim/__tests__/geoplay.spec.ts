@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { GeoRock } from '../../render/geoRock'
-import { geoOutcropsIn, rockSdf, systemsIn, type CaveSystem } from '../geo'
+import { geoOutcropsIn, rockSdf, systemAt, systemsIn, type CaveSystem } from '../geo'
 import { hoardsIn } from '../hoards'
 import { mulberry32 } from '../math'
 import { springsIn } from '../oxygen'
@@ -168,5 +168,42 @@ describe('新洞窟可以游', () => {
         for (let y = y0; y <= y0 + 48; y += 2) expect(rockSdf(x, y)).toBeLessThan(0)
     }
     expect(slabs).toBeGreaterThan(10)
+  })
+})
+
+describe('卡住的玩家會被救出來', () => {
+  it('存檔的位置落進岩體裡：一兩秒後搬到最近的水裡，而且游得動', () => {
+    setMapSeed(0)
+    const o = geoOutcropsIn(-20000, 20000).find((o) => o.top - o.base > 6 && !systemAt(o.x))!
+    const y = (o.base + o.top) / 2
+    expect(rockSdf(o.x, y)).toBeLessThan(0)
+    const w = new World(1, { targetPopulation: 0, targetItems: 0 })
+    const p = w.addPlayer('p', { x: o.x, y })
+    p.x = p.px = o.x
+    p.y = p.py = y
+    p.size = 1.2
+    p.shield = 99
+    for (let i = 0; i < 150; i++) w.step(1 / 60)
+    expect(rockSdf(p.x, p.y)).toBeGreaterThan(0)
+    expect(Math.hypot(p.x - o.x, p.y - y)).toBeLessThan(40)
+  })
+
+  it('只是頂著岩壁游不會被搬走', () => {
+    setMapSeed(0)
+    const o = geoOutcropsIn(-20000, 20000).find((o) => o.top - o.base > 6 && !systemAt(o.x))!
+    const w = new World(1, { targetPopulation: 0, targetItems: 0 })
+    const x = o.x0 - 5
+    const p = w.addPlayer('p', { x, y: -5 })
+    p.x = p.px = x
+    p.y = p.py = waterSpan(x, -5, [0, 0])[0] + 1
+    p.shield = 99
+    const input = new Map([['p', { x: 1, y: 0, boost: false }]])
+    let jumps = 0
+    for (let i = 0; i < 300; i++) {
+      const bx = p.x
+      w.step(1 / 60, input)
+      if (Math.abs(p.x - bx) > 2) jumps++
+    }
+    expect(jumps).toBe(0)
   })
 })

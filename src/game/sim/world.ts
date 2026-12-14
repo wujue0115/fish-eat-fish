@@ -138,6 +138,8 @@ export interface Fish {
   alive: boolean
   /** 上一步水平方向被岩壁擋住（AI 用來掉頭）。 */
   blocked: boolean
+  /** 玩家前後左右都動不了（卡在岩縫、地形改版後存檔落在岩石裡）已經幾秒。 */
+  stuckTime?: number
   /** 河豚的膨脹程度 0..1，與還要維持膨脹的秒數。 */
   puff: number
   puffTimer: number
@@ -438,6 +440,8 @@ const BOOST_MULTIPLIER = 1.6
 const TIRED_RECOVER = 0.3
 /** 魚能順著滑上去的最陡坡度（每往前一公尺升高幾公尺，約 68°），再陡就當作牆。 */
 const MAX_CLIMB = 2.5
+/** 玩家上下左右都動不了這麼多秒，就把牠搬到最近的水裡。 */
+const STUCK_RESCUE = 1.5
 /** 沒在衝刺時每秒回復的血量（約 25 秒回滿）。 */
 const HP_REGEN = 0.04
 /** 各種傷害扣的血量。 */
@@ -1148,7 +1152,10 @@ export class World {
     }
     for (const f of this.fish) {
       this.integrate(f, dt, events)
-      if (f.playerId !== null) continue
+      if (f.playerId !== null) {
+        this.unstick(f, dt)
+        continue
+      }
       const sp = SPECIES[f.species]!
       if (!sp.biomes && !sp.temp && sp.habitat !== 'cave') continue
       if (habitatAllows(sp, f.x, f.y) || !habitatAllows(sp, f.px, f.py)) continue
@@ -2267,6 +2274,51 @@ export class World {
     span[0] = lo + size * 0.25
     span[1] = cave ? hi - size * 0.3 : surfaceTop(size)
     return span[1] < span[0] ? 0 : cave ? 2 : 1
+  }
+
+  /**
+   * 玩家的魚上下左右都動不了：卡在岩縫裡，或地形改版後存檔的位置落進了岩石。
+   * 持續 STUCK_RESCUE 秒就把牠搬到最近一處放得下的水裡。
+   */
+  private unstick(f: Fish, dt: number): void {
+    if (!f.alive || f.y > -0.3 || !this.trapped(f.size, f.x, f.y)) {
+      f.stuckTime = 0
+      return
+    }
+    f.stuckTime = (f.stuckTime ?? 0) + dt
+    if (f.stuckTime < STUCK_RESCUE) return
+    f.stuckTime = 0
+    // 由近而遠一圈一圈找，同一圈先往上找
+    for (let r = 1; r <= 80; r += 1) {
+      const n = Math.max(8, Math.round(r * 2))
+      for (let k = 0; k < n; k++) {
+        const a = Math.PI / 2 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * ((2 * Math.PI) / n)
+        const x = f.x + Math.cos(a) * r
+        const y = f.y + Math.sin(a) * r
+        if (y > -0.5 || this.fits(f.size, x, y) === 0) continue
+        if (y < span[0] || y > span[1] || this.trapped(f.size, x, y)) continue
+        f.x = f.px = x
+        f.y = f.py = y
+        f.vx = f.vy = 0
+        return
+      }
+    }
+  }
+
+  /** 體型 size 的魚在 (x, y) 是不是上下左右都動不了。 */
+  private trapped(size: number, x: number, y: number): boolean {
+    if (this.fits(size, x, y) === 0) return true
+    // 上下還有空間
+    if (span[1] > y + 0.2 || span[0] < y - 0.2) return false
+    // 左右任一邊游得過去（地面沒有陡到變成牆，洞裡的洞頂也沒有壓下來）
+    const step = 0.6
+    for (const dir of [-1, 1]) {
+      const where = this.fits(size, x + dir * step, y)
+      if (where === 0) continue
+      const climb = step * MAX_CLIMB + 0.01
+      if (span[0] <= y + climb && (where === 1 || span[1] >= y - climb)) return false
+    }
+    return true
   }
 
   private integrate(f: Fish, dt: number, events: WorldEvent[]): void {
