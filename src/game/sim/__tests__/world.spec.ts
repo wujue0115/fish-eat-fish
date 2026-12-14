@@ -68,8 +68,8 @@ describe('World', () => {
     const events = w.step(1 / 60, new Map([['p1', { x: 1, y: 0, boost: false }]]))
     expect(events.some((e) => e.type === 'eat' && e.preyId === prey.id)).toBe(true)
     const progress = (p.size * 50 - 230) * 100
-    expect(progress).toBeGreaterThan(5.5)
-    expect(progress).toBeLessThan(6)
+    expect(progress).toBeGreaterThan(7)
+    expect(progress).toBeLessThan(8)
   })
 
   it('吃不下比自己大的魚', () => {

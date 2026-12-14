@@ -1,0 +1,27 @@
+import { lerp, smoothstep } from './math'
+
+// 每隔玩家體長 10% 的獵物對應的公分收益，在相鄰節點間線性插值。
+const GAINS_CM = [0, 0.02, 0.06, 0.15, 0.3, 0.5, 0.8, 1.2, 1.8, 2.5]
+
+/** 體長以遊戲單位表示，一公尺為兩單位。 */
+export function growSize(size: number, prey: number): number {
+  if (prey <= 0 || size <= 0) return size
+  const t = Math.min(9, (10 * prey) / size)
+  const i = Math.min(8, Math.floor(t))
+  const cm = lerp(GAINS_CM[i]!, GAINS_CM[i + 1]!, t - i)
+  const scale = 0.4 + 0.6 * smoothstep(0, 3, size) + 0.2 * smoothstep(8, 24, size)
+  return size + Math.max(0.003, cm * scale) / 50
+}
+
+/** 各節點間平滑降速，超過當地門檻四倍後維持三成收益。 */
+export function habitatFactor(size: number, cap: number): number {
+  const r = size / cap
+  return (
+    1 -
+    0.1 * smoothstep(1, 1.25, r) -
+    0.15 * smoothstep(1.25, 1.5, r) -
+    0.2 * smoothstep(1.5, 2, r) -
+    0.2 * smoothstep(2, 3, r) -
+    0.05 * smoothstep(3, 4, r)
+  )
+}

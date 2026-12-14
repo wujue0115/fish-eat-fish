@@ -1,3 +1,5 @@
+import { growSize, habitatFactor } from './growth'
+export { growSize } from './growth'
 import { Trawl, offshore, trawlLane } from './trawl'
 import { Expedition, eligible } from './expedition'
 import { profileHalfHeight, snoutReach } from './bodyShape'
@@ -706,21 +708,8 @@ function leapSpeed(size: number): number {
   return Math.sqrt(2 * airGravity(size) * leapHeight(size))
 }
 
-/**
- * 吃掉獵物後的新體長：依體積累加。吸收率最高 40%（獵物有自己四成長以上時）；
- * 獵物比自己小越多，吸收率越低（一成長的小魚只剩一成），大魚吞再多小魚也長得很慢。
- */
-export function growSize(size: number, preySize: number): number {
-  // 體型越大越難長：30 公分以下照常，之後吸收率隨體長急遽遞減（1 m 剩三分之一、3 m 剩一成多）
-  const big = Math.min(1, (0.6 / size) ** 0.9)
-  const eff = 0.4 * big * Math.min(1, preySize / (size * 0.4))
-  return Math.cbrt(size ** 3 + preySize ** 3 * eff)
-}
-
-/** 超過當地門檻仍保留正常成長量的 15%，避免回到淺海時進度停滯。 */
 function localGrowthFactor(f: Fish): number {
-  const over = Math.max(0, f.size / growthCapAt(f.x, Math.max(0, -f.y)) - 1)
-  return Math.max(0.15, Math.exp(-over * 10))
+  return habitatFactor(f.size, growthCapAt(f.x, Math.max(0, -f.y)))
 }
 
 /** 盯上玩家後，進入這個距離才全速追咬。 */
@@ -2785,12 +2774,10 @@ export class World {
         ps.score += Math.round(o.size ** 3 * 10 + 1)
         ps.kills++
       }
-      // 這一帶的食物養不起更大的魚：超過上限後長大的幅度急遽變小
+      // 超過當地體型門檻後逐步降低收益
       const grown = growSize(e.size, o.size)
       const mastery = this.players.get(e.playerId)?.mastery ? MASTERY_GROWTH : 1
-      // 2～4 公尺之間平滑提高覓食回饋，仍受當地食物上限影響。
-      const bonus = 1 + 0.4 * smoothstep(4, 4.2, e.size) * (1 - smoothstep(8, 10, e.size))
-      e.size += (grown - e.size) * bonus * localGrowthFactor(e) * (e.mods?.growth ?? 1) * mastery
+      e.size += (grown - e.size) * localGrowthFactor(e) * (e.mods?.growth ?? 1) * mastery
     } else {
       // 吃飽了：好一陣子不再獵食（真的掠食者一天只獵幾次）
       e.targetId = -1

@@ -140,7 +140,7 @@ export function sizeLimitAt(x: number, depth: number): number {
 
 /**
  * 當地正常成長的體型門檻（遊戲單位），
- * 超過後成長效率逐漸降至 15%。出生點約 0.52（26 公分）。
+ * 超過後成長效率逐漸降至 30%。出生點約 0.52（26 公分）。
  */
 export function growthCapAt(x: number, depth: number): number {
   return sizeLimitAt(x, depth) * 0.65
