@@ -62,6 +62,8 @@ export const OUTCROP_CELL = 160
 const SPAWN_CLEAR = 140
 /** 岩體頂端離海面至少這麼深（露出水面就是島了，先不做）。 */
 const SURFACE_CLEAR = 3
+/** 尖塔的頂離海面至少這麼深（公尺）。 */
+const PINNACLE_CLEAR = 10
 
 /** 每種生態域有岩體的機率。 */
 const OUTCROP_CHANCE: Partial<Record<Biome, number>> = {
@@ -137,8 +139,9 @@ function makeOutcrop(c: number): Outcrop | null {
       tall = 3 + h(4) * 6
       break
     case 'pinnacle':
-      w = 4 + h(3) * 5
-      tall = (shallow ? 12 : 25) + h(4) * (shallow ? 18 : 45)
+      w = 5 + h(3) * 5
+      // 不要細得像根針：最高大約是寬的三倍
+      tall = Math.min((shallow ? 10 : 25) + h(4) * (shallow ? 12 : 45), w * 3)
       break
     case 'knoll':
       w = 30 + h(3) * 50
@@ -149,7 +152,8 @@ function makeOutcrop(c: number): Outcrop | null {
   // 高度從中心的海床算起；斜坡上下坡那側另外補一塊「腳」，岩體才不會懸空或整個埋進上坡
   const base = bareSeabedY(x)
   const low = Math.min(bareSeabedY(x - w), base, bareSeabedY(x + w))
-  const top = Math.min(base + tall, -SURFACE_CLEAR)
+  // 尖塔的頂上要留得下大魚游過去（海面和塔尖之間不會卡住）
+  const top = Math.min(base + tall, kind === 'pinnacle' ? -PINNACLE_CLEAR : -SURFACE_CLEAR)
   tall = top - base
   if (tall < 2.5) return null
   // 幾個橢圓疊成的形狀：底部埋進海床；礁丘上寬下窄（像蘑菇），底下就有岩簷
@@ -159,13 +163,15 @@ function makeOutcrop(c: number): Outcrop | null {
     const t = n === 1 ? 0.5 : i / (n - 1)
     const hk = (k: number) => h(20 + i * 7 + k)
     if (kind === 'pinnacle') {
-      // 尖塔：一節一節往上縮
+      // 尖塔：一節一節往上縮，頂上是圓的，不是尖刺
       const ry = tall / n
+      const up = i === n - 1
       lobes.push({
-        x: x + (hk(0) - 0.5) * w * 0.4,
+        x: x + (hk(0) - 0.5) * w * 0.3,
         y: base + ry * (i + 0.5),
-        rx: w * lerp(1, 0.45, t) * (0.85 + hk(1) * 0.3),
+        rx: w * lerp(1, 0.65, t) * (0.9 + hk(1) * 0.2),
         ry: ry * 0.75,
+        cap: up,
       })
     } else if (kind === 'bommie') {
       // 頂上那一團最寬
