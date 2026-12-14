@@ -125,7 +125,7 @@ watchEffect((cleanup) => {
       <button v-if="besideSonar" type="button" class="row action" @click="editLayout">
         <UiIcon name="grid" :size="16" />
         <span>調整各元件的位置與大小</span>
-        <UiIcon name="chevron" :size="14" />
+        <UiIcon name="chevron" :size="14" class="go" />
       </button>
       <button type="button" class="row action" @click="resetLayout">
         <UiIcon name="refresh" :size="16" />
@@ -267,5 +267,9 @@ watchEffect((cleanup) => {
   font: inherit;
   font-size: 14px;
   text-align: left;
+}
+/* 進入另一個畫面，不是展開選單：箭頭朝右 */
+.go {
+  rotate: -90deg;
 }
 </style>
