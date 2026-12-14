@@ -467,14 +467,14 @@ const RICHNESS: Readonly<Record<Biome, number>> = {
   mangrove: 0.8,
   rocky: 0.7,
   meadow: 0.65,
-  coldcoral: 0.55,
-  vents: 0.55,
-  whalefall: 0.55,
+  coldcoral: 0.62,
+  vents: 0.62,
+  whalefall: 0.62,
   ice: 0.5,
-  seep: 0.45,
+  seep: 0.52,
   sargassum: 0.45,
   sand: 0.4,
-  sponge: 0.4,
+  sponge: 0.48,
   // 洞窟是一個個封閉的小生態系：洞穴生物擠在裡面，游進去要一直有東西看、有東西吃
   cave: 0.75,
   crystal: 0.6,
@@ -485,11 +485,11 @@ const RICHNESS: Readonly<Record<Biome, number>> = {
   seacave: 0.75,
   glowcave: 0.8,
   wreckhold: 0.5,
-  bluehole: 0.3,
-  slope: 0.3,
+  bluehole: 0.36,
+  slope: 0.36,
   ocean: 0.25,
-  plain: 0.15,
-  hadal: 0.1,
+  plain: 0.2,
+  hadal: 0.14,
 }
 /** 深海裡的綠洲：靠化學能或鯨骨維生，不因為深就變少。 */
 const OASIS: ReadonlySet<Biome> = new Set(['vents', 'seep', 'whalefall', 'coldcoral', 'sponge'])
@@ -508,7 +508,7 @@ export function richnessAt(x: number, y: number): number {
   const b = hi < 0 ? biome : nearFloor ? floor : biome
   const r = RICHNESS[b]
   // 洞窟裡住的是洞穴生物，不因為深就變少（和深海綠洲一樣）
-  return OASIS.has(b) || hi < 0 ? r : r * lerp(1, 0.35, smoothstep(150, 1200, depth))
+  return OASIS.has(b) || hi < 0 ? r : r * lerp(1, 0.45, smoothstep(150, 1200, depth))
 }
 
 /**
