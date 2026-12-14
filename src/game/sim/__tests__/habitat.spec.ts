@@ -1,3 +1,4 @@
+import { sizeLimitAt } from '../threat'
 import { expect, it } from 'vitest'
 import { PLAYER_SPECIES, SPECIES } from '../species'
 import { biomeAt, floorY, setMapSeed, waterBiomeAt, waterSpan } from '../terrain'
@@ -119,5 +120,23 @@ it('中後期的深海有跟玩家差不多大的生物，不是只有小魚和�
       if (rel >= 0.4 && rel <= 2.5) mid++
     }
     expect(mid / N, b).toBeGreaterThan(0.3)
+  }
+})
+
+it('新物種在實際海域有合適的棲息水深與溫度', () => {
+  setMapSeed(0)
+  for (const key of ['olive-sea-snake', 'two-spot-octopus']) {
+    const sp = SPECIES.find((s) => s.key === key)!
+    let found = false
+    for (let x = -80000; x < 80000 && !found; x += 10) {
+      const floor = waterSpan(x, 0, [0, 0])[0]
+      const y = sp.bottom ? floor + 1 : -5
+      const depth = sp.bottom ? -floor : -y
+      found =
+        y > floor && y < 0 &&
+        depth >= sp.minDepth && depth <= sp.maxDepth &&
+        sp.size < sizeLimitAt(x, -y) * 1.25 && habitatAllows(sp, x, y)
+    }
+    expect(found, key).toBe(true)
   }
 })

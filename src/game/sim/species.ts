@@ -1,3 +1,4 @@
+import { REEF_HUNTERS } from './fauna/reefHunters'
 import { BIRDS } from './fauna/birds'
 import { realMotion } from './motion'
 import { CAVES } from './fauna/caves'
@@ -455,6 +456,7 @@ export const SPECIES: readonly Species[] = [
   ...CAVE_HUNTERS,
   ...CAVE_GIANTS,
   ...DEEP_MID,
+  ...REEF_HUNTERS,
 ].map(define)
 
 export function hasTrait(sp: Species, t: Trait): boolean {
