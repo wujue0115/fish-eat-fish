@@ -6,10 +6,14 @@ import { World, wouldEat } from '../world'
 const key = (k: string) => SPECIES.findIndex((s) => s.key === k)
 
 describe('吃不吃得下看身形，不只看身長', () => {
-  it('又高又胖的魚吞起來比較大，細長的鰻比較好吞', () => {
-    expect(girth(SPECIES[key('sunfish')]!)).toBeGreaterThan(1.4)
-    expect(girth(SPECIES[key('batfish')]!)).toBeGreaterThan(1.4)
-    expect(girth(SPECIES[key('moray')]!)).toBeLessThan(0.8)
+  it('又高又胖的魚吞起來大一點，細長的鰻好吞一點，但主要還是看身長', () => {
+    expect(girth(SPECIES[key('sunfish')]!)).toBeGreaterThan(1.15)
+    expect(girth(SPECIES[key('batfish')]!)).toBeGreaterThan(1.15)
+    expect(girth(SPECIES[key('moray')]!)).toBeLessThan(0.92)
+    for (const sp of SPECIES) {
+      expect(girth(sp)).toBeGreaterThanOrEqual(0.85)
+      expect(girth(sp)).toBeLessThanOrEqual(1.3)
+    }
     expect(girth(SPECIES[key('great-white')]!)).toBeCloseTo(1, 1)
   })
 

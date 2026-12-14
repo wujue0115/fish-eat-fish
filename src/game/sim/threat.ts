@@ -21,18 +21,22 @@ export function eatsFish(sp: Species): boolean {
 /** 一般身形的半身高、半身寬（體長 1 的比例，所有物種的中位數附近）。 */
 const REF_HEIGHT = 0.14
 const REF_WIDTH = 0.1
+/** 身形最多讓獵物吞起來小到、大到身長的幾倍。 */
+const GIRTH_MIN = 0.85
+const GIRTH_MAX = 1.3
 
 const girthCache = new Map<Species, number>()
 
 /**
- * 身形讓牠「吞起來」比身長大多少倍：又高又胖的魚（翻車魚、蝙蝠魚、石斑）難吞，
- * 細長的鰻、海蛇好吞。身高比身寬重要：側扁的魚就算很薄，高度一樣卡在嘴裡。
+ * 身形讓牠「吞起來」比身長大多少倍：吃不吃得下主要看身長，身形只是小小修正。
+ * 又高又胖的魚（翻車魚、蝙蝠魚、石斑）難吞一點，細長的鰻、海蛇好吞一點；
+ * 身高比身寬重要：側扁的魚就算很薄，高度一樣卡在嘴裡。最多差到 0.85～1.3 倍。
  */
 export function girth(sp: Species): number {
   let g = girthCache.get(sp)
   if (g === undefined) {
     const shape = (2 * sp.body.height + sp.body.width) / (2 * REF_HEIGHT + REF_WIDTH)
-    g = Math.min(1.8, Math.max(0.6, Math.sqrt(shape)))
+    g = Math.min(GIRTH_MAX, Math.max(GIRTH_MIN, shape ** 0.25))
     girthCache.set(sp, g)
   }
   return g
