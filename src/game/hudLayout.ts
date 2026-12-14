@@ -3,11 +3,12 @@
  * 位置存的是從原本位置移動了多少（CSS 像素），換了螢幕大小時元件還是從各自的角落算起。
  */
 
-export type HudPart = 'status' | 'radar' | 'gauge' | 'notices' | 'actions'
+export type HudPart = 'status' | 'radar' | 'buttons' | 'gauge' | 'notices' | 'actions'
 
 export const HUD_PARTS: readonly { id: HudPart; name: string; origin: string }[] = [
   { id: 'status', name: '狀態面板', origin: 'top left' },
-  { id: 'radar', name: '雷達與按鈕', origin: 'top right' },
+  { id: 'radar', name: '雷達', origin: 'top right' },
+  { id: 'buttons', name: '地圖與設定', origin: 'top right' },
   { id: 'gauge', name: '深度計', origin: 'center left' },
   { id: 'notices', name: '提示訊息', origin: 'top center' },
   { id: 'actions', name: '技能按鈕', origin: 'bottom right' },

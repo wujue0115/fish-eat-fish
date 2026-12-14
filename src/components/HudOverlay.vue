@@ -252,9 +252,10 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
       </div>
     </section>
 
-    <!-- 右上：雷達 -->
-    <div class="radar-tools" data-part="radar" :style="part('radar')">
-      <canvas ref="sonar" class="sonar" /><slot />
+    <!-- 右上：雷達，旁邊是地圖、設定按鈕（兩個可以分開拖） -->
+    <div class="radar-tools">
+      <canvas ref="sonar" class="sonar" data-part="radar" :style="part('radar')" />
+      <div data-part="buttons" :style="part('buttons')"><slot /></div>
     </div>
 
     <!-- 左側：深度計 -->
