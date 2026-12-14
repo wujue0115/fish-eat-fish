@@ -15,6 +15,8 @@ import {
   mangroveAt,
   type Column,
   wreckAt,
+  wreckEdges,
+  wrecksIn,
   type WreckKind,
 } from '../sim/terrain'
 import { clipUnderwater, softGradient, type StyleUniforms } from './style'
@@ -250,19 +252,40 @@ const FRONT_LIFT = 0.3
 const FACE_ROWS = 6
 const CEIL_ROWS = 6
 
+/** 邊緣兩側各取一點，相隔這麼遠：開口和牆的邊緣近乎垂直。 */
+const EDGE_GAP = 0.03
+
+/**
+ * 這一段網格的取樣位置：每 STEP 一點；沉船的開口、艙壁這些地形突然改變的地方，
+ * 兩側再各補一點，畫出來的牆和開口才會和碰撞一致（不然窄門、樓梯口會被畫成封起來）。
+ */
+function sampleXs(x0: number): number[] {
+  const nx = Math.round(CHUNK / STEP)
+  const xs: number[] = []
+  for (let i = 0; i <= nx; i++) xs.push(x0 + i * STEP)
+  const x1 = x0 + nx * STEP
+  const extra: number[] = []
+  for (const w of wrecksIn(x0, x1))
+    for (const e of wreckEdges(w))
+      for (const x of [e - EDGE_GAP, e + EDGE_GAP]) if (x > x0 && x < x1) extra.push(x)
+  if (extra.length === 0) return xs
+  return [...xs, ...extra].sort((a, b) => a - b)
+}
+
 /**
  * 洞頂岩層：面向鏡頭的岩面、凹凸的洞頂底面，以及上面接著外側海床的頂面。
  * 這一段沒有洞窟就回傳 null。
  */
 function buildRoof(x0: number): THREE.BufferGeometry | null {
-  const nx = Math.round(CHUNK / STEP)
+  const xs = sampleXs(x0)
+  const nx = xs.length - 1
   const col: Column = newColumn()
   const top: number[] = []
   const ceil: number[] = []
   const roof: boolean[] = []
   let any = false
   for (let i = 0; i <= nx; i++) {
-    column(x0 + i * STEP, col)
+    column(xs[i]!, col)
     const has = hasRoof(col)
     any ||= has
     roof.push(has)
@@ -276,7 +299,7 @@ function buildRoof(x0: number): THREE.BufferGeometry | null {
   const idx: number[] = []
   const c = new THREE.Color()
   const B = CAVE_ROOF_BACK_Z
-  const x = (i: number) => x0 + i * STEP
+  const x = (i: number) => xs[i]!
 
   /** 一片 (nx + 1) × (rows + 1) 的網格，每片自己一組頂點，稜角才清楚。 */
   const grid = (
@@ -355,7 +378,8 @@ function buildRoof(x0: number): THREE.BufferGeometry | null {
  * 這一段沒有岩島就回傳 null。
  */
 function buildIsle(x0: number): THREE.BufferGeometry | null {
-  const nx = Math.round(CHUNK / STEP)
+  const xs = sampleXs(x0)
+  const nx = xs.length - 1
   const col: Column = newColumn()
   const isle: boolean[] = []
   const top: number[] = []
@@ -363,7 +387,7 @@ function buildIsle(x0: number): THREE.BufferGeometry | null {
   const back: number[] = []
   let any = false
   for (let i = 0; i <= nx; i++) {
-    const x = x0 + i * STEP
+    const x = xs[i]!
     column(x, col)
     isle.push(col.isle)
     any ||= col.isle
@@ -383,7 +407,7 @@ function buildIsle(x0: number): THREE.BufferGeometry | null {
   const colors: number[] = []
   const idx: number[] = []
   const c = new THREE.Color()
-  const xi = (i: number) => x0 + i * STEP
+  const xi = (i: number) => xs[i]!
   const grid = (
     rows: number,
     vert: (i: number, r: number) => [number, number, number],

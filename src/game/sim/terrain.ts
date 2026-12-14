@@ -1071,10 +1071,11 @@ function tryWreck(c: number, k: number, roll: number): WreckDef | null {
     if (cave && cave.x1 > x0 - 60 && cave.x0 < x1 + 60) return null
   }
 
-  const height = freighter ? 16 + h(3) * 4 : 10.5 + h(3) * 2
+  const height = freighter ? 16.7 + h(3) * 4 : 11.3 + h(3) * 2
   const hull = freighter ? 1.2 : 1
-  const deck = freighter ? 1 : 0.7
-  const tween = freighter ? 0.7 : 0.6
+  // 甲板都要有看得出來的厚度，不是一片薄板
+  const deck = freighter ? 1.2 : 0.9
+  const tween = freighter ? 1.2 : 1
   const upper = freighter ? 4 + h(4) * 0.8 : 3.6 + h(4) * 0.6
   const stern = freighter ? 7 : 5
   const castle = {
@@ -1221,6 +1222,20 @@ function wreckColumn(w: WreckDef, x: number, out: Column): Column {
   out.isleBottom = isle ? isleBottom : floor
   out.isleTop = isle ? isleTop : floor
   return out
+}
+
+/**
+ * 船艙地形突然改變的位置（x）：船尾內壁、艙壁兩面、甲板開口與樓梯口的兩緣、船頭斷口。
+ * 畫面的網格在這些地方多取樣，開口和牆的邊緣才會和碰撞切在同一個位置。
+ */
+export function wreckEdges(w: WreckDef): number[] {
+  const len = w.x1 - w.x0
+  const bowEnd = len - w.breach
+  const s: number[] = [w.stern + WRECK_WALL, bowEnd - 1, bowEnd]
+  for (const b of w.bulkheads) s.push(b.s - BULKHEAD_HALF, b.s + BULKHEAD_HALF)
+  for (const o of w.hatches) s.push(o.s - o.w, o.s + o.w)
+  for (const o of w.wells) s.push(o.s - o.w, o.s + o.w)
+  return s.map((v) => wreckX(w, v))
 }
 
 /** 沉船兩端往外再整平多遠（公尺）。 */
