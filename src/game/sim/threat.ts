@@ -1,6 +1,6 @@
 import { smoothstep } from './math'
 import { hasTrait, type Species, SPECIES } from './species'
-import { seabedY, SPAWN_POINT } from './terrain'
+import { type Biome, SPAWN_POINT, waterBiomeAt } from './terrain'
 import type { Fish } from './world'
 
 /**
@@ -80,27 +80,67 @@ export function dangerAt(x: number, depth: number): number {
 }
 
 /**
- * 這個地方出現的生物最大大概多大（物種的代表體型，遊戲單位）：出生點附近只有中小型的魚，
- * 離出生點越遠、越深，越大的生物才會出現。玩家長大後得往外、往下探索才找得到夠大的獵物。
- * 出生點約 0.8（40 公分）、一公里外約 4.7（2.3 公尺）、四五公里外或深海才有大鯨。
+ * 每個生態域養得起多大的生物（物種的代表體型，遊戲單位；玩家的成長上限是它的 0.65 倍，
+ * 換成公尺再乘 0.325）。淺海的珊瑚礁、紅樹林只有小魚，越外洋、越深越大。
+ */
+const BIOME_LIMIT: Readonly<Record<Biome, number>> = {
+  reef: 1.6, // 成長上限約 0.5 m
+  mangrove: 1.6,
+  sand: 2.4, // 約 0.8 m
+  meadow: 2.4,
+  rocky: 3.4, // 約 1.1 m
+  kelp: 3.4,
+  wreck: 3.4,
+  sargassum: 5, // 約 1.6 m
+  ice: 7, // 約 2.3 m
+  ocean: 8, // 約 2.6 m
+  bluehole: 8,
+  slope: 12, // 約 3.9 m
+  coldcoral: 12,
+  sponge: 12,
+  seep: 24, // 約 7.8 m
+  vents: 24,
+  plain: 26,
+  whalefall: 30, // 約 9.8 m
+  hadal: 46, // 約 15 m
+  // 洞窟（sizeLimitAt 看的是洞外的水域，這些只是讓表格完整）
+  cave: 3.4,
+  seacave: 3.4,
+  cavern: 4,
+  undersea: 5,
+  glowcave: 5,
+  wreckhold: 5,
+  crystal: 6,
+  lavatube: 6,
+  icecave: 6,
+}
+
+/** 表層兩百公尺內的水裡最大多大（和外洋藍水一樣），再往下每 40 公尺多 1。 */
+const WATER_LIMIT = 8
+
+function biomeLimit(x: number, depth: number): number {
+  return BIOME_LIMIT[waterBiomeAt(x, depth)]
+}
+
+/**
+ * 這個地方出現的生物最大大概多大（物種的代表體型，遊戲單位）：看生態域，
+ * 玩家長大後得換到更外洋、更深的生態域才找得到夠大的獵物。
+ * 生態域交界的前後幾十公尺取平均，不會一越界就突然變大。
+ * 出生點附近另外從 0.8（40 公分）慢慢放開，新手周圍不會一出生就有大魚。
  * 每一隻的實際體型也不會超過這裡上限的 1.25 倍。
  */
 export function sizeLimitAt(x: number, depth: number): number {
   const d = Math.max(0, Math.abs(x - SPAWN_POINT.x) - 150)
-  const open = 0.8 + d / 220 + Math.max(0, depth - 20) / 30
-  // 淺海的大陸棚（海床不到 150 公尺：紅樹林、海草床、沙地、岩礁、海藻林、沉船礁）
-  // 再遠也只養得起中型的魚，玩家在這裡大概長到一公尺出頭，要更大得往外洋、往深處去
-  // 過了陸棚邊緣（150～350 公尺）上限逐漸放開
-  const t = smoothstep(150, 350, -seabedY(x))
-  return t >= 1 ? open : Math.min(open, SHELF_LIMIT / (1 - t))
+  const near = 0.8 + d / 220
+  const here = (biomeLimit(x - 60, depth) + biomeLimit(x, depth) * 2 + biomeLimit(x + 60, depth)) / 4
+  // 深海的生態域在海底：上方的中層水裡還沒那麼大，越往下潛越接近海底的大小
+  const water = WATER_LIMIT + Math.max(0, depth - 200) / 40
+  return Math.min(near, here, water)
 }
-
-/** 淺海大陸棚上生物大小的上限（遊戲單位）：成長上限約 1.1 公尺，生物大多在 1.7 公尺以下。 */
-const SHELF_LIMIT = 3.4
 
 /**
  * 玩家在這裡最大長得到多大（遊戲單位）：這一帶的食物只養得起這麼大的魚，
- * 超過以後吃再多也幾乎長不大，得往更遠、更深的海去。出生點附近約 0.52（26 公分）。
+ * 超過以後吃再多也幾乎長不大，得換到更外洋、更深的生態域。出生點約 0.52（26 公分）。
  */
 export function growthCapAt(x: number, depth: number): number {
   return sizeLimitAt(x, depth) * 0.65
