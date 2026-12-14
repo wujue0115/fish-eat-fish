@@ -1,4 +1,4 @@
-import { growSize, habitatFactor } from './growth'
+import { growSize, habitatFactor, huntFactor, nutrientSize } from './growth'
 export { growSize } from './growth'
 import { Trawl, offshore, trawlLane } from './trawl'
 import { Expedition, eligible } from './expedition'
@@ -213,6 +213,8 @@ export interface PlayerState {
   form: FormId
   /** 正在一個圖鑑已經集滿的生態域裡（專精加成：游速、長大、道具）。 */
   mastery: boolean
+  schoolStreak: number
+  schoolUntil: number
 }
 
 /** 生態域專精的加成：游速、長大效率的倍率，與附近多放幾個道具。 */
@@ -1199,6 +1201,8 @@ export class World {
       alive: true,
       form,
       mastery: false,
+      schoolStreak: 0,
+      schoolUntil: 0,
     })
     return f
   }
@@ -2239,9 +2243,7 @@ export class World {
       // 不是一口氣回滿：之後十二秒持續回體力；再撿一個，時間疊加上去
       f.vigor += VIGOR_TIME * (f.mods?.pickup ?? 1)
       f.hp = Math.min(1, f.hp + 0.25)
-      // 只長一丁點（大約吃掉三成長小魚的一半），一樣受這片海的成長上限和體型限制
-      const grown = growSize(f.size, f.size * 0.3)
-      f.size += (grown - f.size) * localGrowthFactor(f) * 0.5
+      f.size += nutrientSize(f.size) * localGrowthFactor(f)
     } else if (kind === 'bubbles') {
       f.haste += HASTE_TIME * (f.mods?.pickup ?? 1)
       f.stamina = Math.max(f.stamina, 0.6)
@@ -2817,8 +2819,14 @@ export class World {
       }
       // 超過當地體型門檻後逐步降低收益
       const grown = growSize(e.size, o.size)
-      const mastery = this.players.get(e.playerId)?.mastery ? MASTERY_GROWTH : 1
-      e.size += (grown - e.size) * localGrowthFactor(e) * (e.mods?.growth ?? 1) * mastery
+      const mastery = ps?.mastery ? MASTERY_GROWTH : 1
+      const prey = SPECIES[o.species]!
+      if (ps) {
+        ps.schoolStreak = prey.school ? (this.time <= ps.schoolUntil ? ps.schoolStreak + 1 : 1) : 0
+        ps.schoolUntil = this.time + 3
+      }
+      const reward = huntFactor(eatsFish(prey), o.rare, ps?.schoolStreak ?? 0)
+      e.size += (grown - e.size) * localGrowthFactor(e) * (e.mods?.growth ?? 1) * mastery * reward
     } else {
       // 吃飽了：好一陣子不再獵食（真的掠食者一天只獵幾次）
       e.targetId = -1

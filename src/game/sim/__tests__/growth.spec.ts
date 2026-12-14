@@ -1,5 +1,12 @@
 import { expect, it } from 'vitest'
-import { lengthDisplay, growSize, habitatFactor } from '../growth'
+import {
+  bonusSize,
+  nutrientSize,
+  huntFactor,
+  lengthDisplay,
+  growSize,
+  habitatFactor,
+} from '../growth'
 
 it('中期各級獵物收益，越大越有價值', () => {
   const gains = [0, 0.02, 0.06, 0.15, 0.3, 0.5, 0.8, 1.2, 1.8, 2.5]
@@ -24,4 +31,19 @@ it('公分進度與體長同時跨級', () => {
   expect(lengthDisplay(0.999999)).toMatchObject({ value: '99', unit: 'cm', percent: 99.9 })
   expect(lengthDisplay(1)).toMatchObject({ value: '1.00', unit: 'm', percent: 0 })
   expect(lengthDisplay(2.30057)).toMatchObject({ value: '2.30', percent: 5.7 })
+})
+
+it('首吃、首訪及營養團依體長縮放', () => {
+  expect(bonusSize(0.2, 0.5) * 50).toBeCloseTo(0.05)
+  expect(bonusSize(4, 0.5) * 50).toBeCloseTo(0.5)
+  expect(bonusSize(4, 1) * 50).toBeCloseTo(1)
+  expect(nutrientSize(2) * 50).toBeCloseTo(0.2)
+  expect(nutrientSize(10) * 50).toBeCloseTo(0.5)
+})
+it('連吃第六隻封頂，稀有倍率優先於掠食者', () => {
+  expect(huntFactor(false, false, 1)).toBe(1)
+  expect(huntFactor(false, false, 6)).toBe(1.5)
+  expect(huntFactor(false, false, 10)).toBe(1.5)
+  expect(huntFactor(true, false, 0)).toBe(1.5)
+  expect(huntFactor(true, true, 0)).toBe(2)
 })

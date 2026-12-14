@@ -814,7 +814,7 @@ describe('道具', () => {
     expect(p).toBeDefined()
   })
 
-  it('碰到就撿起來生效：營養團只長一丁點', () => {
+  it('碰到就撿起來生效：幼魚按體長獲得營養團加成', () => {
     const w = emptyWorld()
     w.addPlayer('p1', { x: 2000, y: -30 })
     const me = w.playerFish('p1')!
@@ -828,8 +828,7 @@ describe('道具', () => {
     expect(me.stamina).toBeLessThan(0.2)
     expect(me.vigor).toBeGreaterThan(11)
     expect(me.size).toBeGreaterThan(before)
-    // 不到吃一條三成長小魚的一半
-    expect(me.size - before).toBeLessThan((growSize(before, before * 0.3) - before) * 0.51)
+    expect((me.size - before) * 50).toBeCloseTo(0.02, 6)
   })
 
   it('撿到氣穴，氧氣立刻補滿', () => {

@@ -37,3 +37,16 @@ export function lengthDisplay(metres: number) {
     cm,
   }
 }
+
+/** 圖鑑與營養團的固定收益，幼魚依體長縮小，到一公尺取得全額。 */
+export function bonusSize(size: number, cm: number): number {
+  return (Math.min(1, size / 2) * cm) / 50
+}
+
+export function nutrientSize(size: number): number {
+  return bonusSize(size, lerp(0.2, 0.5, smoothstep(2, 10, size)))
+}
+
+export function huntFactor(hunter: boolean, rare: boolean, streak: number): number {
+  return (rare ? 2 : hunter ? 1.5 : 1) * (1 + Math.min(5, Math.max(0, streak - 1)) * 0.1)
+}

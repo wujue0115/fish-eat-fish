@@ -587,12 +587,14 @@ export const useGameStore = defineStore('game', () => {
     return first
   }
 
-  function recordEat(species: number): void {
+  function recordEat(species: number): boolean {
     const sp = SPECIES[species]
-    if (!sp || species === PLAYER_SPECIES) return
+    if (!sp || species === PLAYER_SPECIES) return false
+    const first = !dex.eaten[sp.key]
     dex.eaten[sp.key] = (dex.eaten[sp.key] ?? 0) + 1
     saveDex()
     checkAchievements()
+    return first
   }
 
   function setHud(h: HudState): void {

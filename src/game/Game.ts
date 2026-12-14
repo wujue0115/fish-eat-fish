@@ -1,4 +1,4 @@
-import { habitatFactor } from './sim/growth'
+import { bonusSize, habitatFactor } from './sim/growth'
 import { Sfx, type EerieKind, type MoodName } from './audio'
 import type { ItemKind } from './sim/items'
 import { Controls } from './input/controls'
@@ -59,7 +59,7 @@ import { LEGEND_RULES } from './sim/legends'
 
 /** 撿到道具時的提示。 */
 const ITEM_NOTICE: Readonly<Record<ItemKind, string>> = {
-  nutrient: '吃到營養團：12 秒內持續回體力',
+  nutrient: '營養團加速成長，12 秒內持續回體力',
   bubbles: '順著氣泡串加速！',
   shell: '背上空貝殼：60 秒內可以擋下一次被咬，多撿幾個時間會疊加',
   glowalgae: '沾上發光藻：身邊亮起來，小魚會被光吸引游過來',
@@ -197,7 +197,7 @@ export interface GameHooks {
   /** 背著的空貝殼擋下了一次被咬。 */
   onGuard?(): void
   /** 玩家吃掉了某個魚種。 */
-  onEat?(species: number): void
+  onEat?(species: number): boolean
   /** 畫面上方的警告提示（被刺傷、中毒、麻痺）。 */
   /** hurt：受傷的提示（畫面邊緣閃紅光）。 */
   onNotice?(text: string, hurt?: boolean): void
@@ -867,8 +867,8 @@ export class Game {
             this.hooks.onDiscover?.(ev.preySpecies)
             this.sfx.unlock()
           }
-          this.hooks.onEat?.(ev.preySpecies)
           const f = this.world.playerFish(LOCAL_ID)
+          if (this.active && this.hooks.onEat?.(ev.preySpecies) && f) f.size += bonusSize(f.size, 0.5)
           if (SPECIES[ev.preySpecies]?.habitat === 'air') this.sfx.eatBird()
           else this.sfx.gulp(f ? ev.preySize / f.size : 0.5)
         } else if (ev.type === 'splash') {
@@ -1058,6 +1058,7 @@ export class Game {
       if (this.hooks.onEnterBiome?.(here)) {
         const ps = this.world.players.get(LOCAL_ID)
         if (ps) ps.score += FIRST_VISIT_SCORE
+        me.size += bonusSize(me.size, 1)
         me.shield = Math.max(me.shield, 4)
         this.sfx.unlock()
       }
@@ -1265,7 +1266,7 @@ export class Game {
     }
     if (!this.paused) this.caveDread(me, dt, dark >= DREAD_DARK && !BRIGHT_CAVES.has(biome))
     this.exploreTip(me, dt)
-    this.journey(me, dt)
+    if (!this.paused) this.journey(me, dt)
     this.weatherFx(me)
     // 每長大一公尺響一聲
     if (Math.floor(me.size) > Math.floor(this.lastSize)) this.sfx.grow()
