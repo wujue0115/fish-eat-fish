@@ -1,6 +1,6 @@
 import { smoothstep } from './math'
 import { hasTrait, type Species, SPECIES } from './species'
-import { SPAWN_POINT } from './terrain'
+import { seabedY, SPAWN_POINT } from './terrain'
 import type { Fish } from './world'
 
 /**
@@ -87,8 +87,16 @@ export function dangerAt(x: number, depth: number): number {
  */
 export function sizeLimitAt(x: number, depth: number): number {
   const d = Math.max(0, Math.abs(x - SPAWN_POINT.x) - 150)
-  return 0.8 + d / 220 + Math.max(0, depth - 20) / 30
+  const open = 0.8 + d / 220 + Math.max(0, depth - 20) / 30
+  // 淺海的大陸棚（海床不到 150 公尺：紅樹林、海草床、沙地、岩礁、海藻林、沉船礁）
+  // 再遠也只養得起中型的魚，玩家在這裡大概長到一公尺出頭，要更大得往外洋、往深處去
+  // 過了陸棚邊緣（150～350 公尺）上限逐漸放開
+  const t = smoothstep(150, 350, -seabedY(x))
+  return t >= 1 ? open : Math.min(open, SHELF_LIMIT / (1 - t))
 }
+
+/** 淺海大陸棚上生物大小的上限（遊戲單位）：成長上限約 1.1 公尺，生物大多在 1.7 公尺以下。 */
+const SHELF_LIMIT = 3.4
 
 /**
  * 玩家在這裡最大長得到多大（遊戲單位）：這一帶的食物只養得起這麼大的魚，
