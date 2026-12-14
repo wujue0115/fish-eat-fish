@@ -95,16 +95,23 @@ function rockMaterial(): THREE.MeshToonMaterial {
         '#include <common>',
         `#include <common>
         varying vec3 vRockPos;
+        // 不用 sin 的雜訊：世界座標到深處、遠處有好幾千，手機 GPU 算大數的 sin 精度不夠，
+        // 會亂跳成一顆顆彩色的點（燈光照到的地方特別明顯）；格子座標也先折回小範圍
         float rockHash(vec2 p) {
-          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+          vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+          p3 += dot(p3, p3.yzx + 33.33);
+          return fract((p3.x + p3.y) * p3.z);
+        }
+        float rockCell(vec2 i) {
+          return rockHash(mod(i, 256.0));
         }
         float rockNoise(vec2 p) {
           vec2 i = floor(p);
           vec2 f = fract(p);
           vec2 u = f * f * (3.0 - 2.0 * f);
           return mix(
-            mix(rockHash(i), rockHash(i + vec2(1.0, 0.0)), u.x),
-            mix(rockHash(i + vec2(0.0, 1.0)), rockHash(i + vec2(1.0, 1.0)), u.x),
+            mix(rockCell(i), rockCell(i + vec2(1.0, 0.0)), u.x),
+            mix(rockCell(i + vec2(0.0, 1.0)), rockCell(i + vec2(1.0, 1.0)), u.x),
             u.y
           );
         }`,
@@ -116,7 +123,7 @@ function rockMaterial(): THREE.MeshToonMaterial {
         vec3 rp = vRockPos;
         float rn = rockNoise(vec2(rp.x * 0.15 + rp.z * 0.1, rp.y * 0.2)) * 0.65
           + rockNoise(vec2(rp.x * 0.6, rp.y * 0.7 + rp.z * 0.3)) * 0.35;
-        diffuseColor.rgb *= 0.62 + rn * 0.76;`,
+        diffuseColor.rgb *= 0.62 + clamp(rn, 0.0, 1.0) * 0.76;`,
       )
   }
   mat.customProgramCacheKey = () => 'geo-rock'
