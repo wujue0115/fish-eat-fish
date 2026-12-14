@@ -1187,6 +1187,7 @@ export class World {
     for (const f of this.fish) {
       this.integrate(f, dt, events)
       if (f.playerId !== null) {
+        this.expedition.checkDoor(f)
         this.unstick(f, dt, inputs.get(f.playerId) ?? ZERO_INPUT)
         continue
       }
@@ -2434,6 +2435,13 @@ export class World {
         events.push({ type: 'splash', x: f.x, size: f.size, speed: Math.abs(f.vy) })
       return
     }
+    // 一步不能跨過整道薄牆。每一步仍從移動前所在的水層決定上下界。
+    const steps = Math.max(1, Math.ceil((Math.max(Math.abs(f.vx), Math.abs(f.vy)) * dt) / 0.4))
+    for (let i = 0; i < steps; i++) this.swimStep(f, sp, dt / steps, events)
+  }
+
+  private swimStep(f: Fish, sp: Species, dt: number, events: WorldEvent[]): void {
+    const oldY = f.y
     const nx = f.x + (f.vx + this.stormDrift(f, sp)) * dt
     // 掙扎扭動的時候身體縮得過比較窄的縫
     const body = f.squeeze ? f.size * SQUEEZE_BODY : f.size
@@ -2458,15 +2466,15 @@ export class World {
       f.vx = 0
       f.blocked = true
     }
-    f.y += f.vy * dt
     const here = this.fits(body, f.x, f.y)
+    f.y += f.vy * dt
     if (!here) {
       // 原地也放不下（洞頂往下壓）：寧可貼著地板
       span[1] = span[0]
     } else if (here === 1) {
       // 往上夠快就能衝出水面（玩家要衝刺、其他魚要全速往上衝），落回水面時也發出水花
       const top = span[1]
-      const wasAir = f.py > top
+      const wasAir = oldY > top
       const need =
         f.playerId !== null
           ? playerSpeed(f.size) * BREACH_FACTOR

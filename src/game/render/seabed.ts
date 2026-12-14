@@ -550,7 +550,9 @@ function buildFloorLine(x0: number): THREE.BufferGeometry {
     pos.push(x, y, 0.05, x, y, 0.05)
     side.push(-0.5, 0.5)
     column(x, col)
-    buried.push(!hasRoof(col) && waterSpan(x, -0.5, span)[0] > y + BURIED)
+    buried.push(
+      geoMouthFloor(x) !== null || (!hasRoof(col) && waterSpan(x, -0.5, span)[0] > y + BURIED),
+    )
   }
   for (let i = 0; i < n; i++) {
     if (buried[i] || buried[i + 1]) continue

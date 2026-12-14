@@ -24,7 +24,7 @@ import {
   inCave,
   waterSpan,
 } from '../sim/terrain'
-import { systemAt, type CaveSystem } from '../sim/geo'
+import { geoMouthFloor, systemAt, type CaveSystem } from '../sim/geo'
 import { Backdrop } from './backdrop'
 import {
   barrelSpongeGeometry,
@@ -493,6 +493,7 @@ export class Environment {
    * 沒有岩頂的入口凹地就不放（交給洞窟造景）。回傳 null 表示這裡不放。
    */
   private groundY(x: number, z: number): number | null {
+    if (z > -12 && geoMouthFloor(x) !== null) return null
     const c = column(x, this.col)
     if (c.cave && z > CAVE_ROOF_BACK_Z - 1.5) {
       if (!hasRoof(c) || z > CAVE_ROOF_FRONT_Z - 0.4) return null

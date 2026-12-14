@@ -1,4 +1,4 @@
-import { biomeHere, BIOME_NAMES, inCave, mapHash, waterSpan } from './terrain'
+import { biomeHere, BIOME_NAMES, inCave, mapHash, waterSpan, wrecksIn } from './terrain'
 import { growthCapAt } from './threat'
 import { LEGEND_RULES, type LegendRule } from './legends'
 import { hasTrait, SPECIES } from './species'
@@ -31,6 +31,7 @@ export function vaultsNear(x: number, r: number) {
   for (let id = Math.floor((x - r) / 320); id <= Math.floor((x + r) / 320); id++) {
     for (let i = 0; i < 12; i++) {
       const sx = id * 320 + 20 + mapHash(id, 1720 + i) * 280
+      if (wrecksIn(sx - 12, sx + 12).length) continue
       const y = waterSpan(sx, 0, span)[0]
       if (
         y > -16 ||
@@ -126,6 +127,28 @@ export class Expedition {
           nearest = dist
           this.destination = { rule, point }
         }
+      }
+    }
+  }
+
+  private doorX = Infinity
+  private doors: Vault[] = []
+  checkDoor(f: Fish) {
+    if (Math.abs(f.x - this.doorX) > 32) {
+      this.doorX = f.x
+      this.doors = vaultsNear(f.x, 64)
+    }
+    for (const s of this.doors) {
+      if (this.opened.has(s.id) || distance(f, s) > 5 + f.size * 0.25 || inCave(f.x, f.y)) continue
+      if (f.boosting && f.size >= s.length * 2) {
+        this.opened.add(s.id)
+        continue
+      }
+      // 貼著封門滑動，允許原本在門內的存檔游出去。
+      if (distance(f, s) < Math.hypot(f.px - s.x, f.py - s.y)) {
+        f.x = f.px
+        f.y = f.py
+        f.blocked = true
       }
     }
   }
