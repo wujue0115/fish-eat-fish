@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { SPECIES } from '../species'
 import { floorY, setMapSeed, setSpawnPoint, biomeAt, column, hasRoof } from '../terrain'
 import { formSpecies, FORMS } from '../forms'
-import { computeMods, offerPerks, PERK_MAX, PERKS, type PerkId } from '../perks'
+import {
+  restorePerkStage,
+  PERK_LENGTHS,
+  computeMods,
+  offerPerks,
+  PERK_MAX,
+  PERKS,
+  type PerkId,
+} from '../perks'
 import { findOrigin, ORIGINS } from '../origins'
 import { relicsIn } from '../relics'
 import { LEGEND_RULES } from '../legends'
@@ -288,4 +296,13 @@ describe('碰撞', () => {
     const { me, other } = bump(0.3)
     expect(other).toBeGreaterThan(me * 3)
   })
+})
+
+it('沿用舊天賦並跳過已超過的新增門檻，保留未選完的新版門檻', () => {
+  expect(PERK_LENGTHS[restorePerkStage(2.3, 3)]).toBe(3)
+  expect(PERK_LENGTHS[restorePerkStage(4.1, 4)]).toBe(5.5)
+  expect(PERK_LENGTHS[restorePerkStage(9, 5)]).toBe(10)
+  expect(PERK_LENGTHS[restorePerkStage(12.1, 6)]).toBe(13.5)
+  expect(PERK_LENGTHS[restorePerkStage(3.01, 3, 2)]).toBe(3)
+  expect(PERK_LENGTHS[restorePerkStage(3.01, 4, 2)]).toBe(4)
 })

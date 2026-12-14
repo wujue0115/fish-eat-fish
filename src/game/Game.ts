@@ -42,7 +42,7 @@ import {
   type PlayerInput,
 } from './sim/world'
 import { formOf, SKILL_INFO, type FormId, type Mods, type Skill } from './sim/forms'
-import { computeMods, offerPerks, PERK_LENGTHS, type PerkId } from './sim/perks'
+import { computeMods, offerPerks, restorePerkStage, PERK_LENGTHS, type PerkId } from './sim/perks'
 import { researchOf, type Research } from './meta'
 import { applyUpgrades, HEADSTART_SIZE, type SupplyId, type UpgradeLevels } from './shop'
 import { GLOW_TIME } from './sim/items'
@@ -244,6 +244,7 @@ export interface RunSave {
   perks?: PerkId[]
   /** 已經過了幾個天賦門檻、這一局還能重抽幾次。 */
   perkStage?: number
+  perkSchedule?: number
   rerolls?: number
   home?: { x: number; y: number }
   /** 舊存檔：只記了水平方向探索過的格子，存成 [起, 迄, 起, 迄……] 的區段。 */
@@ -592,7 +593,11 @@ export class Game {
     const home = save.home ?? { x: 0, y: -8 }
     setSpawnPoint(home.x, home.y)
     this.perks = [...(save.perks ?? [])]
-    this.perkStage = save.perkStage ?? this.perks.length
+    this.perkStage = restorePerkStage(
+      realLength(save.size),
+      save.perkStage ?? this.perks.length,
+      save.perkSchedule,
+    )
     this.growSteps = growStepsOf(save.size)
     this.rerolls = save.rerolls ?? 0
     this.offer = null
@@ -657,7 +662,9 @@ export class Game {
       mapSeed: getMapSeed(),
       form: this.loadout.form,
       perks: [...this.perks],
-      perkStage: this.perkStage,
+      perkSchedule: 2,
+      // 讀檔後重新開啟尚未選完的體長天賦。
+      perkStage: this.perkStage - (this.offer && this.offerLength > 0 ? 1 : 0),
       rerolls: this.rerolls,
       home: { x: SPAWN_POINT.x, y: SPAWN_POINT.y },
       exploredCells: packCells(this.explored),
@@ -868,7 +875,8 @@ export class Game {
             this.sfx.unlock()
           }
           const f = this.world.playerFish(LOCAL_ID)
-          if (this.active && this.hooks.onEat?.(ev.preySpecies) && f) f.size += bonusSize(f.size, 0.5)
+          if (this.active && this.hooks.onEat?.(ev.preySpecies) && f)
+            f.size += bonusSize(f.size, 0.5)
           if (SPECIES[ev.preySpecies]?.habitat === 'air') this.sfx.eatBird()
           else this.sfx.gulp(f ? ev.preySize / f.size : 0.5)
         } else if (ev.type === 'splash') {
