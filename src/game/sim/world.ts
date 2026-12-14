@@ -548,11 +548,52 @@ export function richnessAt(x: number, y: number): number {
  * 一群有幾隻（真實的魚群：小魚成群結隊，越大的魚群越小）；不群游的魚單獨出現。
  * 大型的群游魚（鮪、鯊、海豚）常常只有兩三隻，甚至落單。
  */
+function schoolRange(size: number): [number, number] {
+  return size <= 0.3 ? [7, 17] : size <= 1 ? [4, 8] : size <= 3 ? [2, 4] : [2, 3]
+}
+
 function groupSize(sp: Species, rng: () => number): number {
   if (!sp.school) return 1
   if (sp.size > 2 && rng() < Math.min(0.6, (sp.size - 2) * 0.15)) return 1
-  const [lo, hi] = sp.size <= 0.3 ? [7, 17] : sp.size <= 1 ? [4, 8] : sp.size <= 3 ? [2, 4] : [2, 3]
+  const [lo, hi] = schoolRange(sp.size)
   return lo + Math.floor(rng() * (hi - lo + 1))
+}
+
+// 依預期個體數平衡，而非每群都算一隻。僅調整已通過棲地篩選的物種。
+const TARGET_SHARES = [0.25, 0.25, 0.25, 0.1, 0.15]
+const EXPECTED_GROUP = SPECIES.map((sp) => {
+  if (!sp.school) return 1
+  const [lo, hi] = schoolRange(sp.size)
+  const solo = clamp((sp.size - 2) * 0.15, 0, 0.6)
+  return lerp((lo + hi) / 2, 1, solo)
+})
+
+function balancePrey(weights: number[], total: number, playerSize: number): number {
+  const mix = smoothstep(2, 4, playerSize)
+  const sums = [0, 0, 0, 0, 0]
+  const buckets: number[] = []
+  let individuals = 0
+  for (let i = 0; i < weights.length; i++) {
+    if (!weights[i]) continue
+    const sp = SPECIES[i]!
+    const r = (sp.size * girth(sp)) / playerSize
+    const b = r < 0.2 ? 0 : r < 0.4 ? 1 : r < 0.7 ? 2 : r < 0.9 ? 3 : 4
+    buckets[i] = b
+    const n = weights[i]! * EXPECTED_GROUP[i]!
+    sums[b] = sums[b]! + n
+    individuals += n
+  }
+  // 限制放大幅度，避免某區間只有極罕見物種時大量出現。
+  const scales = sums.map((n, i) =>
+    n ? lerp(1, Math.min(8, (individuals * TARGET_SHARES[i]!) / n), mix) : 1,
+  )
+  let adjusted = 0
+  for (let i = 0; i < weights.length; i++) {
+    if (!weights[i]) continue
+    weights[i] = weights[i]! * scales[buckets[i]!]!
+    adjusted += weights[i]!
+  }
+  return adjusted || total
 }
 
 const SPECIALIZED: ReadonlySet<Biome> = new Set([
@@ -3444,8 +3485,11 @@ export class World {
       total += w
     }
     if (total <= 0) return -1
+    if (playerSize > 2 && !onlyThreats && caveHeight <= 0)
+      total = balancePrey(weights, total, playerSize)
     let pick = this.rng() * total
     for (let i = 0; i < weights.length; i++) {
+      if (!weights[i]) continue
       pick -= weights[i]!
       if (pick <= 0) return i
     }
