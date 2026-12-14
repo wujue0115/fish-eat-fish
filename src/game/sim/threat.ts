@@ -18,12 +18,37 @@ export function eatsFish(sp: Species): boolean {
   return sp.hunter && !hasTrait(sp, 'filter')
 }
 
+/** 一般身形的半身高、半身寬（體長 1 的比例，所有物種的中位數附近）。 */
+const REF_HEIGHT = 0.14
+const REF_WIDTH = 0.1
+
+const girthCache = new Map<Species, number>()
+
+/**
+ * 身形讓牠「吞起來」比身長大多少倍：又高又胖的魚（翻車魚、蝙蝠魚、石斑）難吞，
+ * 細長的鰻、海蛇好吞。身高比身寬重要：側扁的魚就算很薄，高度一樣卡在嘴裡。
+ */
+export function girth(sp: Species): number {
+  let g = girthCache.get(sp)
+  if (g === undefined) {
+    const shape = (2 * sp.body.height + sp.body.width) / (2 * REF_HEIGHT + REF_WIDTH)
+    g = Math.min(1.8, Math.max(0.6, Math.sqrt(shape)))
+    girthCache.set(sp, g)
+  }
+  return g
+}
+
+/** 獵物吞起來的大小：身長乘上身形的胖瘦。吃不吃得下都拿這個跟掠食者的身長比。 */
+export function preySize(f: Fish): number {
+  return f.size * girth(SPECIES[f.species]!)
+}
+
 /** 掠食者吞得下的獵物最大是自己身長的幾倍（大嘴一口吞的吞得下跟自己一樣大的）。 */
 export function preyRatio(sp: Species): number {
   return hasTrait(sp, 'gulp') ? 1.05 : 0.8
 }
 
-/** 掠食者 f 吃得下體型 size 的魚（和 wouldEat 的比例一致，不看保護時間）。 */
+/** 掠食者 f 吃得下吞起來是 size 這麼大的魚（size 用 preySize 算；和 wouldEat 的比例一致，不看保護時間）。 */
 export function bigEnoughToEat(f: Fish, size: number): boolean {
   const sp = SPECIES[f.species]!
   if (sp.maxPreySize !== undefined && size > sp.maxPreySize) return false
@@ -33,10 +58,10 @@ export function bigEnoughToEat(f: Fish, size: number): boolean {
 export function threatOf(f: Fish, me: Fish | undefined): Threat {
   const sp = SPECIES[f.species]!
   const alive = !!me && me.alive
-  if (alive && bigEnoughToEat(f, me.size)) return 'eats-you'
+  if (alive && bigEnoughToEat(f, preySize(me))) return 'eats-you'
   if (hasTrait(sp, 'venom') || hasTrait(sp, 'puff')) return 'poison'
   if (eatsFish(sp)) return 'hunter'
-  if (alive && f.size <= me.size * 0.9) return 'prey'
+  if (alive && preySize(f) <= me.size * (me.mods?.mouth ?? 0.9)) return 'prey'
   return 'neutral'
 }
 

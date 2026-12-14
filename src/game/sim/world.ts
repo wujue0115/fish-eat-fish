@@ -1,7 +1,16 @@
 import { profileHalfHeight, snoutReach } from './bodyShape'
 import { dayPhase, daylight } from './daylight'
 import { lightningAt, STORM_DEPTH, weatherAt, type Weather } from './weather'
-import { bigEnoughToEat, dangerAt, eatsFish, growthCapAt, preyRatio, sizeLimitAt } from './threat'
+import {
+  bigEnoughToEat,
+  dangerAt,
+  eatsFish,
+  girth,
+  growthCapAt,
+  preyRatio,
+  preySize,
+  sizeLimitAt,
+} from './threat'
 import { clamp, hash2, lerp, mulberry32, smoothstep } from './math'
 import { hasTrait, PACE, PLAYER_SPECIES, sizeAt, SPECIES, type Species } from './species'
 import { SpatialHash } from './spatialHash'
@@ -717,15 +726,17 @@ export function wouldEat(eater: Fish, prey: Fish): boolean {
   if (prey.shield > 0 || eater.stun > 0) return false
   const ratio =
     eater.playerId !== null ? (eater.mods?.mouth ?? 0.9) : preyRatio(SPECIES[eater.species]!)
-  if (prey.size > eater.size * ratio) return false
+  // 看的是獵物吞起來有多大：又高又胖的魚比同樣長的細長魚難吞
+  const bulk = preySize(prey)
+  if (bulk > eater.size * ratio) return false
   // 海鳥的嘴和食道有限，只吃得下比自己小很多的魚
   const maxPrey = SPECIES[eater.species]!.maxPreySize
-  if (maxPrey !== undefined && prey.size > maxPrey) return false
+  if (maxPrey !== undefined && bulk > maxPrey) return false
   // 濾食性的魚只吃很小的東西
   if (
     eater.playerId === null &&
     hasTrait(SPECIES[eater.species]!, 'filter') &&
-    prey.size > eater.size * 0.08
+    bulk > eater.size * 0.08
   )
     return false
   // AI 不吃同類
@@ -1473,15 +1484,16 @@ export class World {
       const osp = SPECIES[o.species]!
       // 只怕真的吞得下自己的：體型差不多、嘴巴太小或濾食的大魚都不怕
       const mouth = o.playerId !== null ? (o.mods?.mouth ?? 0.9) : preyRatio(osp)
+      const bulk = f.size * girth(sp)
       const dangerous =
-        f.size <= o.size * mouth &&
+        bulk <= o.size * mouth &&
         (o.playerId !== null || osp.hunter) &&
-        (o.playerId !== null || !hasTrait(osp, 'filter') || f.size <= o.size * 0.08) &&
-        f.size <= (osp.maxPreySize ?? Infinity) &&
+        (o.playerId !== null || !hasTrait(osp, 'filter') || bulk <= o.size * 0.08) &&
+        bulk <= (osp.maxPreySize ?? Infinity) &&
         // 海鳥只威脅得到靠近水面、牠吞得下的魚
         (osp.habitat !== 'air' ||
           (f.y > -Math.min(osp.dive ?? 1, BIRD_DIVE_MAX) - 2 &&
-            f.size <= (osp.maxPreySize ?? Infinity)))
+            bulk <= (osp.maxPreySize ?? Infinity)))
       if (dangerous && (puffer || shocker) && f.stun <= 0) {
         // 天敵靠太近：河豚膨脹，電鰻放電
         const close = d < f.size * 2 + o.size
@@ -2365,7 +2377,7 @@ export class World {
    * 沒死的話 o 被甩開、短暫無敵；e 要重新盯住才會再撲上來。
    */
   private bite(e: Fish, o: Fish, events: WorldEvent[]): void {
-    const amount = biteDamage(SPECIES[e.species]!, e.size, o.size)
+    const amount = biteDamage(SPECIES[e.species]!, e.size, preySize(o))
     const lost = (amount * (o.mods?.armor ?? 1) * 100) / (o.mods?.maxHp ?? 100)
     if (o.hp - lost <= 0) {
       this.eat(e, o, events)
@@ -2464,7 +2476,7 @@ export class World {
           this.prick(p, o, events, 'venom')
           break
         }
-        if (bigEnoughToEat(o, p.size) && p.shield <= 0 && p.hurtTimer <= 0 && o.stun <= 0) {
+        if (bigEnoughToEat(o, preySize(p)) && p.shield <= 0 && p.hurtTimer <= 0 && o.stun <= 0) {
           this.prick(p, o, events, 'bump')
           break
         }
@@ -2650,7 +2662,7 @@ export class World {
     for (const { e } of order) {
       const species = SPECIES.findIndex((sp) => sp.key === e.key)
       const sp = SPECIES[species]
-      if (!sp || (eatsFish(sp) && sp.maxSize * preyRatio(sp) >= a.size)) continue
+      if (!sp || (eatsFish(sp) && sp.maxSize * preyRatio(sp) >= preySize(a))) continue
       // 稀有的大傢伙也要離開出生點一段距離才會出現，不會一開局就看到鯨鯊
       if (sp.size > sizeLimitAt(a.x, Math.max(0, -a.y)) * 3) continue
       const side = this.rng() < 0.5 ? -1 : 1
