@@ -395,11 +395,11 @@ const SONAR_RED = '#ff4a4a'
 const SONAR_CHEST = '#ffd76a'
 const STEP = 1 / 60
 
-/** 每長 25 公分，血量和體力的上限各小小提高一點（最多算到 15 公尺）。 */
+/** 每長 25 公分，血量和體力的上限各提高 10（最多算到 15 公尺）。 */
 const GROW_EVERY = 0.25
 const GROW_MAX_STEPS = 60
-const GROW_HP = 3
-const GROW_STAMINA = 2
+const GROW_HP = 10
+const GROW_STAMINA = 10
 /** 超過這一帶成長上限的幾倍（成長已經明顯變慢），而且持續幾秒，才提示往別處去。 */
 const STUCK_OVER = 1.15
 const STUCK_TIME = 20
@@ -1091,7 +1091,7 @@ export class Game {
     this.offerNow(need)
   }
 
-  /** 每長 25 公分：血量和體力的上限小小提高，多出來的那一截直接補上。 */
+  /** 每長 25 公分：血量和體力的上限各提高 10，多出來的那一截直接補上。 */
   private checkGrowth(me: Fish): void {
     const steps = growStepsOf(me.size)
     if (steps <= this.growSteps || !me.mods) return
