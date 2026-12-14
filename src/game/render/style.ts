@@ -90,6 +90,19 @@ function pulseBell(direction: number) {
 export const DEFORMS = {
   /** 魚：尾巴左右擺。 */
   wiggle: WIGGLE_GLSL,
+  serpentine: `
+   float bend=1.-smoothstep(-.5,.48,position.z);
+   float wave=aPhase*.85+position.z*11.;
+   transformed.x+=sin(wave)*(.018+.12*bend);
+   transformed.y+=cos(wave)*(.009+.061*bend);`,
+  oar: `
+   float crest=sin(position.z*46.+aPhase*2.3);
+   transformed.x+=.026*crest*aLimb+.024*sin(position.z*4.+aPhase*.44);
+   transformed.y+=.01*crest*aLimb;`,
+  seal: `
+   float tail=1.-smoothstep(-.51,.04,position.z);
+   transformed.x+=sin(aPhase*.68+position.z*5.)*tail*.13;
+   transformed.y+=cos(aPhase*.68+position.z*5.)*tail*.036+sin(aPhase*.6)*aLimb*.04;`,
   /** 鯨豚、比目魚：尾巴上下擺，鰭狀肢跟著上下划。 */
   undulate: `
   float tailW = clamp(-position.z * 1.6 + 0.2, 0.0, 1.0);
@@ -107,7 +120,7 @@ export const DEFORMS = {
   /** 企鵝、海龜：鰭狀肢上下划水，身體微微起伏。 */
   paddle: `
   float paddleO = max(abs(position.x) - 0.08, 0.0);
-  transformed.y += step(0.5, aLimb) * sin(aPhase * 0.7) * paddleO * 0.9;
+  transformed.y += aLimb * sin(aPhase * 0.7) * paddleO * 0.69;
   transformed.y += sin(aPhase * 0.35 - position.z * 3.0) * 0.008;`,
   /**
    * 海龜：鰭狀肢繞著肩膀（身體兩側 |x| = 0.2，藏在甲殼裡）轉動上下拍，
@@ -127,6 +140,12 @@ export const DEFORMS = {
   walk: `
   transformed.z += step(0.5, aLimb) * sin(aPhase * 1.1 + sign(position.x) * 1.57 + step(0.0, position.z) * 3.14) * 0.07 * max(-position.y, 0.0) * 5.0;`,
   /** 頭足類：腕足在身後波動拖曳，鰭沿著邊緣起伏。 */
+  octopus: `
+   float arm=smoothstep(.1,.72,-position.z);
+   float phase=aPhase*.58+position.x*6.+position.y*4.+position.z*8.;
+   transformed.y+=sin(phase)*.092*arm+aLimb*.024*sin(aPhase)*step(.1,position.z);
+   transformed.x+=cos(phase)*.082*arm;
+   transformed.z+=sin(phase*.73)*.036*arm;`,
   trail: `
   float armW = step(0.5, aLimb) * (1.0 - step(1.5, aLimb)) * (0.2 + max(-position.z - 0.05, 0.0) + max(-position.y - 0.15, 0.0));
   transformed.x += sin(aPhase * 0.8 - position.z * 6.0 + position.y * 4.0) * 0.045 * armW;

@@ -1,3 +1,4 @@
+import { ribbonType, ribbon } from './ribbon'
 import * as THREE from 'three'
 import {
   bodyBack,
@@ -693,6 +694,7 @@ export function buildSpeciesGeometry(
 ): THREE.BufferGeometry {
   switch (sp.body.kind ?? 'fish') {
     case 'fish':
+      if (ribbonType(sp)) return ribbon(sp)
       return buildFishGeometry(sp, opts)
     case 'bird':
       return buildBirdGeometry(sp)

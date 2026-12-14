@@ -36,10 +36,11 @@ export function buildCreatureGeometry(sp: Species): THREE.BufferGeometry {
       cetacean(sp, parts)
       break
     case 'seal':
-      seal(sp, parts)
+      if (b.variant) seal(sp, parts)
+      else swimmer(sp, parts)
       break
     case 'penguin':
-      penguin(sp, parts)
+      swimmer(sp, parts)
       break
     case 'mammal':
       mammal(sp, parts)
@@ -238,7 +239,7 @@ function seedOf(sp: Species): number {
 // ───────────────────────── 鯨豚、海牛 ─────────────────────────
 
 /** 從身體網格挖出鰭根，沿同一圈頂點長出鰭。根部和身體共用法線及動畫權重。 */
-function cetaceanFins(skin: THREE.BufferGeometry, color: THREE.Color) {
+function skinFins(skin: THREE.BufferGeometry, color: THREE.Color) {
   const segments = 20
   const positions = Array.from(skin.getAttribute('position').array)
   const colors = Array.from(skin.getAttribute('color').array)
@@ -366,7 +367,7 @@ function cetacean(sp: Species, parts: Parts): void {
   const rings = 48
   const skin = body(z0, 0.5, rings, headProfile, paint, 20)
   const ringAt = (u: number) => Math.round((Math.acos(1 - 2 * (zAt(u) - z0)) * rings) / Math.PI)
-  const fins = cetaceanFins(skin, col(sp.fin))
+  const fins = skinFins(skin, col(sp.fin))
   if (b.dorsal > 0) {
     const u = v === 'baleen' ? 0.31 : 0.46
     const h = b.dorsal
@@ -558,95 +559,168 @@ function seal(sp: Species, parts: Parts): void {
   }
 }
 
-// ───────────────────────── 企鵝 ─────────────────────────
-
-function penguin(sp: Species, parts: Parts): void {
-  const b = sp.body
-  const H = b.height
-  const W = b.width
-  const z0 = -0.46
-  const z1 = 0.4
-  const neck = 0.76
-  const headY = (u: number) => H * 0.12 * smoothstep(0.65, 1, u)
-  const profile = (u: number) => {
-    let s: number
-    if (u < 0.55) s = Math.pow(Math.sin(((u / 0.55) * Math.PI) / 2), 0.75)
-    else if (u < neck) s = 1 - 0.25 * smoothstep(0.55, neck, u)
-    else s = 0.75 * Math.sqrt(Math.max(0, 1 - ((u - neck) / (1 - neck)) ** 2))
-    return [W * s, H * s, H * s * 1.05, headY(u)] as const
+// 同一圈輪廓從腳端延伸到吻端，前後鰭沿身體的網格開口長出來。
+function swimmer(sp: Species, parts: Parts) {
+  const bird = sp.body.kind === 'penguin',
+    b = sp.body,
+    key = sp.key
+  const H = b.height * (bird ? 0.85 : 0.88),
+    W = b.width * 0.86
+  const royal = key === 'emperor-penguin' || key === 'king-penguin'
+  const leopard = key === 'leopard-seal'
+  const headZ = bird ? 0.5 - (b.beak ?? 0.12) : 0.5
+  const start = bird ? -0.45 : -0.35
+  const z = (u: number) => start + (headZ - start) * u
+  const lift = (u: number) => H * (bird ? 0.28 : 0.19) * smoothstep(0.62, 0.88, u)
+  const outline = bird
+    ? [0.02, 0.29, 0.52, 0.72, 0.87, 0.97, 1, 0.98, 0.9, 0.76, 0.59, 0.54, 0.61, 0.52, 0]
+    : [0.04, 0.32, 0.49, 0.68, 0.82, 0.94, 1, 0.99, 0.91, 0.78, 0.62, 0.53, 0.6, 0.47, 0]
+  const radius = (u: number) => {
+    const v = u * (outline.length - 1),
+      i = Math.min(outline.length - 2, Math.floor(v))
+    const at = (j: number) => outline[Math.max(0, Math.min(outline.length - 1, j))]!
+    const t = v - i
+    const a = at(i - 1),
+      b = at(i),
+      c = at(i + 1),
+      d = at(i + 2)
+    return b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * b - a - 3 * c + d)))
   }
-  const back = col(sp.color)
-  const belly = col(sp.belly)
-  const pat = col(b.patternColor ?? 0xf0b030)
-  const paint: Paint = (ux, uy, uz, c) => {
-    // 黑背白肚分得很清楚，頭是黑的
-    const head = uz > 0.3
-    c.copy(uy > -0.06 || (head && uy > -0.2) ? back : belly)
-    // 皇帝企鵝、國王企鵝脖子兩側的黃色斑
-    if (
-      b.pattern === 'saddle' &&
-      uz > 0.22 &&
-      uz < 0.36 &&
-      Math.abs(ux) > 0.18 &&
-      uy > -0.22 &&
-      uy < 0.12
+  const rings: [number, number, number, number, number][] = []
+  for (let i = 0; i <= 56; i++) {
+    const u = i / 56,
+      r = radius(u)
+    rings.push([lift(u), z(u), W * r, H * r, H * r * 0.95])
+  }
+  if (bird) {
+    rings.pop()
+    rings.push(
+      [lift(1), headZ, 0.033, 0.029, 0.026],
+      [lift(1) - 0.003, 0.46, 0.015, 0.013, 0.014],
+      [lift(1) - 0.012, 0.5, 0.001, 0.001, 0.001],
     )
-      c.lerp(pat, 0.9)
-    // 洪堡企鵝胸前的黑點
-    if (b.pattern === 'spots' && uy < -0.1 && patternAt(sp, ux, uy, uz)) c.lerp(back, 0.85)
   }
-  parts.push(finalize(body(z0, z1, 24, profile, paint, 18), null, 0, 1))
-  const zAt = (u: number) => z0 + (z1 - z0) * u
-  const hy = headY(1)
-  // 喙
-  const beak = b.beak ?? 0.12
-  parts.push(
-    finalize(
-      rod(v3(0, hy - H * 0.05, z1 - 0.03), v3(0, hy - H * 0.12, z1 + beak), H * 0.2, 0.004, 6),
-      b.pattern === 'saddle' ? back : pat,
-      0,
-      1,
-    ),
-  )
-  // 眼睛
-  const eu = 0.9
-  const [ew, eh] = profile(eu)
-  parts.push(...eyes(ew * 0.75, headY(eu) + eh * 0.3, zAt(eu), 0.012 + H * 0.06, 0x2a1a1a))
-  // 跳岩企鵝、長冠企鵝的黃色冠羽
-  if (b.crest) {
-    for (const s of [1, -1]) {
-      for (let i = 0; i < 3; i++) {
-        const from = v3(s * ew * 0.6, headY(eu) + eh * 0.6, zAt(eu) + 0.02 - i * 0.02)
-        const to = v3(
-          s * (ew * 0.9 + b.crest * 0.3),
-          from.y + b.crest * (0.4 - i * 0.08),
-          from.z - b.crest * 0.8,
-        )
-        parts.push(finalize(rod(from, to, 0.012, 0.003, 4), col(0xffd23a), 0))
-      }
+  const back = col(sp.color),
+    belly = col(sp.belly),
+    ink = col(b.patternColor ?? BLACK)
+  if (key === 'elephant-seal') {
+    for (let i = 51; i < 56; i++) {
+      const ring = rings[i]!
+      ring[3] += Math.sin(((i - 50) * Math.PI) / 6) * 0.039
+      ring[0] -= 0.024 * smoothstep(52, 55, i)
     }
   }
-  // 鰭狀肢
-  const limb = b.limb ?? 0.2
-  for (const s of [1, -1]) {
-    const root = v3(s * W * 0.85, H * 0.15, 0.14)
-    const tip = v3(s * (W * 0.85 + limb * 0.55), -H * 0.25, 0.14 - limb * 0.75)
-    parts.push(paddle(root, tip, limb * 0.3, 0.012, back))
+  const skin = tube(rings, () => {}, 20),
+    c = skin.getAttribute('color')
+  for (let i = 0; i < c.count; i++) {
+    const row = Math.floor(i / 20),
+      u = row / 56,
+      y = Math.sin(((i % 20) * Math.PI) / 10)
+    const tone = back.clone()
+    if (bird) {
+      if (y < 0.04 - 0.4 * smoothstep(0.63, 0.87, u) && u < 0.84) tone.copy(belly)
+      if (royal) {
+        const patch = Math.hypot((u - 0.777) / 0.077, (y + 0.12) / 0.6)
+        tone.lerp(ink, 1 - smoothstep(0.66, 1.12, patch))
+        if (u > 0.58 && u < 0.8 && y < -0.32) tone.lerp(ink, smoothstep(0.58, 0.8, u) * 0.9)
+      }
+      if (key === 'gentoo' && u > 0.81 && u < 0.89 && y > 0.17) tone.copy(belly)
+      if (key === 'chinstrap' && u > 0.76 && y < 0.3 && !(u > 0.817 && u < 0.85 && y < -0.3))
+        tone.copy(belly)
+      if (
+        key === 'humboldt-penguin' &&
+        ((u > 0.67 && u < 0.73 && y < 0.25) || (y < -0.1 && patternAt(sp, 0.3, y * 0.4, u - 0.5)))
+      )
+        tone.copy(back)
+      if (row >= 56) tone.copy(royal ? (y < 0 ? col(0xf78633) : back) : ink)
+    } else {
+      tone.lerp(belly, smoothstep(0.48, -0.78, y))
+      if (
+        b.pattern === 'spots' &&
+        patternAt(sp, Math.cos(((i % 20) * Math.PI) / 10) * 0.34, y * 0.45, u - 0.5)
+      )
+        tone.lerp(ink, 0.73)
+      if (key === 'harp-seal' && (u > 0.8 || Math.abs(y - 0.06 - 8 * (u - 0.46) ** 2) < 0.35))
+        tone.lerp(ink, 0.95)
+      if (u > 0.95 && y < 0.2) tone.lerp(belly, 0.58)
+    }
+    c.setXYZ(i, tone.r, tone.g, tone.b)
   }
-  // 腳與尾巴
-  const foot = col(0xe89a7a)
-  for (const s of [1, -1])
-    parts.push(
-      tri(
-        v3(s * W * 0.25, -H * 0.55, z0 + 0.08),
-        v3(s * W * 0.35, -H * 0.6, z0 - 0.1),
-        v3(s * W * 0.1, -H * 0.62, z0 - 0.08),
-        foot,
-      ),
+  const fins = skinFins(skin, col(sp.fin))
+  for (const side of [-1, 1]) {
+    const reach = bird ? 0.22 : leopard ? 0.2 : 0.135
+    fins.extend(
+      side === 1 ? 19 : 11,
+      35,
+      4,
+      (t, a, l) => {
+        const taper = Math.sqrt(1 - t * t)
+        return v3(
+          side * (W * 0.85 + reach * t),
+          lift(0.625) - H * 0.31 - reach * 0.37 * t + 0.021 * a * side * taper,
+          z(0.625) - reach * (0.45 * t + 0.46 * t * t) + 0.064 * l * taper,
+        )
+      },
+      true,
     )
-  parts.push(
-    finalize(rod(v3(0, H * 0.05, z0 + 0.04), v3(0, 0, z0 - 0.08), H * 0.25, 0.005, 6), back, 0, 1),
-  )
+    fins.extend(side === 1 ? 0 : 10, 3, 2, (t, a, l) => {
+      const width = Math.sin(Math.PI * t * 0.88)
+      return v3(
+        side * (W * 0.23 + t * (bird ? 0.05 : 0.087) + 0.029 * l * width),
+        a * side * (bird ? 0.014 : 0.047) * width - (bird ? 0.052 : 0.01) * t,
+        start + 0.045 - t * (bird ? 0.125 : 0.203) + l * 0.028 * width,
+      )
+    })
+  }
+  parts.push(fins.finish())
+  const eu = 0.88,
+    ew = W * radius(eu),
+    ey = lift(eu) + H * 0.13
+  parts.push(...eyes(ew * 0.94, ey, z(eu), bird ? 0.027 : 0.029, 0xfff6df))
+  if (bird && b.crest) {
+    for (const side of [-1, 1])
+      for (let k = 0; k < 3; k++)
+        parts.push(
+          finalize(
+            tendril(
+              [
+                v3(side * ew * 0.79, ey + 0.02, z(eu) + 0.02),
+                v3(side * ew, ey + 0.052, z(eu) - 0.03),
+                v3(side * ew * 1.3, ey + 0.048 + k * 0.016, z(eu) - b.crest * 0.73),
+              ],
+              (u) => 0.009 * (1 - u),
+              10,
+              5,
+            ),
+            col(0xffce30),
+            0,
+          ),
+        )
+  }
+  if (!bird) {
+    const hy = lift(1)
+    parts.push(finalize(ellipsoid(0.029, 0.016, 0.019, 0, hy + 0.008, 0.493), col(BLACK), 0))
+    for (const side of [-1, 1])
+      for (let i = 0; i < 5; i++) {
+        const a = v3(side * 0.029, hy - 0.012, 0.478 - i * 0.005)
+        parts.push(
+          finalize(
+            tendril(
+              [
+                a,
+                v3(side * 0.057, hy - 0.015, 0.484),
+                v3(side * (0.079 + i * 0.006), hy - 0.045 + i * 0.012, 0.51 - i * 0.01),
+              ],
+              (u) => 0.002 * (1 - u),
+              7,
+              4,
+            ),
+            col(IVORY),
+            0,
+          ),
+        )
+      }
+  }
 }
 
 // ───────────────────────── 海獺、北極熊 ─────────────────────────
@@ -1241,98 +1315,142 @@ function squid(sp: Species, parts: Parts): void {
 
 // ───────────────────────── 章魚 ─────────────────────────
 
-function octopus(sp: Species, parts: Parts): void {
-  const b = sp.body
-  const H = b.height
-  const W = b.width
-  const v = b.variant
-  const limb = b.limb ?? 1
-  const skin = col(sp.color)
-  // 外套膜：頭後面鼓起的囊，往上斜
-  const prof = (u: number) => {
-    const r = Math.pow(Math.sin(Math.PI * (0.18 + 0.82 * u)), 0.7)
-    return [W * r, H * r, H * r * 0.9, H * 0.45 * u] as const
-  }
-  parts.push(finalize(body(-0.02, 0.4, 18, prof, grad(sp, speciesPattern(sp)), 16), null, 0, 1))
-  // 頭與眼睛
-  const hz = -0.07
-  parts.push(finalize(ellipsoid(W * 0.82, H * 0.62, 0.11, 0, -H * 0.05, hz), skin, 0, 1))
-  const eyeR = Math.min(0.06, (0.02 + H * 0.1) * (b.eyeScale ?? 1))
-  const sclera = v === 'vampire' ? 0x4ab8ff : 0xf0e8c8
-  parts.push(...eyes(W * 0.62, H * 0.32, hz + 0.02, eyeR, sclera, v === 'vampire' ? 0.8 : 0))
-  // 小飛象章魚、幽靈蛸頭上的耳鰭
-  if (v === 'dumbo' || v === 'vampire') {
-    const fc = col(sp.fin)
-    for (const s of [1, -1])
-      parts.push(
-        finalize(
-          ellipsoid(
-            0.012,
-            H * (v === 'dumbo' ? 0.55 : 0.3),
-            v === 'dumbo' ? 0.13 : 0.07,
-            s * W * 0.95,
-            H * 0.55,
-            0.25,
-          ),
-          fc,
-          v === 'vampire' ? 0.3 : 0,
-          1,
-          LIMB.fin,
-        ),
-      )
-  }
-  // 八隻腕足往後拖
-  const armColor = skin.clone().lerp(col(sp.belly), 0.2)
-  const nodes = arms(
-    parts,
-    b.arms ?? 8,
-    hz - 0.08,
-    W * 0.4,
-    H * 0.32,
-    limb * 0.75,
-    W * 0.16 + 0.006,
-    armColor,
-    0.45,
-    -H * 0.15,
+function octopus(sp: Species, parts: Parts) {
+  const b = sp.body,
+    key = sp.key,
+    v = b.variant,
+    webbed = v === 'dumbo' || v === 'vampire' || key === 'blanket-octopus'
+  const H = b.height * 0.74,
+    W = b.width * 0.74
+  const skin = col(sp.color),
+    under = col(sp.belly),
+    fin = col(sp.fin)
+  const mantle = body(
+    -0.17,
+    0.44,
+    38,
+    (u) => {
+      const r = Math.sqrt(Math.max(0, 1 - ((u - 0.59) / 0.412) ** 2))
+      const neck =
+        0.76 * Math.sin(Math.min(1, u / 0.14) * Math.PI * 0.5) * (1 - smoothstep(0.22, 0.46, u))
+      const w = Math.max(r, neck)
+      return [W * w, H * w, H * w * 0.91, H * (0.62 * smoothstep(0.18, 0.9, u) - 0.08)]
+    },
+    grad(sp, speciesPattern(sp)),
+    20,
   )
-  // 腕足間的網膜（幽靈蛸的斗篷、小飛象章魚的傘膜）
   if (v === 'dumbo' || v === 'vampire') {
-    const web = skin.clone().multiplyScalar(0.7)
-    const v2: number[] = []
-    for (let i = 0; i < nodes.length; i++) {
-      const a = nodes[i]!
-      const c = nodes[(i + 1) % nodes.length]!
-      for (let k = 0; k < 3; k++) {
-        const p = [a[k]!, a[k + 1]!, c[k + 1]!, c[k]!]
-        v2.push(...p[0]!.toArray(), ...p[1]!.toArray(), ...p[2]!.toArray())
-        v2.push(...p[0]!.toArray(), ...p[2]!.toArray(), ...p[3]!.toArray())
+    const fins = skinFins(mantle, fin)
+    for (const side of [-1, 1])
+      fins.extend(
+        side === 1 ? 1 : 9,
+        23,
+        3,
+        (t, a, l) =>
+          v3(
+            side * W * (0.82 + 0.76 * t),
+            H * (0.74 + 0.76 * t) + a * side * 0.026 * (1 - t),
+            0.22 + 0.13 * l * Math.sqrt(1 - t * t),
+          ),
+        true,
+      )
+    parts.push(fins.finish())
+  } else parts.push(finalize(mantle, null, 0, 1))
+  parts.push(...eyes(W * 0.7, H * 0.19, -0.055, 0.039, 0xffedca))
+  if (key === 'two-spot-octopus' || key === 'blue-ringed') {
+    const spots =
+      key === 'blue-ringed'
+        ? [
+            [0.09, 0.05],
+            [0.17, 0.12],
+            [0.2, -0.023],
+            [0.32, 0.08],
+            [0.28, 0.19],
+          ]
+        : [[0.055, 0]]
+    for (const [z, y] of spots)
+      for (const side of [-1, 1]) {
+        const ray = new THREE.Raycaster(v3(side * 0.5, y!, z!), v3(-side, 0, 0))
+        const target = new THREE.Mesh(
+          mantle,
+          new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }),
+        )
+        const hit = ray.intersectObject(target)[0]
+        target.material.dispose()
+        if (!hit) continue
+        const normal = hit.face!.normal.clone()
+        for (const [width, color] of [
+          [0.012, 0x1b1c33],
+          [0.006, 0x36bdff],
+        ] as const) {
+          const ring = new THREE.TorusGeometry(0.026, width, 5, 16)
+          ring.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(v3(0, 0, 1), normal))
+          ring.translate(hit.point.x + side * (0.005 + (0.012 - width)), y!, z!)
+          parts.push(finalize(ring, col(color), 0.12))
+        }
       }
+  }
+  // 八條腕足以同一條中心線控制曲率、吸盤和腕間膜。
+  const web: THREE.Vector3[][] = []
+  for (let i = 0; i < 8; i++) {
+    const a = ((i + 0.5) * Math.PI) / 4,
+      dx = Math.cos(a),
+      dy = Math.sin(a)
+    const length = (b.limb ?? 1) * (0.4 + 0.084 * Math.cos(i * 4))
+    const points = Array.from({ length: 17 }, (_, j) => {
+      const u = j / 16,
+        angle = a + Math.sin(4 * u + i) * 0.36 * u
+      const spread = (0.4 + 0.73 * Math.sin(u * 2.65)) * (1 + 0.2 * Math.sin(i * 3 + u * 7))
+      const curl = u ** 4
+      return v3(
+        W * spread * Math.cos(angle) + 0.06 * curl * Math.sin(u * 16),
+        H * (spread * Math.sin(angle) - 0.21 - u * 0.34) + 0.09 * curl * Math.sin(13 * u + i),
+        -0.075 - length * u + 0.092 * curl * Math.cos(13 * u + i),
+      )
+    })
+    web.push(points)
+    const radius = (u: number) => 0.052 * (1 - u) ** 0.84 + 0.002
+    const arm = tendril(points, radius, 28, 8)
+    const c = new THREE.Color(),
+      colors: number[] = []
+    const pos = arm.getAttribute('position')
+    for (let j = 0; j < pos.count; j++) {
+      const u = Math.floor(j / 9) / 28,
+        point = points[Math.round(u * 16)]!
+      const inside = (pos.getX(j) - point.x) * dx + (pos.getY(j) - point.y) * dy < -0.006
+      c.copy(inside ? under : skin)
+      if (key === 'mimic-octopus' && Math.sin(u * 42) > 0) c.copy(fin)
+      colors.push(c.r, c.g, c.b)
     }
-    const g = new THREE.BufferGeometry()
-    g.setAttribute('position', new THREE.Float32BufferAttribute(v2, 3))
-    g.computeVertexNormals()
-    parts.push(finalize(g, web, 0, 0, LIMB.limb))
+    arm.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
+    parts.push(finalize(arm, null, 0, 0, LIMB.limb))
+    if (!webbed)
+      for (let j = 5; j < 15; j++) {
+        const p = points[j]!,
+          r = radius(j / 16)
+        parts.push(
+          finalize(
+            sphere(r * 0.35, p.x - dx * r * 0.85, p.y - dy * r * 0.85, p.z, 5),
+            under,
+            0,
+            0,
+            LIMB.limb,
+          ),
+        )
+      }
   }
-  if (b.photophores) {
-    for (const s of [1, -1])
-      parts.push(finalize(sphere(0.025, s * W * 0.7, H * 0.2, 0.2), col(sp.fin), 1.6))
+  const vs: number[] = []
+  for (let i = 0; i < 8; i++) {
+    const a = web[i]!,
+      b = web[(i + 1) % 8]!
+    for (let j = 0; j < (webbed ? 9 : 3); j++) {
+      for (const p of [a[j]!, a[j + 1]!, b[j + 1]!, b[j + 1]!, b[j]!, a[j]!])
+        vs.push(...p.toArray())
+    }
   }
-  if (b.spikes) {
-    bumps(
-      parts,
-      b.spikes,
-      seedOf(sp),
-      (r) => {
-        const u = 0.15 + r() * 0.8
-        const a = r() * Math.PI * 2
-        const [hw, hu, , y] = prof(u)
-        const n = v3(Math.cos(a), Math.sin(a), 0)
-        return [v3(n.x * hw, y + n.y * hu, -0.02 + 0.42 * u), n]
-      },
-      0.012,
-      skin.clone().multiplyScalar(0.85),
-    )
-  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(vs, 3))
+  parts.push(finalize(g, skin, 0, 0, LIMB.limb))
 }
 
 // ───────────────────────── 鸚鵡螺 ─────────────────────────

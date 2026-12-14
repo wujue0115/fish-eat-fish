@@ -1,3 +1,4 @@
+import { ribbonType } from './ribbon'
 import { pulses } from './jelly'
 import type { Species } from '../sim/species'
 import type { Deform } from './style'
@@ -5,6 +6,8 @@ import type { Deform } from './style'
 /** 各種身體用哪一種頂點動畫。 */
 export function deformOf(sp: Species): Deform {
   const b = sp.body
+  const ribbon = ribbonType(sp)
+  if (ribbon) return ribbon === 'oar' ? 'oar' : 'serpentine'
   switch (b.kind ?? 'fish') {
     case 'bird':
       return 'flap'
@@ -13,14 +16,17 @@ export function deformOf(sp: Species): Deform {
       return 'undulate'
     case 'ray':
       return 'ray'
+    case 'seal':
+      return b.variant ? 'wiggle' : 'seal'
     case 'penguin':
       return 'paddle'
     case 'turtle':
       return 'flipper'
     case 'mammal':
       return 'walk'
-    case 'squid':
     case 'octopus':
+      return 'octopus'
+    case 'squid':
     case 'nautilus':
       return 'trail'
     case 'jelly':
@@ -55,7 +61,10 @@ export function poseOf(sp: Species): PoseStyle {
   const b = sp.body
   const kind = b.kind ?? 'fish'
   s = SWIM
-  if (kind === 'ray') s = { maxPitch: 0.5, roll: 0.75, front: false }
+  if (kind === 'penguin') s = { maxPitch: 0.95, roll: 0.32, front: false }
+  else if (kind === 'seal') s = { maxPitch: 0.95, roll: 0.28, front: false }
+  else if (sp.key === 'oarfish') s = { maxPitch: 1.52, roll: 0, front: false }
+  else if (kind === 'ray') s = { maxPitch: 0.5, roll: 0.75, front: false }
   // 海龜背稍微朝鏡頭側過來，看得到像翅膀一樣張開的鰭肢
   else if (kind === 'turtle') s = { maxPitch: 0.7, roll: 0.4, front: false }
   else if (kind === 'flat') s = { maxPitch: 0.4, roll: 0.9, front: false }
