@@ -1,8 +1,9 @@
 /**
  * 被掠食者咬到：不是一口就被吞掉，而是一次扣一大口血（固定的點數，不是血量上限的比例）；
- * 血扣光了才真的被吃掉。一口有多重看咬的那隻有多兇狠，以及牠比你大多少：
- * 最兇的大鯊魚一口扣八九十點，一般的魚剛好吃得下你時咬一口三十點左右。
- * 長大以後血量上限變高，同樣一口就比較撐得住。 */
+ * 血扣光了才真的被吃掉。一口有多重看三件事：咬的那隻有多兇狠、牠本身有多大
+ * （大型掠食者的嘴大、咬合力強），以及牠比你大多少。
+ * 一般的魚剛好吃得下你時咬一口三十點左右；兩三公尺的大白鯊一百多點，更大的虎鯨、
+ * 巨型鯊魚可以咬到兩三百點。長大以後血量上限變高，同樣一口就比較撐得住。 */
 import { hasTrait, type Group, type Species } from './species'
 
 /** 各類生物咬一口的兇狠程度（相對值，乘上 BITE_SCALE 才是血量點數）。 */
@@ -40,13 +41,21 @@ export function sizeFactor(eaterSize: number, preySize: number): number {
 }
 
 /** 一口最多、最少扣幾點血。 */
-export const BITE_MAX = 90
+export const BITE_MAX = 300
 export const BITE_MIN = 15
 /** 兇狠度 × 體型加乘換算成一口扣的血量點數。 */
 const BITE_SCALE = 60
+/** 體型（size）在這以下的掠食者咬合力不加成；每大一倍，一口重五成。 */
+const BODY_BASE = 2
+
+/** 掠食者本身的體型加乘：越大的嘴、越強的咬合力，一口越重。 */
+export function bodyFactor(eaterSize: number): number {
+  return 1 + 0.5 * Math.log2(Math.max(1, eaterSize / BODY_BASE))
+}
 
 /** sp 這種、體型 eaterSize 的掠食者咬體型 preySize 的魚一口，扣幾點血。 */
 export function biteDamage(sp: Species, eaterSize: number, preySize: number): number {
-  const raw = ferocity(sp) * sizeFactor(eaterSize, preySize) * BITE_SCALE
+  const raw =
+    ferocity(sp) * sizeFactor(eaterSize, preySize) * bodyFactor(eaterSize) * BITE_SCALE
   return Math.min(BITE_MAX, Math.max(BITE_MIN, raw))
 }
