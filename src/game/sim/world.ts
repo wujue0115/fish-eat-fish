@@ -1,3 +1,4 @@
+import { Trawl, offshore, trawlLane } from './trawl'
 import { Expedition, eligible } from './expedition'
 import { profileHalfHeight, snoutReach } from './bodyShape'
 import { dayPhase, daylight } from './daylight'
@@ -889,6 +890,32 @@ export function habitatAllows(sp: Species, x: number, y: number): boolean {
 }
 
 export class World {
+  trawl?: Trawl
+  private trawlIn = 18
+  private updateTrawl(dt: number) {
+    const net = this.trawl
+    if (net) {
+      net.previous = net.x
+      net.x += net.dir * dt * 1.65
+      net.age += dt
+      if (net.age > 105 || !offshore(net.x + net.dir * 30)) {
+        this.trawl = undefined
+        this.trawlIn = 140 + this.rng() * 100
+      }
+      return
+    }
+    if (this.config.targetPopulation === 0) return
+    this.trawlIn -= dt
+    if (this.trawlIn > 0) return
+    const f = this.wonderAnchor()?.fish
+    this.trawlIn = 6
+    if (!f || f.size < 4 || f.y < -70 || !offshore(f.x)) return
+    const dir = f.vx > 0 ? -1 : 1
+    const x = f.x - dir * (spawnRange(f.size) + 30)
+    if (!trawlLane(x, dir)) return
+    this.trawl = new Trawl(x, dir)
+    this.trawl.stock(this, this.rng)
+  }
   readonly expedition = new Expedition()
   rewardExplorer(f: Fish, pearls: number, label: string) {
     if (f.playerId === null) return
@@ -1173,6 +1200,7 @@ export class World {
     const events: WorldEvent[] = []
     this.events = events
     this.time += dt
+    this.updateTrawl(dt)
     for (const f of this.fish) {
       f.px = f.x
       f.py = f.y
@@ -1186,6 +1214,7 @@ export class World {
     }
     for (const f of this.fish) {
       this.integrate(f, dt, events)
+      if (this.trawl && SPECIES[f.species]!.habitat !== 'air') this.trawl.constrain(f)
       if (f.playerId !== null) {
         this.expedition.checkDoor(f)
         this.unstick(f, dt, inputs.get(f.playerId) ?? ZERO_INPUT)
@@ -2526,7 +2555,7 @@ export class World {
     if (!f || f.size < 6 || !f.boosting || f.stun > 0) return
     if (e.hunt && this.time - e.hunt.last < 2) return
     for (const g of this.grid.query(f.x, f.y, f.size * 2, this.queryBuf)) {
-      if (!e.canHunt(f, g) || g.shield > 0) continue
+      if (!e.canHunt(f, g) || g.shield > 0 || this.trawl?.separates(f, g)) continue
       const [hx, hy] = heading(g)
       const [fx, fy] = heading(f)
       if (fx * hx + fy * hy < 0.4 || (g.x - f.x) * hx + (g.y - f.y) * hy < g.size * 0.28) continue
@@ -2554,7 +2583,7 @@ export class World {
       if (!isPlayer && (e.restTime > 0 || !SPECIES[e.species]!.hunter)) continue
       const near = this.grid.query(e.x, e.y, e.size * 1.5, this.queryBuf)
       for (const o of near) {
-        if (!wouldEat(e, o)) continue
+        if (!wouldEat(e, o) || this.trawl?.separates(e, o)) continue
         // 玩家身體任何部位碰到就吃；AI 要用嘴咬到（碰到身體其他地方由 resolveContacts 扣血）
         if (isPlayer ? !bodiesTouch(e, o) : !mouthTouches(e, o)) continue
         if (!isPlayer && o.playerId !== null && (e.targetId !== o.id || e.stare < STARE_TIME))
@@ -2676,7 +2705,7 @@ export class World {
       const near = this.grid.query(p.x, p.y, p.size * 1.5 + 14, this.queryBuf)
       for (const o of near) {
         if (o === p || !o.alive || o.playerId !== null) continue
-        if (wouldEat(p, o)) continue
+        if (wouldEat(p, o) || this.trawl?.separates(p, o)) continue
         if (!bodiesTouch(p, o) && !bodiesTouch(o, p)) continue
         if (hasTrait(SPECIES[o.species]!, 'venom') && p.shield <= 0 && p.hurtTimer <= 0) {
           this.prick(p, o, events, 'venom')
@@ -2808,7 +2837,7 @@ export class World {
           break
         }
       }
-      if (!keep) f.alive = false
+      if (!keep && !this.trawl?.catchIds.has(f.id)) f.alive = false
     }
     this.removeDead()
 

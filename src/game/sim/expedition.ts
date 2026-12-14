@@ -241,9 +241,17 @@ export class Expedition {
         w.rewardExplorer(f, 2, '完成伴游 · ' + sp.name)
       }
     }
-    const food = this.food
-      ? BIOME_NAMES[biomeHere(this.food.x, this.food.y)] + '獵場 ' + bearing(f, this.food)
-      : '向外海深處尋找大型獵物'
+    const net = w.trawl
+    const trawl =
+      net &&
+      (net.inside(f)
+        ? '網內覓食 · 往' + (net.dir > 0 ? '右' : '左') + '游出網口'
+        : '遠洋漁船 · 拖網入口 ' + bearing(f, net))
+    const food =
+      trawl ||
+      (this.food
+        ? BIOME_NAMES[biomeHere(this.food.x, this.food.y)] + '獵場 ' + bearing(f, this.food)
+        : '向外海深處尋找大型獵物')
     const event =
       this.event && this.event.until > w.time
         ? PHENOMENON_INFO[this.event.kind].name + ' ' + bearing(f, this.event)
@@ -258,7 +266,8 @@ export class Expedition {
           ? vault
           : this.fall || giant
             ? follow
-            : event ||
+            : trawl ||
+              event ||
               (rule
                 ? legend
                 : f.size >= growthCapAt(f.x, -f.y) * 0.92
