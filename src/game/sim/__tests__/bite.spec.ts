@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BITE_MAX, biteDamage, ferocity, sizeFactor } from '../bite'
+import { BITE_MAX, BITE_MIN, biteDamage, ferocity, sizeFactor } from '../bite'
 import { SPECIES } from '../species'
 
 const sp = (k: string) => SPECIES.find((s) => s.key === k)!
@@ -15,14 +15,12 @@ describe('被咬一口扣多少血', () => {
     expect(sizeFactor(100, 1)).toBe(1.75)
   })
 
-  it('滿血時被咬一口絕對不會死，但一口扣很多；大白鯊兩口要命', () => {
+  it('一口扣固定的一大口血：一般的魚三十點上下，大白鯊八九十點', () => {
     const small = biteDamage(sp('barracuda'), 1.3, 1)
     const shark = biteDamage(sp('great-white'), 4, 1)
-    expect(small).toBeGreaterThanOrEqual(0.15)
-    expect(small).toBeLessThan(shark)
-    expect(shark).toBeGreaterThanOrEqual(0.8)
+    expect(small).toBeGreaterThanOrEqual(BITE_MIN)
+    expect(small).toBeLessThan(40)
+    expect(shark).toBeGreaterThanOrEqual(80)
     expect(shark).toBeLessThanOrEqual(BITE_MAX)
-    expect(shark).toBeLessThan(1)
-    expect(shark * 2).toBeGreaterThanOrEqual(1)
   })
 })

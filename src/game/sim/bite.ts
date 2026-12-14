@@ -1,11 +1,11 @@
 /**
- * 被掠食者咬到：不是一口就被吞掉，而是一次扣一大截血；血扣光了才真的被吃掉。
- * 一口有多重看咬的那隻有多兇狠，以及牠比你大多少，但滿血時被咬一口絕對不會死：
- * 最兇的大鯊魚一口扣掉八九成，兩口要命；一般的魚剛好吃得下你時咬一口三成左右。
- */
+ * 被掠食者咬到：不是一口就被吞掉，而是一次扣一大口血（固定的點數，不是血量上限的比例）；
+ * 血扣光了才真的被吃掉。一口有多重看咬的那隻有多兇狠，以及牠比你大多少：
+ * 最兇的大鯊魚一口扣八九十點，一般的魚剛好吃得下你時咬一口三十點左右。
+ * 長大以後血量上限變高，同樣一口就比較撐得住。 */
 import { hasTrait, type Group, type Species } from './species'
 
-/** 各類生物咬一口的兇狠程度（扣掉的血量比例，滿血是 1）。 */
+/** 各類生物咬一口的兇狠程度（相對值，乘上 BITE_SCALE 才是血量點數）。 */
 const GROUP_FEROCITY: Record<Group, number> = {
   shark: 0.85,
   cetacean: 0.8,
@@ -39,13 +39,13 @@ export function sizeFactor(eaterSize: number, preySize: number): number {
   return Math.min(1.75, Math.max(0.75, 0.75 + 0.5 * Math.log2(ratio)))
 }
 
-/** 一口最多、最少扣掉血量上限的多少。 */
-export const BITE_MAX = 0.9
-const BITE_MIN = 0.15
-/** 兇狠度 × 體型加乘換算成一口扣的血。 */
-const BITE_SCALE = 0.6
+/** 一口最多、最少扣幾點血。 */
+export const BITE_MAX = 90
+export const BITE_MIN = 15
+/** 兇狠度 × 體型加乘換算成一口扣的血量點數。 */
+const BITE_SCALE = 60
 
-/** sp 這種、體型 eaterSize 的掠食者咬體型 preySize 的魚一口，扣多少血（滿血是 1）。 */
+/** sp 這種、體型 eaterSize 的掠食者咬體型 preySize 的魚一口，扣幾點血。 */
 export function biteDamage(sp: Species, eaterSize: number, preySize: number): number {
   const raw = ferocity(sp) * sizeFactor(eaterSize, preySize) * BITE_SCALE
   return Math.min(BITE_MAX, Math.max(BITE_MIN, raw))

@@ -2389,8 +2389,9 @@ export class World {
    * 沒死的話 o 被甩開、短暫無敵；e 要重新盯住才會再撲上來。
    */
   private bite(e: Fish, o: Fish, events: WorldEvent[]): void {
-    const amount = biteDamage(SPECIES[e.species]!, e.size, preySize(o))
-    const lost = (amount * (o.mods?.armor ?? 1) * 100) / (o.mods?.maxHp ?? 100)
+    // 扣固定的血量點數：血量上限越高，同樣一口佔的比例越小
+    const points = biteDamage(SPECIES[e.species]!, e.size, preySize(o))
+    const lost = (points * (o.mods?.armor ?? 1)) / (o.mods?.maxHp ?? 100)
     if (o.hp - lost <= 0) {
       this.eat(e, o, events)
       return
