@@ -18,7 +18,9 @@ import {
   wreckEdges,
   wrecksIn,
   type WreckKind,
+  GEO_BACK_Z,
 } from '../sim/terrain'
+import { geoMouthFloor } from '../sim/geo'
 import { clipUnderwater, softGradient, type StyleUniforms } from './style'
 
 /**
@@ -155,6 +157,12 @@ function floorMaterial(u: StyleUniforms): THREE.MeshToonMaterial {
   return mat
 }
 
+/** 海床在洞口降到洞底的那一窄條 z（和 backdropFloorY 一致）。 */
+const MOUTH_Z0 = GEO_BACK_Z - 1.5
+const MOUTH_Z1 = CAVE_ROOF_FRONT_Z + 1.4
+/** 洞口邊上相鄰兩欄的海床高低差超過這麼多（公尺），就是那片簾子。 */
+const MOUTH_JUMP = 3
+
 function buildFloor(x0: number): THREE.BufferGeometry {
   const nx = Math.round(CHUNK / STEP)
   const nz = ZS.length
@@ -163,9 +171,12 @@ function buildFloor(x0: number): THREE.BufferGeometry {
   /** 0：一般海床；1：洞窟入口的凹地（有陽光）；2：有岩頂的洞窟地板，包括往鏡頭下斜的部分。 */
   const caveFlag = new Uint8Array(count)
   const col: Column = newColumn()
+  /** 這一欄是新洞窟的洞口（遊玩平面附近的海床降到洞底）。 */
+  const mouth: boolean[] = []
   for (let i = 0; i <= nx; i++) {
     const x = x0 + i * STEP
     column(x, col)
+    mouth.push(geoMouthFloor(x) !== null)
     const roof = hasRoof(col)
     const wall = col.cave ? caveBackZ(x) : 0
     for (let j = 0; j < nz; j++) {
@@ -178,10 +189,21 @@ function buildFloor(x0: number): THREE.BufferGeometry {
     }
   }
   const idx: number[] = []
+  const y = (k: number) => pos[k * 3 + 1]!
   for (let i = 0; i < nx; i++) {
     for (let j = 0; j < nz - 1; j++) {
       const a = i * nz + j
       const b = a + nz
+      // 洞口的邊上，海床從洞底一口氣接回地面，兩欄之間會拉出一片直立的簾子，
+      // 而且往鏡頭、往後延伸，斜的通道裡看起來像一道擋在水裡、卻穿得過去的牆。
+      // 那裡本來就有岩石剖面的岩壁，這幾格不畫
+      if (
+        (mouth[i] || mouth[i + 1]) &&
+        ZS[j + 1]! > MOUTH_Z0 &&
+        ZS[j]! < MOUTH_Z1 &&
+        Math.max(Math.abs(y(a) - y(b)), Math.abs(y(a + 1) - y(b + 1))) > MOUTH_JUMP
+      )
+        continue
       idx.push(a, a + 1, b, b, a + 1, b + 1)
     }
   }
