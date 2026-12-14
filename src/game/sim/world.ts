@@ -85,14 +85,7 @@ const LEGEND_CHECK = 20
 const OMEN_LEAD = 6
 /** 自然奇景撒出來的道具彼此至少隔這麼遠（公尺）。 */
 const ITEM_GAP = 4
-/** 有時間的道具效果（發光、加速、回體力）最多疊到幾份。 */
-const STACK_MAX = 2
-
-/** 再撿到一份 add 秒的效果：疊加上去，但最多 STACK_MAX 份。 */
-function stackTime(left: number, add: number): number {
-  return Math.max(left, Math.min(left + add, add * STACK_MAX))
-}
-/** 比這更深（公尺）是中後期的深海：自然奇景大約兩倍常見。 */
+/** 比這更深（公尺）是中後期的深海：自然奇景比淺海常見。 */
 const DEEP_WONDERS = 200
 /** 海雪暴落在這些深海海底。 */
 const SNOW_FLOORS: ReadonlySet<Biome> = new Set([
@@ -2118,22 +2111,22 @@ export class World {
   private applyItem(f: Fish, kind: ItemKind): void {
     if (kind === 'nutrient') {
       // 不是一口氣回滿：之後十二秒持續回體力；再撿一個，時間疊加上去
-      f.vigor = stackTime(f.vigor, VIGOR_TIME * (f.mods?.pickup ?? 1))
+      f.vigor += VIGOR_TIME * (f.mods?.pickup ?? 1)
       f.hp = Math.min(1, f.hp + 0.25)
       // 只長一丁點（大約吃掉三成長小魚的一半），一樣受這片海的成長上限和體型限制
       const grown = growSize(f.size, f.size * 0.3)
       const over = Math.max(0, f.size / growthCapAt(f.x, Math.max(0, -f.y)) - 1)
       f.size += (grown - f.size) * Math.exp(-over * 10) * 0.5
     } else if (kind === 'bubbles') {
-      f.haste = stackTime(f.haste, HASTE_TIME * (f.mods?.pickup ?? 1))
+      f.haste += HASTE_TIME * (f.mods?.pickup ?? 1)
       f.stamina = Math.max(f.stamina, 0.6)
     } else if (kind === 'shell') {
       giveGuard(f)
     } else if (kind === 'air') {
       f.oxygen = 1
     } else {
-      // 時間可以疊加，但最多兩份
-      f.glowTime = stackTime(f.glowTime, GLOW_TIME * (f.mods?.pickup ?? 1))
+      // 時間可以疊加
+      f.glowTime += GLOW_TIME * (f.mods?.pickup ?? 1)
     }
   }
 
@@ -2770,12 +2763,12 @@ export class World {
     }
     this.phenomenonTimer -= 0.25
     if (this.phenomenonTimer <= 0) {
-      // 中後期的深海（DEEP_WONDERS 以下）比較常發生，淺海照舊
+      // 中後期的深海（DEEP_WONDERS 以下）比淺海常發生
       const deep = (this.wonderAnchor()?.fish.y ?? 0) < -DEEP_WONDERS
       this.phenomenonTimer = this.omenPhenomenon()
         ? deep
-          ? 80 + this.rng() * 70
-          : 170 + this.rng() * 160
+          ? 120 + this.rng() * 90
+          : 260 + this.rng() * 200
         : deep
           ? 20
           : 40

@@ -92,7 +92,7 @@ it('深海的垂直洄游和海雪暴會帶來一群生物和一團道具', () =
   }
 })
 
-it('自然奇景撒的道具不會擠成一堆，發光、加速的時間最多疊兩份', () => {
+it('自然奇景撒的道具不會擠成一堆', () => {
   setMapSeed(0)
   const w = new World(42, { targetPopulation: 0, targetItems: 0 })
   const player = w.addPlayer('p', { x: 0, y: -8 })
@@ -104,8 +104,4 @@ it('自然奇景撒的道具不會擠成一堆，發光、加速的時間最多�
   for (const a of items)
     for (const b of items)
       if (a !== b) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(4)
-  for (let i = 0; i < 10; i++) w['applyItem'](player, 'glowalgae')
-  const one = player.glowTime / 2
-  w['applyItem'](player, 'glowalgae')
-  expect(player.glowTime).toBeCloseTo(one * 2)
 })
