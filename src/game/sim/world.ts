@@ -2039,7 +2039,9 @@ export class World {
       // 永久道具：游到旁邊就撿起來
       for (const v of vitalsIn(f.x - rr, f.x + rr)) {
         if (this.vitalsTaken.has(v.id) || this.vitalFull.has(v.kind)) continue
-        if (!touchesBody(f, v.x, v.y - 0.9 + 0.75 * L, 0.7 * L)) continue
+        // 碰到身體就撿；大魚擠不進珊瑚旁邊的角落，游到身長一半的距離內也算
+        const reach = Math.hypot(v.x - f.x, v.y - f.y) < f.size * 0.6 + 1.5
+        if (!reach && !touchesBody(f, v.x, v.y - 0.9 + 0.75 * L, 0.7 * L)) continue
         this.vitalsTaken.add(v.id)
         ps.score += 500
         events.push({

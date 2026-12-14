@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { baseMods } from '../forms'
-import { biomeHere, caveBiomeAt, column, hasRoof, setMapSeed } from '../terrain'
+import { biomeHere, caveBiomeAt, column, hasRoof, setMapSeed, waterSpan } from '../terrain'
 import { vitalsIn } from '../vitals'
 import { World } from '../world'
 
@@ -95,4 +95,26 @@ describe('血量與體力的上限', () => {
     expect(used100).toBeGreaterThan(0)
     expect(used200).toBeCloseTo(used100 / 2, 2)
   })
+})
+
+it('赤心珊瑚長在寬敞的洞裡：三公尺多的大魚也游得到旁邊撿起來', () => {
+  for (const seed of [0, 1, 2]) {
+    setMapSeed(seed)
+    const hearts = vitalsIn(-60000, 60000).filter((v) => v.kind === 'heart')
+    expect(hearts.length).toBeGreaterThan(2)
+    for (const v of hearts) {
+      const world = new World(5, { targetPopulation: 0, targetItems: 0 })
+      const p = world.addPlayer('p1')
+      p.size = 6.7
+      p.shield = 99
+      // 貼著洞底游到珊瑚上方
+      const y = waterSpan(v.x, v.y, [0, 0])[0] + p.size * 0.25
+      expect(world['fits'](p.size, v.x, y), `x=${v.x}`).not.toBe(0)
+      p.x = p.px = v.x
+      p.y = p.py = y
+      world.step(1 / 60)
+      expect(world.vitalsTaken.has(v.id), `x=${v.x}`).toBe(true)
+    }
+  }
+  setMapSeed(0)
 })

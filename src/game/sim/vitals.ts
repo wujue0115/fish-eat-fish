@@ -8,6 +8,7 @@ import {
   mapHash,
   seabedY,
   SPAWN_POINT,
+  waterSpan,
   type Biome,
 } from './terrain'
 
@@ -55,6 +56,16 @@ const CURRENT_FLOORS: ReadonlySet<Biome> = new Set([
   'sponge',
 ])
 
+/** 赤心珊瑚所在的洞要多高（公尺），長到好幾公尺的魚也游得過去。 */
+const HEART_ROOM = 9
+
+const roomSpan: [number, number] = [0, 0]
+/** (x, y) 所在那段水有多高。 */
+function roomAt(x: number, y: number): number {
+  const [lo, hi] = waterSpan(x, y, roomSpan)
+  return hi - lo
+}
+
 /** 這個位置放得下哪一種；不是特別的地方就是 null。 */
 function siteAt(x: number, kind: VitalKind): number | null {
   const c = column(x)
@@ -65,7 +76,11 @@ function siteAt(x: number, kind: VitalKind): number | null {
     const u = (x - bounds.x0) / (bounds.x1 - bounds.x0)
     if (u < 0.2 || u > 0.8) return null
     if (!HEART_CAVES.has(caveBiomeAt(x))) return null
-    return c.floor + 0.9
+    const y = c.floor + 0.9
+    // 只長在寬敞的地方：洞裡窄的那段大魚擠不過去，看得到卻吃不到
+    if (roomAt(x, y) < HEART_ROOM || roomAt(x - 5, y) < HEART_ROOM * 0.75) return null
+    if (roomAt(x + 5, y) < HEART_ROOM * 0.75) return null
+    return y
   }
   if (hasRoof(c) || !CURRENT_FLOORS.has(biomeAt(x))) return null
   // 只放在平一點的海底：海溝的陡壁上會被岩壁蓋住
