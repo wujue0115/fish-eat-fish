@@ -4,9 +4,18 @@
  * - spawning 珊瑚產卵：夜裡的淺海，珊瑚一起釋放卵團，滿滿都是營養；
  * - bloom 夜光藻大發光：夜裡一大片海水被攪動就發出藍綠色的光；
  * - eruption 熱泉噴發：深海熱泉一口氣噴出大量氣泡和礦物；
- * - carcass 鯨落：一具鯨魚的屍體從上方沉下來，食腐動物蜂擁而至。
+ * - carcass 鯨落：一具鯨魚的屍體從上方沉下來，食腐動物蜂擁而至；
+ * - migration 垂直洄游：入夜後，一大群深海小魚從深處往上游，掠食者跟在後面；
+ * - snowfall 海雪暴：上層的大發生沉下來，深海海底一下子鋪滿了有機碎屑。
  */
-export type PhenomenonKind = 'baitball' | 'spawning' | 'bloom' | 'eruption' | 'carcass'
+export type PhenomenonKind =
+  | 'baitball'
+  | 'spawning'
+  | 'bloom'
+  | 'eruption'
+  | 'carcass'
+  | 'migration'
+  | 'snowfall'
 
 export const PHENOMENON_KINDS: readonly PhenomenonKind[] = [
   'baitball',
@@ -14,6 +23,8 @@ export const PHENOMENON_KINDS: readonly PhenomenonKind[] = [
   'bloom',
   'eruption',
   'carcass',
+  'migration',
+  'snowfall',
 ]
 
 export const PHENOMENON_INFO: Readonly<
@@ -48,5 +59,17 @@ export const PHENOMENON_INFO: Readonly<
     omen: '上方有一大片陰影慢慢沉下來……',
     start: '一具鯨魚的屍體沉到了附近，食腐動物都來了',
     where: '三百公尺以下的深海',
+  },
+  migration: {
+    name: '垂直洄游',
+    omen: '底下的黑暗裡亮起一點一點的冷光，正一起往上移動……',
+    start: '垂直洄游！一大群深海小魚往上游，掠食者跟在後面',
+    where: '夜裡，兩百到一千公尺的深海',
+  },
+  snowfall: {
+    name: '海雪暴',
+    omen: '上方飄下來的海雪越來越密，像下起了大雪……',
+    start: '海雪暴！海底鋪滿了有機碎屑，底棲生物都出來覓食',
+    where: '五百公尺以下的深海海底',
   },
 }

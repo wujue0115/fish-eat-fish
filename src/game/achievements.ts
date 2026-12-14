@@ -1,4 +1,5 @@
 import { ITEM_KINDS, type ItemKind } from './sim/items'
+import { PHENOMENON_KINDS } from './sim/phenomena'
 
 /** 道具圖鑑的說明。 */
 export const ITEM_INFO: Readonly<
@@ -266,9 +267,9 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
   {
     id: 'wonderall',
     name: '見證者',
-    desc: '五種自然奇景都看過',
+    desc: `${PHENOMENON_KINDS.length} 種自然奇景都看過`,
     icon: 'sparkle',
-    goal: (p) => [p.wonders, 5],
+    goal: (p) => [p.wonders, PHENOMENON_KINDS.length],
   },
   {
     id: 'legend1',

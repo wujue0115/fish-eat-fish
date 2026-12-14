@@ -83,6 +83,18 @@ const PHENOMENON_FIRST = 120
 const LEGEND_CHECK = 20
 /** 預兆之後幾秒才發生。 */
 const OMEN_LEAD = 6
+/** 比這更深（公尺）是中後期的深海：自然奇景大約兩倍常見。 */
+const DEEP_WONDERS = 200
+/** 海雪暴落在這些深海海底。 */
+const SNOW_FLOORS: ReadonlySet<Biome> = new Set([
+  'plain',
+  'slope',
+  'hadal',
+  'sponge',
+  'seep',
+  'coldcoral',
+  'whalefall',
+])
 
 /** 所有魚都在 x-y 垂直平面上（側視角），多人同步時每條魚只需要傳 x、y。 */
 export interface Fish {
@@ -2747,8 +2759,17 @@ export class World {
       if (this.omenLegend()) return
     }
     this.phenomenonTimer -= 0.25
-    if (this.phenomenonTimer <= 0)
-      this.phenomenonTimer = this.omenPhenomenon() ? 170 + this.rng() * 160 : 40
+    if (this.phenomenonTimer <= 0) {
+      // 中後期的深海（DEEP_WONDERS 以下）比較常發生，淺海照舊
+      const deep = (this.wonderAnchor()?.fish.y ?? 0) < -DEEP_WONDERS
+      this.phenomenonTimer = this.omenPhenomenon()
+        ? deep
+          ? 80 + this.rng() * 70
+          : 170 + this.rng() * 160
+        : deep
+          ? 20
+          : 40
+    }
   }
 
   /** 看看玩家這裡現在可以發生哪些自然奇景，挑一個發出預兆。 */
@@ -2767,6 +2788,8 @@ export class World {
     if (night && depth < 200) kinds.push('bloom')
     if (floor === 'vents' && depth > 400) kinds.push('eruption')
     if (depth > 300) kinds.push('carcass')
+    if (night && depth > DEEP_WONDERS && depth < 1000) kinds.push('migration')
+    if (depth > 500 && SNOW_FLOORS.has(floor)) kinds.push('snowfall')
     if (!kinds.length) return false
     const kind = kinds[Math.floor(this.rng() * kinds.length)]!
     // 在玩家前方（還不在畫面上）發生
@@ -2846,7 +2869,10 @@ export class World {
     if (kind === 'eruption' && biomeAt(x) !== 'vents') return null
     if (kind === 'spawning' && !['reef', 'rocky', 'kelp', 'meadow'].includes(biomeAt(x)))
       return null
-    return kind === 'eruption' || kind === 'carcass' ? lo + 4 : clamp(y, lo + 3, hi - 3)
+    if (kind === 'snowfall' && !SNOW_FLOORS.has(biomeAt(x))) return null
+    return kind === 'eruption' || kind === 'carcass' || kind === 'snowfall'
+      ? lo + 4
+      : clamp(y, lo + 3, hi - 3)
   }
 
   private startPhenomenon(kind: PhenomenonKind, px: number, py: number, playerId: string): void {
@@ -2881,6 +2907,22 @@ export class World {
     } else if (kind === 'bloom') {
       this.scatterItems('glowalgae', 10, x, y, 12 + size * 3)
       this.scatterItems('nutrient', 4, x, y, 12 + size * 3)
+    } else if (kind === 'migration') {
+      // 一大群往上游的深海小魚，幾隻跟上來的掠食者，沿路掉下一些發光藻
+      const prey = this.pickNear(size, 0.15, 0.6, x, depth, (sp) => sp.school && !sp.hunter)
+      if (prey >= 0)
+        this.crowd(prey, 30 + Math.floor(this.rng() * 20), x, y, 4 + size * 3, size * 0.6)
+      const hunter = this.pickNear(size, 1.1, 2.5, x - 8, depth, (sp) => sp.hunter && !sp.bottom)
+      if (hunter >= 0) this.crowd(hunter, 2 + Math.floor(this.rng() * 2), x - 8, y - 4, 6, size * 2.5)
+      this.scatterItems('glowalgae', 4, x, y, 10 + size * 3)
+    } else if (kind === 'snowfall') {
+      // 海底鋪滿有機碎屑：營養團撒得很開，底棲的小生物出來吃
+      this.scatterItems('nutrient', 10, x, y, 14 + size * 3)
+      this.scatterItems('glowalgae', 3, x, y, 14 + size * 3)
+      // 很深的海底不一定有底棲的小生物：那就找其他不獵食的（水母之類）
+      let grazer = this.pickNear(size, 0.1, 0.8, x, depth, (sp) => sp.bottom && !sp.hunter)
+      if (grazer < 0) grazer = this.pickNear(size, 0.05, 0.8, x, depth, (sp) => !sp.hunter)
+      if (grazer >= 0) this.crowd(grazer, 8, x, y, 10 + size * 2, size)
     } else if (kind === 'eruption') {
       this.scatterItems('bubbles', 14, x, y + 3, 8 + size * 2)
       this.scatterItems('nutrient', 3, x, y + 3, 8 + size * 2)
