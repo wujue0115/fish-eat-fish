@@ -72,6 +72,23 @@ describe('World', () => {
     expect(progress).toBeLessThan(8)
   })
 
+  it('連吃魚群加成在第六隻封頂，間隔超過三秒重算', () => {
+    const w = emptyWorld()
+    const p = w.addPlayer('p1')
+    p.shield = 0
+    const bite = () => {
+      const before = p.size
+      const prey = w.spawnFish(sardine, p.x + snoutReach(SPECIES[p.species]!) * before, p.y, 0.1)
+      prey.vx = prey.vy = 0
+      const events = w.step(1 / 60, new Map([['p1', { x: 1, y: 0, boost: false }]]))
+      expect(events.some((e) => e.type === 'eat' && e.preyId === prey.id)).toBe(true)
+      return (p.size - before) / ((growSize(before, 0.1) - before) * p.mods!.growth)
+    }
+    for (const factor of [1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.5]) expect(bite()).toBeCloseTo(factor)
+    w.time += 3.1
+    expect(bite()).toBeCloseTo(1)
+  })
+
   it('吃不下比自己大的魚', () => {
     const w = emptyWorld()
     const p = w.addPlayer('p1')
@@ -879,8 +896,6 @@ describe('道具', () => {
     giveGuard(p)
     const hunter = w.spawnFish(shark, p.x - 25, p.y, 10, 1)
     hunter.restTime = 0
-    let approachSpeed = 0
-    let attackSpeed = 0
     let guarded = false
     for (let i = 0; i < 600 && !guarded; i++)
       guarded = w.step(1 / 60).some((e) => e.type === 'guard' && e.playerId === 'p1')
