@@ -75,6 +75,18 @@ export const WIGGLE_GLSL = `
 /**
  * 各種生物的頂點動畫。aPhase 是游動的相位，aLimb 標出部位：0 身體、1 腳或觸手、2 波動的鰭或觸角。
  */
+function pulseBell(direction: number) {
+  return `
+ float h=position.y*${direction}.0;
+ float trail=max(-h,0.0);
+ float a=aPhase*.68-trail*2.;
+ float contract=pow(.5+.5*sin(a),2.);
+ float rim=1.-smoothstep(0.,.36,h);
+ transformed.xz*=1.09-.31*contract*rim;
+ transformed.y+=${direction}.0*(contract*(.065+.31*max(0.,h))-.032);
+ transformed.z+=sin(a+position.x*3.)*.115*trail;
+ transformed.x+=cos(a+position.z*3.)*.08*trail;`
+}
 export const DEFORMS = {
   /** 魚：尾巴左右擺。 */
   wiggle: WIGGLE_GLSL,
@@ -121,15 +133,11 @@ export const DEFORMS = {
   transformed.y += cos(aPhase * 0.7 - position.z * 5.0) * 0.05 * armW;
   transformed.y += step(1.5, aLimb) * sin(aPhase * 1.6 + position.z * 14.0) * 0.025;`,
   /** 水母：傘一縮一放，觸手跟著飄。 */
-  jelly: `
-  float pul = sin(aPhase * 0.45);
-  float isBell = 1.0 - step(0.5, aLimb);
-  float rimW = smoothstep(0.35, -0.1, position.y);
-  transformed.xz *= 1.0 + isBell * pul * 0.12 * rimW;
-  transformed.y += isBell * pul * 0.03 * (1.0 - rimW);
-  float hang = max(-position.y, 0.0);
-  transformed.x += step(0.5, aLimb) * sin(aPhase * 0.45 - position.y * 3.0) * 0.08 * hang;
-  transformed.z += step(0.5, aLimb) * cos(aPhase * 0.4 - position.y * 2.5) * 0.06 * hang;`,
+  jelly: pulseBell(1),
+  inverted: pulseBell(-1),
+  drift: `
+  transformed.y += sin(aPhase*.42 + position.z*5.)*.022;
+  transformed.z += sin(aPhase*.52 + position.y*4.)*.05*max(-position.y,0.);`,
   /** 螃蟹、蝦：腳輪流抬起來走，觸角輕輕擺。 */
   crawl: `
   float legA = aPhase * 1.3 + position.z * 7.0 + position.x * 5.0;
@@ -262,7 +270,10 @@ export function outlineMaterial(u: StyleUniforms, o: OutlineOptions): THREE.Mate
         transformed += normal * mix(uThick.x, uThick.y, uDeep);
         ${o.masked ? 'if (aOutline < 0.5) transformed = vec3(0.0);' : ''}`,
       )
-      .replace('#include <project_vertex>', o.deform === 'fish' ? '#include <project_vertex>' : KEEP_BEHIND_GLSL)
+      .replace(
+        '#include <project_vertex>',
+        o.deform === 'fish' ? '#include <project_vertex>' : KEEP_BEHIND_GLSL,
+      )
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',

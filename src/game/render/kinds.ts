@@ -1,3 +1,4 @@
+import { pulses } from './jelly'
 import type { Species } from '../sim/species'
 import type { Deform } from './style'
 
@@ -23,7 +24,7 @@ export function deformOf(sp: Species): Deform {
     case 'nautilus':
       return 'trail'
     case 'jelly':
-      return 'jelly'
+      return !pulses(sp.key) ? 'drift' : sp.key === 'upside-down-jelly' ? 'inverted' : 'jelly'
     case 'crab':
     case 'lobster':
     case 'shrimp':

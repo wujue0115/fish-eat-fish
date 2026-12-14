@@ -287,3 +287,31 @@ export function merge(parts: THREE.BufferGeometry[], key: string): THREE.BufferG
   if (!merged) throw new Error(`無法合併模型：${key}`)
   return merged
 }
+
+/** 沿連續曲線收尖，截面以平行移動的法線定向，急彎處也不會斷成數截。 */
+export function tendril(
+  points: THREE.Vector3[],
+  radius: (u: number) => number,
+  segments = 16,
+  sides = 6,
+) {
+  const curve = new THREE.CatmullRomCurve3(points)
+  const g = new THREE.TubeGeometry(curve, segments, 1, sides, false)
+  const p = g.getAttribute('position')
+  for (let j = 0; j <= segments; j++) {
+    const u = j / segments,
+      center = curve.getPointAt(u),
+      r = radius(u)
+    for (let k = 0; k <= sides; k++) {
+      const i = j * (sides + 1) + k
+      const v = new THREE.Vector3()
+        .fromBufferAttribute(p, i)
+        .sub(center)
+        .multiplyScalar(r)
+        .add(center)
+      p.setXYZ(i, v.x, v.y, v.z)
+    }
+  }
+  g.computeVertexNormals()
+  return g
+}

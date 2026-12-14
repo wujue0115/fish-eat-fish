@@ -116,6 +116,11 @@ function createSpeciesMesh(
     side: THREE.DoubleSide,
     gradientMap: toonGradient(),
   })
+  if (sp.body.kind === 'jelly') {
+    mat.transparent = true
+    mat.depthWrite = false
+    mat.forceSinglePass = true
+  }
   const glowColor = new THREE.Color(sp.fin).multiplyScalar(1.4)
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = u.uTime
@@ -167,6 +172,7 @@ function createSpeciesMesh(
     fishMaskMaterial(u, isPlayer ? OUTLINE_PLAYER : OUTLINE_DARK, deepOutline, deform),
     capacity,
   )
+  if (sp.body.kind === 'jelly') mask.visible = false
   mask.instanceMatrix = mesh.instanceMatrix
   mask.frustumCulled = false
   mask.count = 0

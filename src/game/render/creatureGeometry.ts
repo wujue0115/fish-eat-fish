@@ -1,3 +1,4 @@
+import { gelColors, medusa } from './jelly'
 import * as THREE from 'three'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { mulberry32, smoothstep } from '../sim/math'
@@ -17,6 +18,7 @@ import {
   sphere,
   tri,
   tube,
+  tendril,
   v3,
 } from './geoParts'
 
@@ -80,6 +82,7 @@ export function buildCreatureGeometry(sp: Species): THREE.BufferGeometry {
       throw new Error(`沒有這種身體的模型：${b.kind}`)
   }
   const g = merge(parts, sp.key)
+  if (b.kind === 'jelly') return gelColors(g, sp)
   if (scale !== 1) g.scale(scale, scale, scale)
   return g
 }
@@ -1390,13 +1393,11 @@ function jelly(sp: Species, parts: Parts): void {
   const R = b.width
   const H = b.height
   const bell = col(sp.color)
-  const rim = col(sp.belly)
   const accent = col(sp.fin)
-  const pat = col(b.patternColor ?? 0)
-  const glow = sp.glow
   const limb = b.limb ?? 0.5
   const rand = mulberry32(seedOf(sp))
 
+  if (sp.key === 'venus-girdle') return medusa(sp, parts)
   if (v === 'pyrosome') {
     if (R < 0.05) siphonophore(sp, parts)
     else {
@@ -1417,7 +1418,16 @@ function jelly(sp: Species, parts: Parts): void {
   }
   if (v === 'manowar') {
     // 浮在海面的氣囊，頂上有一道冠脊；底下垂著長長的觸手
-    const float = ellipsoid(R * 0.55, H * 0.55, R, 0, H * 0.4, 0, 16)
+    const sailor = sp.key === 'by-the-wind-sailor'
+    const float = ellipsoid(
+      R * 0.55,
+      H * (sailor ? 0.12 : 0.55),
+      R,
+      0,
+      H * (sailor ? 0.1 : 0.4),
+      0,
+      20,
+    )
     parts.push(finalize(float, bell, 0.15, 1))
     const crest: number[] = []
     for (let i = 0; i < 8; i++) {
@@ -1425,7 +1435,7 @@ function jelly(sp: Species, parts: Parts): void {
       const z1 = -R * 0.8 + ((i + 1) / 8) * R * 1.6
       const h0 = H * 0.3 * Math.sin((i / 8) * Math.PI) * (1 + 0.3 * Math.sin(i * 2))
       const h1 = H * 0.3 * Math.sin(((i + 1) / 8) * Math.PI) * (1 + 0.3 * Math.sin((i + 1) * 2))
-      const y = H * 0.9
+      const y = H * (sailor ? 0.18 : 0.9)
       crest.push(
         0,
         y - 0.02,
@@ -1451,7 +1461,7 @@ function jelly(sp: Species, parts: Parts): void {
     cg.setAttribute('position', new THREE.Float32BufferAttribute(crest, 3))
     cg.computeVertexNormals()
     parts.push(finalize(cg, col(0xe87ad8), 0.2))
-    for (let i = 0; i < 14; i++)
+    for (let i = 0; i < (sailor ? 0 : 14); i++)
       parts.push(
         finalize(
           sphere(0.04 + rand() * 0.03, (rand() - 0.5) * R * 0.6, 0.02, (rand() - 0.5) * R * 1.2, 6),
@@ -1462,13 +1472,18 @@ function jelly(sp: Species, parts: Parts): void {
     for (let i = 0; i < (b.arms ?? 10); i++) {
       const x = (rand() - 0.5) * R * 0.6
       const z = (rand() - 0.5) * R * 1.2
-      const L = limb * (0.4 + rand() * 0.6)
-      limbs(
-        parts,
-        [v3(x, 0, z), v3(x * 1.2, -L * 0.33, z), v3(x, -L * 0.66, z * 1.1), v3(x * 0.8, -L, z)],
-        0.014,
-        0.004,
-        accent,
+      const L = sp.key === 'by-the-wind-sailor' ? 0.15 : limb * (0.4 + rand() * 0.6)
+      const line = Array.from({ length: 15 }, (_, k) =>
+        v3(x + 0.04 * Math.sin(k * 0.9 + i), (-L * k) / 14, z + 0.08 * Math.sin(k * 0.8 + i)),
+      )
+      parts.push(
+        finalize(
+          tendril(line, (u) => 0.013 - 0.01 * u, 22, 5),
+          accent,
+          0.05,
+          0,
+          1,
+        ),
       )
     }
     return
@@ -1476,6 +1491,8 @@ function jelly(sp: Species, parts: Parts): void {
   if (v === 'comb') {
     // 櫛水母：橢圓形的身體，八排會折射出彩虹光的櫛板
     parts.push(finalize(ellipsoid(R, H, R, 0, 0, 0, 16), bell, 0.15, 1))
+    if (sp.key === 'bloodybelly-comb-jelly')
+      parts.push(finalize(ellipsoid(0.14, 0.26, 0.14, 0, -0.04, 0), col(0xa60018), 0.05, 0, 2))
     const c = new THREE.Color()
     for (let row = 0; row < 8; row++) {
       const a = (row / 8) * Math.PI * 2
@@ -1495,90 +1512,7 @@ function jelly(sp: Species, parts: Parts): void {
     return
   }
 
-  // 傘：箱水母是四方形的
-  const box = v === 'box'
-  const domeG = new THREE.SphereGeometry(
-    1,
-    box ? 4 : 22,
-    10,
-    box ? Math.PI / 4 : 0,
-    Math.PI * 2,
-    0,
-    Math.PI * 0.56,
-  )
-  domeG.scale(R, H, R)
-  const dp = domeG.getAttribute('position')
-  const dc = new Float32Array(dp.count * 3)
-  const c = new THREE.Color()
-  for (let i = 0; i < dp.count; i++) {
-    const x = dp.getX(i)
-    const y = dp.getY(i)
-    const z = dp.getZ(i)
-    c.lerpColors(rim, bell, smoothstep(0, H * 0.8, y))
-    if (b.pattern === 'stripes' && Math.sin(Math.atan2(z, x) * 16) > 0.55) c.lerp(pat, 0.7)
-    // 荷包蛋水母頂上的蛋黃
-    if (b.pattern === 'spots' && y > H * 0.62) c.lerp(pat, 0.95)
-    dc.set([c.r, c.g, c.b], i * 3)
-  }
-  domeG.setAttribute('color', new THREE.Float32BufferAttribute(dc, 3))
-  parts.push(finalize(domeG, null, glow * 0.25, 1))
-  const rimY = -H * 0.18
-  // 海月水母頂上四個幸運草圈
-  if (!b.pattern && !v && limb < 0.5) {
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2 + Math.PI / 4
-      const ring = new THREE.TorusGeometry(R * 0.17, R * 0.035, 5, 12).rotateX(Math.PI / 2)
-      ring.translate(Math.cos(a) * R * 0.32, H * 0.86, Math.sin(a) * R * 0.32)
-      parts.push(finalize(ring, accent, glow * 0.4))
-    }
-  }
-  // 傘緣的觸手
-  const n = Math.min(box ? 4 : 28, b.arms ?? 16)
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2 + (box ? Math.PI / 4 : 0)
-    const per = box ? 3 : 1
-    for (let j = 0; j < per; j++) {
-      const ox = Math.cos(a) * R * (box ? 0.88 : 0.97) + (j - 1) * 0.03 * (box ? 1 : 0)
-      const oz = Math.sin(a) * R * (box ? 0.88 : 0.97)
-      const L = limb * (0.75 + 0.25 * rand())
-      const pts: THREE.Vector3[] = []
-      for (let k = 0; k <= 4; k++) {
-        const f = k / 4
-        pts.push(v3(ox * (1 - 0.15 * f), rimY - L * f, oz * (1 - 0.15 * f)))
-      }
-      limbs(parts, pts, 0.014, 0.004, accent, LIMB.limb, glow * 0.4)
-    }
-  }
-  // 中央的口腕
-  if (!box) {
-    const oral = Math.max(0.25, limb * 0.5)
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2
-      const ox = Math.cos(a) * R * 0.12
-      const oz = Math.sin(a) * R * 0.12
-      limbs(
-        parts,
-        [
-          v3(ox, H * 0.1, oz),
-          v3(ox * 2, -oral * 0.4, oz * 2),
-          v3(ox * 1.5, -oral * 0.75, oz * 1.5),
-          v3(ox * 2.2, -oral, oz * 2.2),
-        ],
-        0.05,
-        0.012,
-        accent.clone().lerp(bell, 0.3),
-        LIMB.limb,
-        glow * 0.3,
-      )
-    }
-  }
-  // 傘緣的發光點
-  for (let i = 0; i < (b.photophores ?? 0); i++) {
-    const a = (i / (b.photophores ?? 1)) * Math.PI * 2
-    parts.push(
-      finalize(sphere(0.025, Math.cos(a) * R, rimY + 0.02, Math.sin(a) * R, 5), accent, 1.6),
-    )
-  }
+  medusa(sp, parts)
 }
 
 /** 巨型管水母：一條細長發光的繩子，前端幾個游泳鐘，沿途垂著觸手。 */

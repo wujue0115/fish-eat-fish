@@ -93,6 +93,10 @@ function paint(p: Painter, i: number): string {
   const sp = SPECIES[i]!
   p.glow.value.set(sp.fin).multiplyScalar(1.2)
   const geo = buildSpeciesGeometry(sp)
+  const translucent = sp.body.kind === 'jelly'
+  p.mat.transparent = translucent
+  p.mat.depthWrite = !translucent
+  p.mat.forceSinglePass = translucent
   const mesh = new THREE.Mesh(geo, p.mat)
   // 模型的頭朝本地 +z；轉成朝右、稍微側向鏡頭的四分之三視角。魟和比目魚把背轉過來
   mesh.rotation.y = Math.PI / 2 - 0.45
