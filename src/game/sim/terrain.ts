@@ -914,6 +914,13 @@ export function alcoveAt(x: number): number {
  * z > 0 在鏡頭這側，往下斜以免擋住魚。洞窟處，背壁以前是洞窟地板，背壁後方是外側海床。
  */
 export function backdropFloorY(x: number, z: number): number {
+  // 船體獨立建模，甲板不能把船後方的沙地一起拉高。
+  const ship = wreckAt(x)
+  if (ship) {
+    // 沙面沉到龍骨下方，避免與木船底板共面閃爍。
+    const inset = smoothstep(0, 3, Math.min(x - ship.x0, ship.x1 - x))
+    return seabedY(x) - inset * 0.42 - Math.max(0, z) * 0.15
+  }
   const c = column(x)
   const wall = c.cave ? caveBackZ(x) : 0
   const caveHere = c.cave && z > wall - 2.5
@@ -1091,8 +1098,8 @@ function tryWreck(c: number, k: number, roll: number): WreckDef | null {
   const door = (i: number, lo: number, hi: number) => lo + h(i) * (hi - lo)
   const bulkheads: { s: number; low: number; up: number }[] = [
     freighter
-      ? { s: castle.len, low: door(8, 2.6, 3.2), up: door(9, 2.6, 3.2) }
-      : { s: castle.len, low: door(8, 2, 2.4), up: door(9, 2, 2.4) },
+      ? { s: castle.len, low: door(8, 3.7, 4.2), up: door(9, 3.5, 4) }
+      : { s: castle.len, low: door(8, 2.65, 3), up: door(9, 2.6, 3) },
   ]
   const spacing = freighter ? 32 : 22
   const room = bowEnd - 10 - castle.len
@@ -1101,23 +1108,23 @@ function tryWreck(c: number, k: number, roll: number): WreckDef | null {
     const s = castle.len + (room * (i + 1)) / (n + 1) + (h(10 + i) - 0.5) * 6
     bulkheads.push(
       freighter
-        ? { s, low: door(20 + i, 3.4, 4.2), up: door(30 + i, 2.8, 3.4) }
-        : { s, low: door(20 + i, 2.4, 2.9), up: door(30 + i, 2.2, 2.6) },
+        ? { s, low: door(20 + i, 4.3, 5), up: door(30 + i, 3.6, 4.2) }
+        : { s, low: door(20 + i, 3.1, 3.6), up: door(30 + i, 2.8, 3.2) },
     )
   }
-  const nearBulkhead = (s: number, gap: number) => bulkheads.some((b) => Math.abs(b.s - s) < gap)
-
-  // 甲板開口：貨輪有兩個大貨艙口，帆船中段被打穿一個洞
+  // 從各個完整艙間選天井，保留船尾藏寶室。開口兩側都有實心甲板。
   const hatches: { s: number; w: number }[] = []
-  const nh = freighter ? 2 : 1
-  for (let i = 0; i < 12 && hatches.length < nh; i++) {
-    const w = freighter ? 4.5 + h(40 + i) * 1.5 : 2.5 + h(40 + i) * 1.2
-    const s = castle.len + 6 + w + h(50 + i) * Math.max(0, bowEnd - castle.len - 14 - 2 * w)
-    if (nearBulkhead(s, w + 4)) continue
-    if (hatches.some((o) => Math.abs(o.s - s) < o.w + w + 8)) continue
-    hatches.push({ s, w })
-  }
-  // 樓梯口：每一間沒有甲板開口的艙房都要有一個，上下兩層才走得通
+  const rooms = bulkheads.map((b, i) => {
+    const width = (bulkheads[i + 1]?.s ?? bowEnd) - b.s
+    return {
+      s: b.s + width * (0.44 + 0.12 * h(50 + i)),
+      w: Math.min(freighter ? 6 : 4, width * 0.26),
+      width,
+    }
+  })
+  const priorities = rooms.sort((a, b) => b.width - a.width)
+  for (const { s, w } of priorities.slice(0, freighter ? 2 : 1)) hatches.push({ s, w })
+  // 其餘艙室以中層樓梯口相連。
   const wells: { s: number; w: number }[] = []
   const edges = [start, ...bulkheads.map((b) => b.s).sort((a, b) => a - b), bowEnd]
   for (let i = 0; i + 1 < edges.length; i++) {

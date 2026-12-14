@@ -23,6 +23,7 @@ import {
   GEO_BACK_Z,
   inCave,
   waterSpan,
+  wreckAt,
 } from '../sim/terrain'
 import { geoMouthFloor, systemAt, type CaveSystem } from '../sim/geo'
 import { Backdrop } from './backdrop'
@@ -40,7 +41,6 @@ import {
   tubeSpongeGeometry,
   tubeWormGeometry,
   urchinGeometry,
-  wreckGeometry,
   chimneyGeometry,
   gardenEelGeometry,
   glassSpongeGeometry,
@@ -214,7 +214,6 @@ const COLD_CORAL = [0xf5f0e6, 0xffd9b8, 0xff8a5c, 0xffb38a].map((h) => new THREE
 const WHITE = new THREE.Color(1, 1, 1)
 /** 洞窟裡的水色：幾乎全黑，只剩一點藍。 */
 const CAVE_WATER = new THREE.Color(0x04060e)
-const WRECK_CELL = 1700
 
 export interface Focus {
   x: number
@@ -406,7 +405,6 @@ export class Environment {
       bell: plant(withTip(bellStoneGeometry(12), 0.1), 80),
       stalagmite: plant(withTip(speleothemGeometry(9, false), 0.04), 160),
       stalagmite2: plant(withTip(speleothemGeometry(21, false), 0.04), 160),
-      wreck: plant(withTip(wreckGeometry(), 0.1), 16),
       mangroveA: plant(withTip(mangroveGeometry(3), 0.25), 50),
       mangroveB: plant(withTip(mangroveGeometry(17), 0.25), 50),
       sargassum: plant(withTip(sargassumGeometry(5), 0.25), 220, 0.06),
@@ -493,7 +491,7 @@ export class Environment {
    * 沒有岩頂的入口凹地就不放（交給洞窟造景）。回傳 null 表示這裡不放。
    */
   private groundY(x: number, z: number): number | null {
-    if (z > -12 && geoMouthFloor(x) !== null) return null
+    if (z > -14 && (wreckAt(x) || geoMouthFloor(x) !== null)) return null
     const c = column(x, this.col)
     if (c.cave && z > CAVE_ROOF_BACK_Z - 1.5) {
       if (!hasRoof(c) || z > CAVE_ROOF_FRONT_Z - 0.4) return null
@@ -621,19 +619,6 @@ export class Environment {
             r(940 + i) * 6.28,
           )
         }
-      }
-
-      // 沉船礁：一片海床上散著好幾艘大小不一的沉船
-      if (biome === 'wreck' && r(950) < 0.5) {
-        place(
-          k.wreck!,
-          jitter(951, 16),
-          lerp(-24, -9, r(952)),
-          s.setScalar(0.8 + r(953) * 0.6),
-          undefined,
-          0.6 + r(954) * 0.6,
-          (r(955) - 0.5) * 2.4,
-        )
       }
 
       if (depth < 130) {
@@ -1067,7 +1052,6 @@ export class Environment {
       const sys = systemAt(x0)
       if (sys) this.geoCaveProps(cx, x0, sys, placeAt, pick)
     }
-    this.placeWrecks(cell, placeAt)
     // 鯨落：深海平原上的一具鯨魚骨骸
     const fx = (cell + 0.5) * CLUSTER
     for (const probe of [fx - PROP_RANGE, fx, fx + PROP_RANGE]) {
@@ -1157,7 +1141,7 @@ export class Environment {
       const r = (j: number) => hash2(cx, i * 16 + j, 540 + mapSalt())
       const x = x0 + (r(0) - 0.5) * CLUSTER
       column(x, c)
-      if (!c.cave) continue
+      if (!c.cave || wreckAt(x)) continue
       const biome = caveBiomeAt(x)
       // 每種洞窟的造景密度
       const dense = CAVE_PROP_COUNT[biome]
@@ -1376,7 +1360,7 @@ export class Environment {
       const r = (j: number) => hash2(cx, i * 8 + j, 580 + mapSalt())
       const x = x0 + (r(0) - 0.5) * CLUSTER
       column(x, c)
-      if (!c.cave) continue
+      if (!c.cave || wreckAt(x)) continue
       const thick = c.seabed - c.ceil
       col.setScalar(0.45 + r(1) * 0.2)
       if (hasRoof(c) && thick > 1.2) {
@@ -1423,42 +1407,6 @@ export class Environment {
           r(5) * 6.28,
         )
       }
-    }
-  }
-
-  /** 沉船：每 WRECK_CELL 公尺最多一艘，放在遊玩平面後方，當作探索時的地標。 */
-  private placeWrecks(
-    cell: number,
-    placeAt: (
-      kind: PropKind,
-      x: number,
-      y: number,
-      z: number,
-      scale: THREE.Vector3,
-      color?: THREE.Color,
-      rotY?: number,
-    ) => void,
-  ): void {
-    const fx = (cell + 0.5) * CLUSTER
-    const lo = Math.floor((fx - PROP_RANGE) / WRECK_CELL)
-    const hi = Math.floor((fx + PROP_RANGE) / WRECK_CELL)
-    for (let w = lo; w <= hi; w++) {
-      if (hash2(w, 0, 560 + mapSalt()) > 0.55) continue
-      const x = (w + 0.2 + hash2(w, 0, 561 + mapSalt()) * 0.6) * WRECK_CELL
-      if (Math.abs(x - fx) > PROP_RANGE) continue
-      const c = column(x, this.col)
-      if (c.cave || -c.seabed < 20 || -c.seabed > 500) continue
-      const z = -17
-      const y = backdropFloorY(x, z)
-      placeAt(
-        this.kinds.wreck!,
-        x,
-        y - 1.2,
-        z,
-        new THREE.Vector3(1, 1, 1),
-        undefined,
-        (hash2(w, 0, 562 + mapSalt()) - 0.5) * 0.6,
-      )
     }
   }
 

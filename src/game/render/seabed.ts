@@ -15,9 +15,7 @@ import {
   mangroveAt,
   type Column,
   wreckAt,
-  wreckEdges,
-  wrecksIn,
-  type WreckKind,
+  seabedY,
   GEO_BACK_Z,
   waterSpan,
 } from '../sim/terrain'
@@ -57,36 +55,6 @@ const CAVE_ROCKS: Readonly<Record<CaveTheme, readonly [THREE.Color, THREE.Color]
   glow: [new THREE.Color(0x10202a), new THREE.Color(0x284650)],
 }
 
-/** 沉船船殼的深淺兩色：貨輪是鏽掉的鋼板，古帆船是泡爛的木頭。 */
-const HULL: Readonly<Record<WreckKind, readonly [THREE.Color, THREE.Color]>> = {
-  freighter: [new THREE.Color(0x2e2420), new THREE.Color(0x6e4a34)],
-  galleon: [new THREE.Color(0x2a1e16), new THREE.Color(0x5e4430)],
-}
-const RUST = new THREE.Color(0x9a4a22)
-
-/**
- * 沉船船殼的顏色：鋼板一塊塊的接縫和鏽斑、木頭一條條的木板，越深越暗。
- * 不在沉船上回傳 null。
- */
-export function hullColor(x: number, y: number, z: number, out: THREE.Color): THREE.Color | null {
-  const w = wreckAt(x)
-  if (!w) return null
-  const [dark, light] = HULL[w.kind]
-  const n = valueNoise2(x * 0.3 + z * 0.2, y * 0.3, 951) * 0.35
-  out.lerpColors(dark, light, 0.5 + n)
-  if (w.kind === 'freighter') {
-    // 鋼板接縫：每 1.6 公尺一道橫縫、每 3 公尺一道直縫
-    const seam = Math.abs(((y + 100) % 1.6) - 0.8) > 0.72 || Math.abs((x % 3) - 1.5) > 1.42
-    if (seam) out.multiplyScalar(0.7)
-    out.lerp(RUST, smoothstep(0.1, 0.6, valueNoise2(x * 0.12, y * 0.25 + z * 0.1, 952)) * 0.55)
-  } else {
-    // 木板：每 0.45 公尺一條
-    const plank = Math.abs(((y + 100) % 0.45) - 0.225) > 0.19
-    out.multiplyScalar(plank ? 0.72 : 0.95 + valueNoise2(x * 0.08, Math.floor(y / 0.45), 953) * 0.1)
-  }
-  return out.lerp(DEEP_ROCK, smoothstep(80, 900, -y) * 0.45)
-}
-
 function groundColor(depth: number, out: THREE.Color): THREE.Color {
   if (depth < 250) return out.lerpColors(SAND, MUD, smoothstep(70, 250, depth))
   return out.lerpColors(MUD, DEEP, smoothstep(250, 550, depth))
@@ -98,7 +66,6 @@ function rockColor(depth: number, out: THREE.Color): THREE.Color {
 
 /** 洞窟岩石的顏色：一塊塊深淺不一，越深越暗。 */
 function caveRock(x: number, y: number, z: number, out: THREE.Color): THREE.Color {
-  if (hullColor(x, y, z, out)) return out
   const n =
     valueNoise2(x * 0.15 + z * 0.1, y * 0.2, 941) * 0.5 +
     valueNoise2(x * 0.6, y * 0.7 + z * 0.3, 942) * 0.25
@@ -177,6 +144,7 @@ function buildFloor(x0: number): THREE.BufferGeometry {
   for (let i = 0; i <= nx; i++) {
     const x = x0 + i * STEP
     column(x, col)
+    if(wreckAt(x))col.cave=false
     mouth.push(geoMouthFloor(x) !== null)
     const roof = hasRoof(col)
     const wall = col.cave ? caveBackZ(x) : 0
@@ -233,9 +201,6 @@ function buildFloor(x0: number): THREE.BufferGeometry {
     c.lerp(MANGROVE_MUD, smoothstep(0.1, 0.6, mangroveAt(x)) * (1 - smoothstep(40, 90, d)))
     // 陡坡露出岩石
     c.lerp(rockColor(d, r), smoothstep(0.8, 0.45, ny))
-    // 沉船實心的船尾：船殼的顏色
-    if (!caveFlag[k] && z > CAVE_ROOF_BACK_Z && z < CAVE_ROOF_FRONT_Z + 1 && hullColor(x, y, z, r))
-      c.copy(r)
     if (caveFlag[k] === 2) c.copy(caveRock(x, y, z, r)).multiplyScalar(0.85)
     else if (caveFlag[k] === 1) c.lerp(caveRock(x, y, z, r), 0.45)
     colors.set([c.r, c.g, c.b], k * 3)
@@ -248,8 +213,6 @@ function buildFloor(x0: number): THREE.BufferGeometry {
 
 /** 洞頂岩層面向鏡頭的岩面在 (x, y) 處的 z：凹凸起伏，不是一刀切齊的平面。 */
 function faceZ(x: number, y: number): number {
-  // 沉船的船殼是平的
-  if (wreckAt(x)) return CAVE_ROOF_FRONT_Z
   return (
     CAVE_ROOF_FRONT_Z +
     valueNoise2(x * 0.16, y * 0.2, 931) * 0.7 +
@@ -262,7 +225,6 @@ function faceZ(x: number, y: number): number {
  * 平面前方（鏡頭這側）往下凸會蓋住貼著洞頂游的魚。
  */
 function ceilBump(x: number, z: number): number {
-  if (wreckAt(x)) return 0
   const away = 1 - smoothstep(-3.5, -1, z)
   return (
     (valueNoise2(x * 0.22, z * 0.3, 933) + 1) * 0.45 * away +
@@ -275,24 +237,11 @@ const FRONT_LIFT = 0.3
 const FACE_ROWS = 6
 const CEIL_ROWS = 6
 
-/** 邊緣兩側各取一點，相隔這麼遠：開口和牆的邊緣近乎垂直。 */
-const EDGE_GAP = 0.03
-
-/**
- * 這一段網格的取樣位置：每 STEP 一點；沉船的開口、艙壁這些地形突然改變的地方，
- * 兩側再各補一點，畫出來的牆和開口才會和碰撞一致（不然窄門、樓梯口會被畫成封起來）。
- */
 function sampleXs(x0: number): number[] {
   const nx = Math.round(CHUNK / STEP)
   const xs: number[] = []
   for (let i = 0; i <= nx; i++) xs.push(x0 + i * STEP)
-  const x1 = x0 + nx * STEP
-  const extra: number[] = []
-  for (const w of wrecksIn(x0, x1))
-    for (const e of wreckEdges(w))
-      for (const x of [e - EDGE_GAP, e + EDGE_GAP]) if (x > x0 && x < x1) extra.push(x)
-  if (extra.length === 0) return xs
-  return [...xs, ...extra].sort((a, b) => a - b)
+  return xs
 }
 
 /**
@@ -309,7 +258,7 @@ function buildRoof(x0: number): THREE.BufferGeometry | null {
   let any = false
   for (let i = 0; i <= nx; i++) {
     column(xs[i]!, col)
-    const has = hasRoof(col)
+    const has = !wreckAt(xs[i]!) && hasRoof(col)
     any ||= has
     roof.push(has)
     top.push(col.seabed)
@@ -383,7 +332,7 @@ function buildRoof(x0: number): THREE.BufferGeometry | null {
   grid(
     1,
     (i, r) => [x(i), top[i]! + 0.15, r === 0 ? faceZ(x(i), top[i]!) : B],
-    (px, py, pz) => hullColor(px, py, pz, c)?.multiplyScalar(1.15) ?? groundColor(-py, c),
+    (_px, py) => groundColor(-py, c),
     false,
   )
 
@@ -412,6 +361,7 @@ function buildIsle(x0: number): THREE.BufferGeometry | null {
   for (let i = 0; i <= nx; i++) {
     const x = xs[i]!
     column(x, col)
+    if(wreckAt(x))col.isle=false
     isle.push(col.isle)
     any ||= col.isle
     top.push(col.isleTop)
@@ -546,12 +496,12 @@ function buildFloorLine(x0: number): THREE.BufferGeometry {
   const buried: boolean[] = []
   for (let i = 0; i <= n; i++) {
     const x = x0 + i * STEP
-    const y = floorY(x)
+    const y = wreckAt(x)?seabedY(x):floorY(x)
     pos.push(x, y, 0.05, x, y, 0.05)
     side.push(-0.5, 0.5)
     column(x, col)
     buried.push(
-      geoMouthFloor(x) !== null || (!hasRoof(col) && waterSpan(x, -0.5, span)[0] > y + BURIED),
+      !!wreckAt(x) || geoMouthFloor(x) !== null || (!hasRoof(col) && waterSpan(x, -0.5, span)[0] > y + BURIED),
     )
   }
   for (let i = 0; i < n; i++) {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  backdropFloorY,
   caveThemeAt,
   column,
   hasRoof,
@@ -23,6 +24,26 @@ function openAt(w: WreckDef, s: number): boolean {
 }
 
 describe('沉船', () => {
+  it('每艘船都有下通貨艙的入口，海床不會升到甲板或與底板重疊', () => {
+    for (const seed of [0, 1, 2, 42, 12345, 987654]) {
+      setMapSeed(seed)
+      for (const w of ALL()) {
+        expect(w.hatches.length).toBeGreaterThanOrEqual(w.kind === 'freighter' ? 2 : 1)
+        for (const hatch of w.hatches) {
+          for (const offset of [-0.95, 0, 0.95]) {
+            const x = wreckX(w, hatch.s + offset * hatch.w)
+            const c = column(x)
+            expect(hasRoof(c) || c.isle).toBe(false)
+            expect(backdropFloorY(x, -6)).toBeLessThan(c.floor - 0.1)
+          }
+        }
+        const x = wreckX(w, w.stern + 1)
+        expect(backdropFloorY(x, -10)).toBeLessThan(seabedY(x))
+      }
+    }
+    setMapSeed(0)
+  })
+
   it('只在 60 公尺以深的海底，貨輪和古帆船都找得到', () => {
     const kinds = new Set<string>()
     for (const seed of [0, 1, 2]) {
