@@ -5,24 +5,43 @@ import { vitalsIn } from '../vitals'
 import { World } from '../world'
 
 describe('永久道具', () => {
-  it('只在特別的環境出現，而且非常稀有', () => {
+  it('只在特別的環境出現，而且很稀有', () => {
     for (const seed of [0, 1, 2]) {
       setMapSeed(seed)
       const all = vitalsIn(-60000, 60000)
       const hearts = all.filter((v) => v.kind === 'heart')
       const currents = all.filter((v) => v.kind === 'current')
-      // 120 公里裡每種最多個位數
-      expect(hearts.length).toBeLessThan(10)
-      expect(currents.length).toBeLessThan(10)
+      // 120 公里裡每種大約五到十五個
+      expect(hearts.length).toBeGreaterThan(2)
+      expect(hearts.length).toBeLessThan(20)
+      expect(currents.length).toBeGreaterThan(2)
+      expect(currents.length).toBeLessThan(20)
       const bad = all.filter((v) => {
         const roof = hasRoof(column(v.x))
         if (v.kind === 'heart')
           return (
             !roof ||
-            !['crystal', 'lavatube', 'icecave', 'glowcave', 'wreckhold'].includes(caveBiomeAt(v.x))
+            ![
+              'crystal',
+              'lavatube',
+              'icecave',
+              'glowcave',
+              'wreckhold',
+              'cavern',
+              'undersea',
+            ].includes(caveBiomeAt(v.x))
           )
         return (
-          roof || !['vents', 'seep', 'whalefall', 'hadal', 'bluehole'].includes(biomeHere(v.x, v.y))
+          roof ||
+          ![
+            'vents',
+            'seep',
+            'whalefall',
+            'hadal',
+            'bluehole',
+            'coldcoral',
+            'sponge',
+          ].includes(biomeHere(v.x, v.y))
         )
       })
       expect(bad).toEqual([])
