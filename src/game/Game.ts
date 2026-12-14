@@ -291,6 +291,7 @@ const HURT_TEXT = {
   slime: (name: string) => `被${name}的黏液噎住了！`,
   punch: (name: string) => `被${name}一拳打中！`,
   bump: (name: string) => `撞到${name}受傷了！小心牠的嘴`,
+  bite: (name: string) => `被${name}咬了一大口！快逃`,
 } as const
 
 const LOCAL_ID = 'local'
@@ -832,7 +833,7 @@ export class Game {
           if (ev.playerId === LOCAL_ID) {
             this.hooks.onNotice?.(HURT_TEXT[ev.kind](SPECIES[ev.sourceSpecies]?.name ?? '牠'), true)
             if (ev.kind === 'venom') this.sfx.poison()
-            else if (ev.kind === 'spike' || ev.kind === 'bump') this.sfx.hurt()
+            else if (ev.kind === 'spike' || ev.kind === 'bump' || ev.kind === 'bite') this.sfx.hurt()
             else if (ev.kind === 'slime') this.sfx.slime()
             else if (ev.kind === 'punch') this.sfx.punch()
           }

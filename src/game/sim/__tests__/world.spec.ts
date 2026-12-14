@@ -92,6 +92,32 @@ describe('World', () => {
     expect(w.playerFish('p1')).toBeUndefined()
   })
 
+  it('被沒那麼兇的魚咬到會扣一大口血、被甩開，不會馬上被吃掉；血扣光了才被吃掉', () => {
+    const w = emptyWorld()
+    const p = w.addPlayer('p1', { x: 0, y: -300 })
+    p.y = Math.max(-300, floorY(p.x) + 20)
+    p.shield = 0
+    p.size = 0.6
+    const hunter = w.spawnFish(key('barracuda'), p.x - 6, p.y, 0.8, 1)
+    hunter.restTime = 0
+    let bitten = false
+    let died = false
+    for (let i = 0; i < 1200 && !died; i++) {
+      const ev = w.step(1 / 60)
+      if (!bitten && ev.some((e) => e.type === 'hurt' && e.kind === 'bite' && e.playerId === 'p1')) {
+        bitten = true
+        expect(p.alive).toBe(true)
+        expect(p.hp).toBeLessThan(1)
+        expect(p.shield).toBeGreaterThan(0)
+        // 下一口就要命
+        p.hp = 0.05
+      }
+      died = ev.some((e) => e.type === 'playerDied' && e.playerId === 'p1')
+    }
+    expect(bitten).toBe(true)
+    expect(died).toBe(true)
+  })
+
   it('細長的大型掠食者要真的用嘴碰到才吃得到', () => {
     // 30 公尺長的管水母、5 公尺長的鯙：獵物在吻端上方離頭兩公尺，看起來沒碰到
     for (const [k, size] of [['siphonophore', 30], ['moray', 5], ['great-white', 5]] as const) {

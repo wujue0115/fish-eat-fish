@@ -41,6 +41,7 @@ import { baseMods, formOf, formSpecies, type FormId, type Mods, type Skill } fro
 import { relicsIn, type RelicSite } from './relics'
 import { vitalsIn, type VitalKind } from './vitals'
 import { LEGEND_RULES } from './legends'
+import { BITE_SHIELD, biteDamage } from './bite'
 import type { PhenomenonKind } from './phenomena'
 
 /**
@@ -367,7 +368,7 @@ export type WorldEvent =
     }
 
 /** 受傷的種類：被刺、中毒、被電、被黏液噎住、被螯打到。 */
-export type HurtKind = 'spike' | 'venom' | 'shock' | 'slime' | 'punch' | 'bump'
+export type HurtKind = 'spike' | 'venom' | 'shock' | 'slime' | 'punch' | 'bump' | 'bite'
 
 const THINK_INTERVAL = 0.15
 /** 餓著的大魚每秒有多少機率注意到雷達範圍內的玩家，開始遠遠地盯著、慢慢游過去。 */
@@ -424,6 +425,8 @@ const DAMAGE: Record<HurtKind, number> = {
   venom: 0.25,
   shock: 0.1,
   slime: 0,
+  // 被咬扣多少血看咬的那隻（bite.ts），不用這個
+  bite: 0,
 }
 /** 衝出水面需要的垂直速度是正常游速的幾倍：只有衝刺往上才跳得出去，慢慢游只會停在水面下。 */
 const BREACH_FACTOR = 1.1
@@ -2349,10 +2352,44 @@ export class World {
         if (this.punched(e, o, events)) break
         if (this.guarded(e, o, events)) break
         if (this.dodged(e, o, events)) break
-        this.eat(e, o, events)
+        // 玩家被咬：先扣一大口血，扣光了才被吃掉
+        if (o.playerId !== null) this.bite(e, o, events)
+        else this.eat(e, o, events)
         if (!isPlayer) break
       }
     }
+  }
+
+  /**
+   * 掠食者 e 咬了玩家 o 一口：扣多少血看 e 有多兇、比 o 大多少，扣光了就被吃掉。
+   * 沒死的話 o 被甩開、短暫無敵；e 要重新盯住才會再撲上來。
+   */
+  private bite(e: Fish, o: Fish, events: WorldEvent[]): void {
+    const amount = biteDamage(SPECIES[e.species]!, e.size, o.size)
+    const lost = (amount * (o.mods?.armor ?? 1) * 100) / (o.mods?.maxHp ?? 100)
+    if (o.hp - lost <= 0) {
+      this.eat(e, o, events)
+      return
+    }
+    o.hp -= lost
+    o.shield = Math.max(o.shield, BITE_SHIELD)
+    const dx = o.x - e.x
+    const dy = o.y - e.y
+    const d = Math.hypot(dx, dy) || 1
+    const push = playerSpeed(o.size) * 1.5
+    o.vx = (dx / d) * push
+    o.vy = (dy / d) * push
+    e.stare = 0
+    e.stun = Math.max(e.stun, 0.3)
+    events.push({
+      type: 'hurt',
+      fishId: o.id,
+      playerId: o.playerId,
+      kind: 'bite',
+      sourceSpecies: e.species,
+      x: o.x,
+      y: o.y,
+    })
   }
 
   /** e 咬到膨脹的河豚 o：被刺傷、往後彈開；玩家的魚會縮小一點。 */
