@@ -207,40 +207,61 @@ describe('卡住的玩家會被救出來', () => {
     expect(jumps).toBe(0)
   })
 
-  it('卡住時亂動（往好幾個方向推）有機會掙脫；只往一個方向推不會被搬走', () => {
+  it('夾在岩石和海面之間：亂推方向會扭動，自己游出來（不是傳送）', () => {
     setMapSeed(0)
-    const make = () => {
-      const w = new World(3, { targetPopulation: 0, targetItems: 0 })
-      const p = w.addPlayer('p', { x: 0, y: -8 })
-      p.x = p.px = 0
-      p.y = p.py = -8
-      p.size = 1
-      p.shield = 99
-      // 卡住：怎麼推都不會動
-      const integrate = w['integrate'].bind(w)
-      w['integrate'] = (f: typeof p, dt: number, ev: WorldEvent[]) => {
-        if (f !== p) integrate(f, dt, ev)
-        else f.vx = f.vy = 0
+    const w = new World(3, { targetPopulation: 0, targetItems: 0 })
+    const p = w.addPlayer('p', { x: 0, y: -8 })
+    p.shield = 99
+    // 找一處岩頂離海面很近的地方，放一條大到塞不進那條縫的魚
+    let spot: { x: number; y: number; size: number } | null = null
+    for (const o of geoOutcropsIn(-40000, 40000)) {
+      if (o.top < -16 || systemAt(o.x)) continue
+      for (let size = 3; size <= 40 && !spot; size += 1) {
+        // 貼著岩頂（離岩頂的距離和碰撞時一樣，不會一開始就被推開）
+        const y = waterSpan(o.x, o.top + 0.5, [0, 0])[0] + size * 0.25
+        if (w['fits'](size, o.x, y) === 0 && w['fits'](size * 0.5, o.x, y) !== 0)
+          spot = { x: o.x, y, size }
       }
-      return { w, p }
+      if (spot) break
     }
+    expect(spot).not.toBeNull()
+    p.x = p.px = spot!.x
+    p.y = p.py = spot!.y
+    p.size = spot!.size
     const dirs = [
       { x: 1, y: 0 },
       { x: 0, y: 1 },
       { x: -1, y: 0 },
       { x: 0, y: -1 },
     ]
-    const a = make()
-    let freed = false
-    for (let i = 0; i < 600 && !freed; i++) {
-      const d = dirs[Math.floor(i / 10) % 4]!
-      a.w.step(1 / 60, new Map([['p', { ...d, boost: false }]]))
-      freed = Math.hypot(a.p.x, a.p.y + 8) > 0.9
+    let free = false
+    let jump = 0
+    for (let i = 0; i < 1800 && !free; i++) {
+      const bx = p.x
+      const by = p.y
+      w.step(1 / 60, new Map([['p', { ...dirs[Math.floor(i / 8) % 4]!, boost: false }]]))
+      jump = Math.max(jump, Math.hypot(p.x - bx, p.y - by))
+      free = w['fits'](p.size, p.x, p.y) !== 0 && !w['trapped'](p.size, p.x, p.y)
     }
-    expect(freed).toBe(true)
+    expect(free).toBe(true)
+    expect(jump).toBeLessThan(1.5)
+  })
 
-    const b = make()
-    for (let i = 0; i < 600; i++) b.w.step(1 / 60, new Map([['p', { x: 1, y: 0, boost: false }]]))
-    expect(Math.hypot(b.p.x, b.p.y + 8)).toBeLessThan(0.1)
+  it('只往一個方向頂著牆不算卡住，不會扭過牆', () => {
+    setMapSeed(0)
+    const w = new World(3, { targetPopulation: 0, targetItems: 0 })
+    const p = w.addPlayer('p', { x: 0, y: -8 })
+    p.x = p.px = 0
+    p.y = p.py = -8
+    p.size = 1
+    p.shield = 99
+    const integrate = w['integrate'].bind(w)
+    w['integrate'] = (f: typeof p, dt: number, ev: WorldEvent[]) => {
+      if (f !== p) integrate(f, dt, ev)
+      else f.vx = f.vy = 0
+    }
+    for (let i = 0; i < 600; i++) w.step(1 / 60, new Map([['p', { x: 1, y: 0, boost: false }]]))
+    expect(p.squeeze ?? 0).toBe(0)
+    expect(Math.hypot(p.x, p.y + 8)).toBeLessThan(0.1)
   })
 })

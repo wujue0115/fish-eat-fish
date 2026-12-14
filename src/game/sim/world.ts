@@ -145,6 +145,9 @@ export interface Fish {
   struggleRoll?: number
   /** 掙扎時推過哪些方向（右、上、左、下各一個位元）。 */
   struggleDirs?: number
+  /** 用力扭動中：還有幾秒身體縮得過窄縫；這次已經縮了幾秒。 */
+  squeeze?: number
+  squeezeFor?: number
   /** 河豚的膨脹程度 0..1，與還要維持膨脹的秒數。 */
   puff: number
   puffTimer: number
@@ -449,10 +452,14 @@ const MAX_CLIMB = 2.5
 const STUCK_RESCUE = 1.5
 /** 推著方向卻比這還慢（公尺/秒）就算在掙扎。 */
 const STRUGGLE_SPEED = 0.4
-/** 掙扎這麼多秒以後，每 STRUGGLE_EVERY 秒有 STRUGGLE_CHANCE 的機會掙脫。 */
-const STRUGGLE_MIN = 0.8
-const STRUGGLE_EVERY = 0.4
+/** 掙扎這麼多秒以後，每 STRUGGLE_EVERY 秒扭一下，其中 STRUGGLE_CHANCE 的機會扭得夠用力。 */
+const STRUGGLE_MIN = 0.6
+const STRUGGLE_EVERY = 0.25
 const STRUGGLE_CHANCE = 0.35
+/** 用力扭的時候身體當成多大（碰撞用），維持幾秒；放不下整個身體時最多延長到幾秒。 */
+const SQUEEZE_BODY = 0.5
+const SQUEEZE_TIME = 0.6
+const SQUEEZE_MAX = 3
 
 function popcount4(m: number): number {
   return (m & 1) + ((m >> 1) & 1) + ((m >> 2) & 1) + ((m >> 3) & 1)
@@ -2293,14 +2300,21 @@ export class World {
 
   /**
    * 玩家卡住了：
-   * - 上下左右都動不了（卡在岩縫裡，或地形改版後存檔落進了岩石）：STUCK_RESCUE 秒後
-   *   搬到最近一處放得下的水裡；
-   * - 一直往某個方向推卻幾乎沒移動（夾在岩石和海面之間、塞在縫裡）：亂動掙扎一陣子，
-   *   每隔一下就有機會掙脫，往推的方向找最近游得動的地方。
+   * - 一直亂推方向卻幾乎沒移動（夾在岩石和海面之間、塞在縫裡）：魚會扭動掙扎，
+   *   每隔一下有機會扭得比較用力：身體晃一下，而且一小段時間縮得過比較窄的縫，
+   *   自己游出來（不是傳送）；
+   * - 整條魚卡進岩石裡（地形改版後存檔落在岩石裡），連扭都扭不動：STUCK_RESCUE 秒後
+   *   搬到最近一處放得下的水裡。
    */
   private unstick(f: Fish, dt: number, input: PlayerInput): void {
     if (!f.alive) return
-    // 掙扎：推著方向卻幾乎沒動
+    if (f.squeeze) {
+      // 扭出來以後還放不下整個身體就繼續縮著（最多 SQUEEZE_MAX 秒）
+      f.squeeze = Math.max(0, f.squeeze - dt)
+      f.squeezeFor = (f.squeezeFor ?? 0) + dt
+      if (!f.squeeze && f.squeezeFor < SQUEEZE_MAX && this.fits(f.size, f.x, f.y) === 0) f.squeeze = dt
+      if (!f.squeeze) f.squeezeFor = 0
+    }
     const push = Math.hypot(input.x, input.y)
     const moved = Math.hypot(f.x - f.px, f.y - f.py)
     if (push > 0.5 && moved < STRUGGLE_SPEED * dt) {
@@ -2308,15 +2322,18 @@ export class World {
       // 往哪幾個方向（右、上、左、下）推過都動不了：只頂著一面牆游不算卡住
       const sector = Math.round(Math.atan2(input.y, input.x) / (Math.PI / 2)) & 3
       f.struggleDirs = (f.struggleDirs ?? 0) | (1 << sector)
-      const tried = popcount4(f.struggleDirs)
-      if (f.struggle >= STRUGGLE_MIN && tried >= 3) {
+      if (f.struggle >= STRUGGLE_MIN && popcount4(f.struggleDirs) >= 3) {
         f.struggleRoll = (f.struggleRoll ?? 0) + dt
         if (f.struggleRoll >= STRUGGLE_EVERY) {
           f.struggleRoll = 0
-          if (this.rng() < STRUGGLE_CHANCE && this.relocate(f, Math.atan2(input.y, input.x), 30)) {
-            f.struggle = 0
-            f.struggleDirs = 0
-            return
+          // 扭一下：身體晃動，用力扭的那幾下縮得過窄縫
+          const a = Math.atan2(input.y, input.x) + (this.rng() - 0.5) * 2
+          const kick = playerSpeed(f.size) * 0.6
+          f.vx += Math.cos(a) * kick
+          f.vy += Math.sin(a) * kick
+          if (this.rng() < STRUGGLE_CHANCE) {
+            f.squeeze = SQUEEZE_TIME
+            f.squeezeFor = 0
           }
         }
       }
@@ -2326,7 +2343,8 @@ export class World {
       f.struggleRoll = 0
       f.struggleDirs = 0
     }
-    if (f.y > -0.3 || !this.trapped(f.size, f.x, f.y)) {
+    // 整條魚卡進岩石裡：縮小也放不下才搬
+    if (f.y > -0.3 || this.fits(f.size * SQUEEZE_BODY, f.x, f.y) !== 0) {
       f.stuckTime = 0
       return
     }
@@ -2385,7 +2403,9 @@ export class World {
       return
     }
     const nx = f.x + (f.vx + this.stormDrift(f, sp)) * dt
-    const where = this.fits(f.size, nx, f.y)
+    // 掙扎扭動的時候身體縮得過比較窄的縫
+    const body = f.squeeze ? f.size * SQUEEZE_BODY : f.size
+    const where = this.fits(body, nx, f.y)
     // 前方的地面（洞裡也看洞頂）比 MAX_CLIMB 還陡就是一面牆：水平方向停住，
     // 不能直接把魚推到牆頂上（看起來像被彈上去）。緩坡照樣順著滑過去
     const climb = Math.abs(nx - f.x) * MAX_CLIMB + 0.01
@@ -2407,7 +2427,7 @@ export class World {
       f.blocked = true
     }
     f.y += f.vy * dt
-    const here = this.fits(f.size, f.x, f.y)
+    const here = this.fits(body, f.x, f.y)
     if (!here) {
       // 原地也放不下（洞頂往下壓）：寧可貼著地板
       span[1] = span[0]
