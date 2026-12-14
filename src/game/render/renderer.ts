@@ -186,6 +186,9 @@ const UP = new THREE.Vector3(0, 1, 0)
 /** 沾上發光藻時玩家的光暈顏色。 */
 const ALGAE_GLOW = new THREE.Color(0x5effd0)
 
+/** 長大以後鏡頭多拉近幾成（2 公尺以上拉滿）：只改畫面，雷達和生成範圍不變。 */
+const GROWN_ZOOM = 0.2
+
 export class GameRenderer {
   readonly renderer: THREE.WebGLRenderer
   readonly scene = new THREE.Scene()
@@ -634,7 +637,8 @@ export class GameRenderer {
     // 乘上 ZOOM：鏡頭拉近一點，魚在畫面上大一些
     // 看得到的範圍照 viewScale 平滑地跟著體型變大：魚在畫面上一直慢慢變大，
     // 不會在某個大小前後忽快忽慢（30 公分時和原本一樣）
-    const g = viewScale(f.size) * startZoomOut(f.size)
+    // 長到 30 公分以後鏡頭再慢慢拉近一些，到 2 公尺拉近兩成：長大了在畫面上看得出來變大
+    const g = viewScale(f.size) * startZoomOut(f.size) * (1 - GROWN_ZOOM * smoothstep(0.6, 4, f.size))
     const needH = 4.76 * ZOOM * g
     const needW = (portrait ? 5.16 * PORTRAIT_ZOOM : 7.16) * ZOOM * g
     const targetDist = Math.max(needH / tanH, needW / (tanH * aspect))
