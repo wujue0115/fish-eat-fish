@@ -19,6 +19,7 @@ import {
   wrecksIn,
   type WreckKind,
   GEO_BACK_Z,
+  waterSpan,
 } from '../sim/terrain'
 import { geoMouthFloor } from '../sim/geo'
 import { clipUnderwater, softGradient, type StyleUniforms } from './style'
@@ -527,21 +528,34 @@ function buildAir(x0: number): THREE.BufferGeometry | null {
  * 海床的網格往後延伸到遠方，整片描邊的話遠方的沙地也會有線，所以只畫這一條。
  * aSide 是 -0.5（下緣）或 0.5（上緣），粗細照鏡頭距離，畫面上一樣粗。
  */
+/** 岩體的頂比海床高出這麼多（公尺），海床就算被蓋住了。 */
+const BURIED = 0.3
+
 function buildFloorLine(x0: number): THREE.BufferGeometry {
   const pos: number[] = []
   const side: number[] = []
   const idx: number[] = []
   const STEP = 0.5
   const n = Math.round(CHUNK / STEP)
+  const col: Column = newColumn()
+  const span: [number, number] = [0, 0]
+  /**
+   * 這一點的海床被凸起的岩體蓋住了：魚游的地面是岩體的頂，海床的線留在底下會橫穿岩石，
+   * 不畫。岩體的輪廓自己有描邊。
+   */
+  const buried: boolean[] = []
   for (let i = 0; i <= n; i++) {
     const x = x0 + i * STEP
     const y = floorY(x)
     pos.push(x, y, 0.05, x, y, 0.05)
     side.push(-0.5, 0.5)
-    if (i < n) {
-      const a = i * 2
-      idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3)
-    }
+    column(x, col)
+    buried.push(!hasRoof(col) && waterSpan(x, -0.5, span)[0] > y + BURIED)
+  }
+  for (let i = 0; i < n; i++) {
+    if (buried[i] || buried[i + 1]) continue
+    const a = i * 2
+    idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3)
   }
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
