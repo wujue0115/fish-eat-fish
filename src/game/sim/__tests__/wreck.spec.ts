@@ -104,6 +104,10 @@ describe('游進沉船', () => {
     for (const w of [freighter, galleon]) expect(swim(w, 0.4, 150)).toBeLessThan(w.castle.len - 1)
   })
 
+  it('長到快兩公尺的魚也鑽得進船尾樓拿寶箱', () => {
+    for (const w of [freighter, galleon]) expect(swim(w, 3.6, 200)).toBeLessThan(w.castle.len - 1)
+  })
+
   it('大魚被第一道艙門擋住', () => {
     for (const w of [freighter, galleon]) {
       const first = Math.max(...w.bulkheads.map((b) => b.s))

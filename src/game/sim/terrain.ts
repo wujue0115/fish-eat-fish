@@ -1046,7 +1046,7 @@ function tryWreck(c: number, k: number, roll: number): WreckDef | null {
   const h = (i: number) => hash2(c, k * 64 + i, 760)
   const kind: WreckKind = h(0) < 0.4 ? 'galleon' : 'freighter'
   const freighter = kind === 'freighter'
-  const len = freighter ? 120 + h(1) * 70 : 50 + h(1) * 25
+  const len = freighter ? 150 + h(1) * 70 : 65 + h(1) * 30
   const x0 = c * WRECK_CELL + 60 + h(2) * (WRECK_CELL - len - 120)
   const x1 = x0 + len
   if (x1 > -SAFE_HALF - 250 && x0 < SAFE_HALF + 250) return null
@@ -1071,37 +1071,38 @@ function tryWreck(c: number, k: number, roll: number): WreckDef | null {
     if (cave && cave.x1 > x0 - 60 && cave.x0 < x1 + 60) return null
   }
 
-  const height = freighter ? 16.7 + h(3) * 4 : 11.3 + h(3) * 2
+  const height = freighter ? 20 + h(3) * 4 : 14 + h(3) * 2
   const hull = freighter ? 1.2 : 1
   // 甲板都要有看得出來的厚度，不是一片薄板
   const deck = freighter ? 1.2 : 0.9
   const tween = freighter ? 1.2 : 1
-  const upper = freighter ? 4 + h(4) * 0.8 : 3.6 + h(4) * 0.6
-  const stern = freighter ? 7 : 5
+  const upper = freighter ? 5.5 + h(4) : 4.6 + h(4) * 0.6
+  const stern = freighter ? 9 : 6
   const castle = {
     len: len * (freighter ? 0.14 + h(5) * 0.04 : 0.22 + h(5) * 0.05),
-    rise: freighter ? 6 + h(6) * 2 : 3.5 + h(6),
+    rise: freighter ? 7 + h(6) * 2 : 4.5 + h(6),
   }
-  const breach = freighter ? 10 + h(7) * 6 : 6 + h(7) * 4
+  const breach = freighter ? 12 + h(7) * 6 : 8 + h(7) * 4
   const start = stern + WRECK_WALL
   const bowEnd = len - breach
 
-  // 艙壁：船尾樓前面一定有一道（門比較小，裡面是駕駛台或船長室），之後每隔一段一道
+  // 艙壁：船尾樓前面一定有一道（門比較小，裡面是駕駛台或船長室），之後每隔一段一道。
+  // 門要讓長到一兩公尺的魚也鑽得過去，寶箱才不會只有小魚拿得到
   const door = (i: number, lo: number, hi: number) => lo + h(i) * (hi - lo)
   const bulkheads: { s: number; low: number; up: number }[] = [
     freighter
-      ? { s: castle.len, low: door(8, 1.6, 2), up: door(9, 1.6, 2) }
-      : { s: castle.len, low: door(8, 1.2, 1.5), up: door(9, 1.2, 1.5) },
+      ? { s: castle.len, low: door(8, 2.6, 3.2), up: door(9, 2.6, 3.2) }
+      : { s: castle.len, low: door(8, 2, 2.4), up: door(9, 2, 2.4) },
   ]
-  const spacing = freighter ? 26 : 18
+  const spacing = freighter ? 32 : 22
   const room = bowEnd - 10 - castle.len
   const n = Math.max(0, Math.min(freighter ? 3 : 1, Math.floor(room / spacing)))
   for (let i = 0; i < n; i++) {
     const s = castle.len + (room * (i + 1)) / (n + 1) + (h(10 + i) - 0.5) * 6
     bulkheads.push(
       freighter
-        ? { s, low: door(20 + i, 2.2, 3), up: door(30 + i, 1.8, 2.2) }
-        : { s, low: door(20 + i, 1.5, 1.9), up: door(30 + i, 1.4, 1.7) },
+        ? { s, low: door(20 + i, 3.4, 4.2), up: door(30 + i, 2.8, 3.4) }
+        : { s, low: door(20 + i, 2.4, 2.9), up: door(30 + i, 2.2, 2.6) },
     )
   }
   const nearBulkhead = (s: number, gap: number) => bulkheads.some((b) => Math.abs(b.s - s) < gap)
@@ -1110,7 +1111,7 @@ function tryWreck(c: number, k: number, roll: number): WreckDef | null {
   const hatches: { s: number; w: number }[] = []
   const nh = freighter ? 2 : 1
   for (let i = 0; i < 12 && hatches.length < nh; i++) {
-    const w = freighter ? 3.5 + h(40 + i) * 1.5 : 1.8 + h(40 + i) * 1.2
+    const w = freighter ? 4.5 + h(40 + i) * 1.5 : 2.5 + h(40 + i) * 1.2
     const s = castle.len + 6 + w + h(50 + i) * Math.max(0, bowEnd - castle.len - 14 - 2 * w)
     if (nearBulkhead(s, w + 4)) continue
     if (hatches.some((o) => Math.abs(o.s - s) < o.w + w + 8)) continue
@@ -1123,8 +1124,9 @@ function tryWreck(c: number, k: number, roll: number): WreckDef | null {
     const a = edges[i]!
     const b = edges[i + 1]!
     if (hatches.some((o) => o.s > a && o.s < b)) continue
-    if (b - a < 10) continue
-    const w = 1.6
+    // 樓梯口寬 5 公尺，窄一點的艙房就縮小，不會擠到艙壁
+    const w = Math.min(2.5, (b - a - 8) / 2)
+    if (w < 1) continue
     wells.push({ s: a + 4 + w + h(70 + i) * (b - a - 8 - 2 * w), w })
   }
 
