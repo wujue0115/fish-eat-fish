@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { growSize, habitatFactor } from '../growth'
+import { lengthDisplay, growSize, habitatFactor } from '../growth'
 
 it('中期各級獵物收益，越大越有價值', () => {
   const gains = [0, 0.02, 0.06, 0.15, 0.3, 0.5, 0.8, 1.2, 1.8, 2.5]
@@ -18,4 +18,10 @@ it('幼魚到巨魚吃同比例獵物沒有中期斷崖', () => {
     expect(growSize(s, 0.001)).toBeGreaterThan(s)
     last = delta
   }
+})
+
+it('公分進度與體長同時跨級', () => {
+  expect(lengthDisplay(0.999999)).toMatchObject({ value: '99', unit: 'cm', percent: 99.9 })
+  expect(lengthDisplay(1)).toMatchObject({ value: '1.00', unit: 'm', percent: 0 })
+  expect(lengthDisplay(2.30057)).toMatchObject({ value: '2.30', percent: 5.7 })
 })

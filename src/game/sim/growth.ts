@@ -25,3 +25,15 @@ export function habitatFactor(size: number, cap: number): number {
     0.05 * smoothstep(3, 4, r)
   )
 }
+
+/** 顯示已長完的公分與下一公分進度，避免四捨五入提前跳級。 */
+export function lengthDisplay(metres: number) {
+  const units = Math.floor(metres * 100000 + 1e-6)
+  const cm = Math.floor(units / 1000)
+  return {
+    value: cm < 100 ? String(cm) : (cm / 100).toFixed(2),
+    unit: cm < 100 ? 'cm' : 'm',
+    percent: (units % 1000) / 10,
+    cm,
+  }
+}

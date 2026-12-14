@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { lengthDisplay } from '@/game/sim/growth'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { RunSave } from '@/game/Game'
 import { realLength } from '@/game/sim/species'
@@ -35,8 +36,8 @@ const loadoutOrigin = computed(() => ORIGIN_BY_ID.get(store.loadout.origin)?.nam
 const savedText = computed(() => {
   const s = props.saved
   if (!s) return ''
-  const len = realLength(s.size)
-  const size = len < 1 ? `${Math.round(len * 100)} cm` : `${len.toFixed(2)} m`
+  const { value, unit } = lengthDisplay(realLength(s.size))
+  const size = value + (unit === 'cm' ? ' cm' : ' m')
   return `${formOf(s.form).name} · ${size} · 深 ${Math.round(Math.max(0, -s.y))} m · ${s.score.toLocaleString()} 分`
 })
 

@@ -1,3 +1,4 @@
+import { habitatFactor } from './sim/growth'
 import { Sfx, type EerieKind, type MoodName } from './audio'
 import type { ItemKind } from './sim/items'
 import { Controls } from './input/controls'
@@ -83,6 +84,8 @@ const ITEM_SONAR: Readonly<Record<ItemKind, string>> = {
 const FIRST_VISIT_SCORE = 100
 
 export interface HudState {
+  growthRate: number
+  recentGain: number
   journal?: string
   guide?: string
   route?: Route
@@ -450,6 +453,8 @@ export class Game {
   private lastSize = 1
   private fps = 60
   private hudTimer = 0
+  private recentGain = 0
+  private gainUntil = 0
   private sonar: HTMLCanvasElement | null = null
   /** 雷達上短暫指出的事件方向（鯨落、沙丁魚風暴、傳說生物⋯⋯）：位置與消失的時間。 */
   private eventHint: { x: number; y: number; until: number } | null = null
@@ -715,6 +720,7 @@ export class Game {
 
   /** 新的一局（或從存檔繼續）：重新偵測所在的生態域和日夜。 */
   private resetJourney(): void {
+    this.recentGain = this.gainUntil = 0
     this.biome = null
     this.pendingBiome = null
     this.wasNight = null
@@ -845,6 +851,7 @@ export class Game {
     if (dt > 0) this.fps += (1 / dt - this.fps) * 0.05
 
     const me = this.world.playerFish(LOCAL_ID)
+    const initialSize = me?.size
     this.inputs.set(LOCAL_ID, this.buildInput(me))
 
     this.acc = this.paused ? 0 : this.acc + dt
@@ -991,6 +998,12 @@ export class Game {
 
     if (focus) this.updateAudio(focus, dt)
 
+    if (this.active && focus === me && focus && initialSize && focus.size > initialSize) {
+      if (now > this.gainUntil) this.recentGain = 0
+      this.recentGain += (focus.size - initialSize) * 50
+      this.gainUntil = now + 1100
+    }
+    if (now > this.gainUntil) this.recentGain = 0
     this.saveTimer -= dt
     if (this.saveTimer <= 0) {
       this.saveTimer = SAVE_EVERY
@@ -1343,6 +1356,8 @@ export class Game {
     const form = formOf(this.loadout.form)
     const cd = form.cooldown * (me.mods?.cooldown ?? 1)
     this.hooks.onHud({
+      growthRate: habitatFactor(me.size, growthCapAt(me.x, depth)),
+      recentGain: this.recentGain,
       journal:
         '奇景 ' +
         new Set(this.wonders.map((w) => w.kind)).size +

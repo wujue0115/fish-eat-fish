@@ -177,6 +177,8 @@ export const useGameStore = defineStore('game', () => {
     skillCd: 0,
     mastery: false,
     size: 0.3,
+    growthRate: 1,
+    recentGain: 0,
     score: 0,
     kills: 0,
     depth: 0,

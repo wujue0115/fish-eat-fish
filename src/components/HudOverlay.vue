@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { lengthDisplay } from '@/game/sim/growth'
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { routes, type Route } from '@/game/sim/expedition'
 import type { Game } from '@/game/Game'
@@ -26,14 +27,7 @@ const MAX_DEPTH = 8000
 const scale = (d: number) => Math.min(100, Math.sqrt(Math.max(0, d) / MAX_DEPTH) * 100)
 const depthPct = computed(() => scale(store.hud.depth))
 const ticks = ZONES.slice(1).map((z) => scale(z.top))
-// 一公尺以下用公分顯示，比較好讀
-const sizeText = computed(() =>
-  store.hud.size < 1 ? String(Math.round(store.hud.size * 100)) : store.hud.size.toFixed(2),
-)
-const sizeUnit = computed(() => (store.hud.size < 1 ? 'cm' : 'm'))
-/** 體長的公分數：整數部分是長過幾公分，小數部分是離下一公分還差多少。 */
-const lengthCm = computed(() => store.hud.size * 100 + 1e-6)
-const cmProgress = computed(() => lengthCm.value - Math.floor(lengthCm.value))
+const length = computed(() => lengthDisplay(store.hud.size))
 /** 天氣圖示：晴天看日夜，下的是雪就用雪花。 */
 const weatherIcon = computed(() => {
   const w = store.hud.weather
@@ -168,12 +162,17 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
       </svg>
     </div>
 
+    <Transition name="gain">
+      <span v-if="store.hud.recentGain >= 0.01" class="gain num"
+        >+{{ store.hud.recentGain.toFixed(2) }} cm</span
+      >
+    </Transition>
     <!-- 狀態資訊保持緊湊，避免遮住遊戲視野。 -->
     <section class="status" data-part="status" :style="part('status')">
       <div class="top">
         <span class="size"
-          ><b class="num">{{ sizeText }}</b
-          ><small>{{ sizeUnit }}</small></span
+          ><b class="num">{{ length.value }}</b
+          ><small>{{ length.unit }}</small></span
         >
         <span class="score num" title="分數">{{ store.hud.score.toLocaleString() }}</span>
       </div>
@@ -198,10 +197,10 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
       <div class="stat" title="成長：吃東西會長大，填滿就長 1 公分">
         <div class="bar growth">
           <!-- 換到下一公分時換一個元素，長條從頭開始，不會倒著縮回去 -->
-          <i :key="Math.floor(lengthCm)" :style="{ width: cmProgress * 100 + '%' }" />
+          <i :key="length.cm" :style="{ width: length.percent + '%' }" />
         </div>
         <span class="value num growth-text"
-          ><small>+1cm </small>{{ Math.floor(cmProgress * 100) }}%</span
+          ><small>+1cm </small>{{ length.percent.toFixed(1) }}%</span
         >
       </div>
       <div v-if="store.hud.oxygen < 0.995" class="stat" title="氧氣（洞窟深處會用掉）">
@@ -209,6 +208,9 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
           <i :style="{ width: store.hud.oxygen * 100 + '%' }" />
         </div>
         <span class="value num oxygen-text">O₂ {{ Math.ceil(store.hud.oxygen * 100) }}%</span>
+      </div>
+      <div v-if="store.hud.growthRate < 0.995" class="growth-rate">
+        當地成長 {{ Math.round(store.hud.growthRate * 100) }}% · 換獵場更快
       </div>
       <div class="meta">
         <span class="num">{{ Math.round(store.hud.depth) }} m</span>
@@ -541,6 +543,32 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
 /* 累了：回復到能衝刺之前是灰的 */
 .stamina.tired i {
   background: rgba(255, 255, 255, 0.35);
+}
+.growth-rate {
+  color: #ffda84;
+  font-size: 11px;
+}
+.gain {
+  position: absolute;
+  top: 40%;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 16px;
+  font-weight: 800;
+  color: #ffe19a;
+  text-shadow: 0 1px 4px #092338;
+  pointer-events: none;
+}
+.gain-enter-active,
+.gain-leave-active {
+  transition:
+    opacity 0.18s,
+    translate 0.18s;
+}
+.gain-enter-from,
+.gain-leave-to {
+  opacity: 0;
+  translate: 0 6px;
 }
 .growth {
   height: 4px;
