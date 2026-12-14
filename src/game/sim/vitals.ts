@@ -13,9 +13,9 @@ import {
 
 /**
  * 非常稀有的永久道具：撿到一次，血量或體力的上限就永遠多 10。
- * - 赤心珊瑚（血量）：長在特別的洞窟深處，水晶洞、熔岩管、冰洞、螢光洞與沉船艙；
- * - 海流結晶（體力）：躺在深海特別的海底，熱泉、冷泉、鯨落、海溝與藍洞底。
- * 位置跟著地圖種子；大約每 2.5 公里才有一次機會，還得剛好落在對的地方。
+ * - 赤心珊瑚（血量）：長在洞窟深處，水晶洞、熔岩管、冰洞、螢光洞、沉船艙、大洞穴與海底洞窟；
+ * - 海流結晶（體力）：躺在深海特別的海底，熱泉、冷泉、鯨落、海溝、藍洞底、冷水珊瑚與海綿原。
+ * 位置跟著地圖種子；大約每 1.5 公里有一次機會，還得剛好落在對的地方。
  */
 export type VitalKind = 'heart' | 'current'
 
@@ -32,9 +32,9 @@ export const VITAL_STEP = 10
 /** 每種最多撿幾個（上限最多到 200）。 */
 export const VITAL_MAX = 10
 
-const VITAL_CELL = 2500
+const VITAL_CELL = 1500
 /** 一格裡有機會出現的機率（赤心珊瑚要的洞窟比較少見，機率給高一點，兩種才差不多稀有）。 */
-const VITAL_CHANCE: Readonly<Record<VitalKind, number>> = { heart: 0.35, current: 0.09 }
+const VITAL_CHANCE: Readonly<Record<VitalKind, number>> = { heart: 0.5, current: 0.22 }
 
 const HEART_CAVES: ReadonlySet<Biome> = new Set([
   'crystal',
@@ -42,6 +42,8 @@ const HEART_CAVES: ReadonlySet<Biome> = new Set([
   'icecave',
   'glowcave',
   'wreckhold',
+  'cavern',
+  'undersea',
 ])
 const CURRENT_FLOORS: ReadonlySet<Biome> = new Set([
   'vents',
@@ -49,6 +51,8 @@ const CURRENT_FLOORS: ReadonlySet<Biome> = new Set([
   'whalefall',
   'hadal',
   'bluehole',
+  'coldcoral',
+  'sponge',
 ])
 
 /** 這個位置放得下哪一種；不是特別的地方就是 null。 */
@@ -57,9 +61,9 @@ function siteAt(x: number, kind: VitalKind): number | null {
   if (kind === 'heart') {
     const bounds = caveBounds(x)
     if (!hasRoof(c) || !bounds || c.isle) return null
-    // 洞窟裡比較深的地方（離洞口至少四分之一）
+    // 洞窟裡比較深的地方（離洞口至少五分之一）
     const u = (x - bounds.x0) / (bounds.x1 - bounds.x0)
-    if (u < 0.25 || u > 0.75) return null
+    if (u < 0.2 || u > 0.8) return null
     if (!HEART_CAVES.has(caveBiomeAt(x))) return null
     return c.floor + 0.9
   }
