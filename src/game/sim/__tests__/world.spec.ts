@@ -679,7 +679,7 @@ describe('World', () => {
     expect(p.vx).toBeLessThan(0)
   })
 
-  it.each([0, 30])('只有捕獵中的掠食者會吞掉嘴邊的玩家，休息秒數 %i', (rest) => {
+  it.each([0, 30])('只有捕獵中的掠食者會咬嘴邊的玩家，休息秒數 %i', (rest) => {
     const w = emptyWorld()
     const p = w.addPlayer('p1', { x: 2000, y: -30 })
     p.shield = 0
@@ -689,13 +689,19 @@ describe('World', () => {
     const shark = w.spawnFish(key('great-white'), p.x - reach - 0.3, p.y, 5, 1)
     shark.restTime = rest
     shark.vx = 3
-    let died = false
-    // 要先盯上、追一下（BITE_NOTICE）才會咬
-    for (let i = 0; i < 120 && !died; i++) {
+    let bitten = false
+    // 要先盯上、追一下（BITE_NOTICE）才會咬；滿血時一口不會死，只會扣一大截血
+    for (let i = 0; i < 120 && !bitten; i++) {
       const ev = w.step(1 / 60, new Map([['p1', { x: 0, y: 0, boost: false }]]))
-      died = ev.some((e) => e.type === 'playerDied')
+      bitten = ev.some(
+        (e) => (e.type === 'hurt' && e.kind === 'bite') || e.type === 'playerDied',
+      )
     }
-    expect(died).toBe(rest === 0)
+    expect(bitten).toBe(rest === 0)
+    if (rest === 0) {
+      expect(p.alive).toBe(true)
+      expect(p.hp).toBeLessThan(1)
+    }
     if (rest > 0) {
       expect(shark.targetId).not.toBe(p.id)
       expect(p.alive).toBe(true)
