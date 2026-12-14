@@ -206,4 +206,41 @@ describe('卡住的玩家會被救出來', () => {
     }
     expect(jumps).toBe(0)
   })
+
+  it('卡住時亂動（往好幾個方向推）有機會掙脫；只往一個方向推不會被搬走', () => {
+    setMapSeed(0)
+    const make = () => {
+      const w = new World(3, { targetPopulation: 0, targetItems: 0 })
+      const p = w.addPlayer('p', { x: 0, y: -8 })
+      p.x = p.px = 0
+      p.y = p.py = -8
+      p.size = 1
+      p.shield = 99
+      // 卡住：怎麼推都不會動
+      const integrate = w['integrate'].bind(w)
+      w['integrate'] = (f: typeof p, dt: number, ev: WorldEvent[]) => {
+        if (f !== p) integrate(f, dt, ev)
+        else f.vx = f.vy = 0
+      }
+      return { w, p }
+    }
+    const dirs = [
+      { x: 1, y: 0 },
+      { x: 0, y: 1 },
+      { x: -1, y: 0 },
+      { x: 0, y: -1 },
+    ]
+    const a = make()
+    let freed = false
+    for (let i = 0; i < 600 && !freed; i++) {
+      const d = dirs[Math.floor(i / 10) % 4]!
+      a.w.step(1 / 60, new Map([['p', { ...d, boost: false }]]))
+      freed = Math.hypot(a.p.x, a.p.y + 8) > 0.9
+    }
+    expect(freed).toBe(true)
+
+    const b = make()
+    for (let i = 0; i < 600; i++) b.w.step(1 / 60, new Map([['p', { x: 1, y: 0, boost: false }]]))
+    expect(Math.hypot(b.p.x, b.p.y + 8)).toBeLessThan(0.1)
+  })
 })

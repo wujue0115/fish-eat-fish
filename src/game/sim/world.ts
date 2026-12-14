@@ -140,6 +140,11 @@ export interface Fish {
   blocked: boolean
   /** 玩家前後左右都動不了（卡在岩縫、地形改版後存檔落在岩石裡）已經幾秒。 */
   stuckTime?: number
+  /** 玩家推著方向卻幾乎沒動，已經掙扎了幾秒；離上次試著掙脫幾秒。 */
+  struggle?: number
+  struggleRoll?: number
+  /** 掙扎時推過哪些方向（右、上、左、下各一個位元）。 */
+  struggleDirs?: number
   /** 河豚的膨脹程度 0..1，與還要維持膨脹的秒數。 */
   puff: number
   puffTimer: number
@@ -442,6 +447,16 @@ const TIRED_RECOVER = 0.3
 const MAX_CLIMB = 2.5
 /** 玩家上下左右都動不了這麼多秒，就把牠搬到最近的水裡。 */
 const STUCK_RESCUE = 1.5
+/** 推著方向卻比這還慢（公尺/秒）就算在掙扎。 */
+const STRUGGLE_SPEED = 0.4
+/** 掙扎這麼多秒以後，每 STRUGGLE_EVERY 秒有 STRUGGLE_CHANCE 的機會掙脫。 */
+const STRUGGLE_MIN = 0.8
+const STRUGGLE_EVERY = 0.4
+const STRUGGLE_CHANCE = 0.35
+
+function popcount4(m: number): number {
+  return (m & 1) + ((m >> 1) & 1) + ((m >> 2) & 1) + ((m >> 3) & 1)
+}
 /** 沒在衝刺時每秒回復的血量（約 25 秒回滿）。 */
 const HP_REGEN = 0.04
 /** 各種傷害扣的血量。 */
@@ -1153,7 +1168,7 @@ export class World {
     for (const f of this.fish) {
       this.integrate(f, dt, events)
       if (f.playerId !== null) {
-        this.unstick(f, dt)
+        this.unstick(f, dt, inputs.get(f.playerId) ?? ZERO_INPUT)
         continue
       }
       const sp = SPECIES[f.species]!
@@ -2277,22 +2292,57 @@ export class World {
   }
 
   /**
-   * 玩家的魚上下左右都動不了：卡在岩縫裡，或地形改版後存檔的位置落進了岩石。
-   * 持續 STUCK_RESCUE 秒就把牠搬到最近一處放得下的水裡。
+   * 玩家卡住了：
+   * - 上下左右都動不了（卡在岩縫裡，或地形改版後存檔落進了岩石）：STUCK_RESCUE 秒後
+   *   搬到最近一處放得下的水裡；
+   * - 一直往某個方向推卻幾乎沒移動（夾在岩石和海面之間、塞在縫裡）：亂動掙扎一陣子，
+   *   每隔一下就有機會掙脫，往推的方向找最近游得動的地方。
    */
-  private unstick(f: Fish, dt: number): void {
-    if (!f.alive || f.y > -0.3 || !this.trapped(f.size, f.x, f.y)) {
+  private unstick(f: Fish, dt: number, input: PlayerInput): void {
+    if (!f.alive) return
+    // 掙扎：推著方向卻幾乎沒動
+    const push = Math.hypot(input.x, input.y)
+    const moved = Math.hypot(f.x - f.px, f.y - f.py)
+    if (push > 0.5 && moved < STRUGGLE_SPEED * dt) {
+      f.struggle = (f.struggle ?? 0) + dt
+      // 往哪幾個方向（右、上、左、下）推過都動不了：只頂著一面牆游不算卡住
+      const sector = Math.round(Math.atan2(input.y, input.x) / (Math.PI / 2)) & 3
+      f.struggleDirs = (f.struggleDirs ?? 0) | (1 << sector)
+      const tried = popcount4(f.struggleDirs)
+      if (f.struggle >= STRUGGLE_MIN && tried >= 3) {
+        f.struggleRoll = (f.struggleRoll ?? 0) + dt
+        if (f.struggleRoll >= STRUGGLE_EVERY) {
+          f.struggleRoll = 0
+          if (this.rng() < STRUGGLE_CHANCE && this.relocate(f, Math.atan2(input.y, input.x), 30)) {
+            f.struggle = 0
+            f.struggleDirs = 0
+            return
+          }
+        }
+      }
+    } else if (moved >= STRUGGLE_SPEED * dt) {
+      // 游得動了
+      f.struggle = 0
+      f.struggleRoll = 0
+      f.struggleDirs = 0
+    }
+    if (f.y > -0.3 || !this.trapped(f.size, f.x, f.y)) {
       f.stuckTime = 0
       return
     }
     f.stuckTime = (f.stuckTime ?? 0) + dt
     if (f.stuckTime < STUCK_RESCUE) return
     f.stuckTime = 0
-    // 由近而遠一圈一圈找，同一圈先往上找
-    for (let r = 1; r <= 80; r += 1) {
+    // 同一圈先往上找
+    this.relocate(f, Math.PI / 2, 80)
+  }
+
+  /** 由近而遠一圈一圈找放得下又游得動的水，同一圈從 angle 方向開始找；找到就搬過去。 */
+  private relocate(f: Fish, angle: number, maxR: number): boolean {
+    for (let r = 1; r <= maxR; r += 1) {
       const n = Math.max(8, Math.round(r * 2))
       for (let k = 0; k < n; k++) {
-        const a = Math.PI / 2 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * ((2 * Math.PI) / n)
+        const a = angle + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * ((2 * Math.PI) / n)
         const x = f.x + Math.cos(a) * r
         const y = f.y + Math.sin(a) * r
         if (y > -0.5 || this.fits(f.size, x, y) === 0) continue
@@ -2300,9 +2350,10 @@ export class World {
         f.x = f.px = x
         f.y = f.py = y
         f.vx = f.vy = 0
-        return
+        return true
       }
     }
+    return false
   }
 
   /** 體型 size 的魚在 (x, y) 是不是上下左右都動不了。 */
