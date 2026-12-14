@@ -25,6 +25,9 @@ const sizeText = computed(() =>
   store.hud.size < 1 ? String(Math.round(store.hud.size * 100)) : store.hud.size.toFixed(2),
 )
 const sizeUnit = computed(() => (store.hud.size < 1 ? 'cm' : 'm'))
+/** 體長的公分數：整數部分是長過幾公分，小數部分是離下一公分還差多少。 */
+const lengthCm = computed(() => store.hud.size * 100 + 1e-6)
+const cmProgress = computed(() => lengthCm.value - Math.floor(lengthCm.value))
 /** 天氣圖示：晴天看日夜，下的是雪就用雪花。 */
 const weatherIcon = computed(() => {
   const w = store.hud.weather
@@ -184,6 +187,15 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
         <span class="value num stamina-text"
           >{{ Math.floor(store.hud.stamina * store.hud.staminaMax)
           }}<small>/{{ store.hud.staminaMax }}</small></span
+        >
+      </div>
+      <div class="stat" title="成長：吃東西會長大，填滿就長 1 公分">
+        <div class="bar growth">
+          <!-- 換到下一公分時換一個元素，長條從頭開始，不會倒著縮回去 -->
+          <i :key="Math.floor(lengthCm)" :style="{ width: cmProgress * 100 + '%' }" />
+        </div>
+        <span class="value num growth-text"
+          ><small>+1cm </small>{{ Math.floor(cmProgress * 100) }}%</span
         >
       </div>
       <div v-if="store.hud.oxygen < 0.995" class="stat" title="氧氣（洞窟深處會用掉）">
@@ -493,6 +505,15 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
 /* 累了：回復到能衝刺之前是灰的 */
 .stamina.tired i {
   background: rgba(255, 255, 255, 0.35);
+}
+.growth {
+  height: 4px;
+}
+.growth i {
+  background: linear-gradient(90deg, #ffc94a, #ffe8a0);
+}
+.growth-text {
+  color: #ffd76a;
 }
 .oxygen {
   height: 5px;
