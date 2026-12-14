@@ -1098,10 +1098,11 @@ function march(f: (y: number) => number, y: number, dir: 1 | -1, limit: number):
     d = f(t)
   }
   if (d > 0) return t
-  // 最後一步穿進了岩石：在上一步（水）和這一步（岩石）之間二分貼齊邊界
+  // 最後一步穿進了岩石：在上一步（水）和這一步（岩石）之間二分貼齊邊界。
+  // 最後一步可能跨很遠，二分到誤差 1 cm 為止：從哪裡開始找都會落在同一個邊界上
   let water = prev
   let rock = t
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 24 && Math.abs(rock - water) > 0.01; i++) {
     const mid = (water + rock) / 2
     if (f(mid) > 0) water = mid
     else rock = mid
@@ -1178,23 +1179,23 @@ export function geoSpan(x: number, y: number, out: [number, number]): boolean {
     const w = x / COL_W - i
     pickSpan(i, y, spanA)
     pickSpan(i + 1, y, spanB)
-    if (spanA[0] < spanB[1] && spanB[0] < spanA[1]) {
-      if (Math.abs(spanA[0] - spanB[0]) > 1.5 || Math.abs(spanA[1] - spanB[1]) > 1.5) {
-        // 兩欄差很多（一欄擦過一小片岩石、或兩段不同的水）：內插會在水裡多出假的邊界，
-        // 直接在這個 x 上算
-        colField.x = x
-        const t = fieldAt(y) > 0 ? Math.min(y, -0.01) : escape(fieldAt, Math.min(y, -0.01))
-        out[0] = march(fieldAt, t, -1, -15000)
-        out[1] = march(fieldAt, t, 1, 0)
-        return true
-      }
+    const same = spanA[0] < spanB[1] && spanB[0] < spanA[1]
+    if (
+      same &&
+      Math.abs(spanA[0] - spanB[0]) <= 1.5 &&
+      Math.abs(spanA[1] - spanB[1]) <= 1.5
+    ) {
       out[0] = lerp(spanA[0], spanB[0], w)
       out[1] = lerp(spanA[1], spanB[1], w)
-    } else {
-      const s = w < 0.5 ? spanA : spanB
-      out[0] = s[0]
-      out[1] = s[1]
+      return true
     }
+    // 兩欄差很多（一欄擦過一小片岩石、或兩段不同的水），或根本不是同一段水（陡壁、
+    // 薄岩壁旁）：內插會在水裡多出假的邊界，拿近的那欄又會差好幾十公分，而且看是從
+    // 哪個高度查的。直接在這個 x 上算
+    colField.x = x
+    const t = fieldAt(y) > 0 ? Math.min(y, -0.01) : escape(fieldAt, Math.min(y, -0.01))
+    out[0] = march(fieldAt, t, -1, -15000)
+    out[1] = march(fieldAt, t, 1, 0)
     return true
   }
   const outs = outcropsNear(x).filter((o) => x >= o.x0 && x <= o.x1)
