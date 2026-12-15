@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { SOLID_LAYER } from './outlinePass'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { mulberry32 } from '../sim/math'
 import {
@@ -98,6 +99,13 @@ export function buildHull(w: WreckDef) {
   for (let y = 2; y < deck; y += steel ? 2 : 1)
     box((w.stern + end) / 2, y, -6, len - w.breach - w.stern, 0.08, 0.1, frame)
   // 在碰撞剖面的每個不連續點分段。每段獨立封口，絕不跨越開口畫三角形。
+  // 只在描邊層畫碰撞剖面，共面的相鄰區塊不會產生接縫，背景肋架也不會封住艙門。
+  const positions: number[] = []
+  function solid(a: number, b: number, lo: number, hi: number, lo2: number, hi2: number) {
+    slab(a, b, lo, hi, lo2, hi2, -6, 6.2, frame)
+    const z = 0.4
+    positions.push(a, lo, z, b, lo2, z, b, hi2, z, a, lo, z, b, hi2, z, a, hi, z)
+  }
   const cuts = [0, ...wreckEdges(w).map((x) => wreckS(w, x)), len].sort((a, b) => a - b)
   function slice(s: number) {
     const x = wreckX(w, s),
@@ -122,18 +130,22 @@ export function buildHull(w: WreckDef) {
         b = l + ((r - l) * (j + 1)) / steps
       const u = slice(a + 0.0001),
         v = slice(b - 0.0001)
-      slab(a, b, -0.6, u.floor, -0.6, v.floor, -6, 6.2, frame)
+      solid(a, b, -0.6, u.floor, -0.6, v.floor)
       if (!u.cave) {
-        beam(a, u.floor, b, v.floor, 0.26, 0.19, trim)
+        // 沿斜面法線向內移，讓金屬飾條留在船尾黑框內。
+        const slope = Math.atan2(v.floor - u.floor, b - a)
+        const dx = Math.sin(slope) * 0.19
+        const dy = -Math.cos(slope) * 0.19
+        beam(a + dx, u.floor + dy, b + dx, v.floor + dy, 0.26, 0.19, trim)
         continue
       }
       if (u.top > u.ceil + 0.1) {
-        slab(a, b, u.ceil, u.top, v.ceil, v.top, -6, 6.2, frame)
+        solid(a, b, u.ceil, u.top, v.ceil, v.top)
         beam(a, u.top - 0.11, b, v.top - 0.11, 0.25, 0.2, edge)
         beam(a, u.ceil + 0.09, b, v.ceil + 0.09, 0.24, 0.16, trim)
       }
       if (u.isle) {
-        slab(a, b, u.low, u.high, v.low, v.high, -6, 6.2, frame)
+        solid(a, b, u.low, u.high, v.low, v.high)
         beam(a, u.high - 0.11, b, v.high - 0.11, 0.24, 0.18, edge)
         beam(a, u.low + 0.08, b, v.low + 0.08, 0.24, 0.15, trim)
       }
@@ -244,11 +256,15 @@ export function buildHull(w: WreckDef) {
       beam(ox + 0.19, deck - length, ox - 0.08, deck - length * 1.55, -5.44, 0.08, 0x88985c)
     }
   }
-  return mergeGeometries(parts)!
+  const profile = new THREE.BufferGeometry()
+  profile.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  profile.computeVertexNormals()
+  return { hull: mergeGeometries(parts)!, profile }
 }
 
 interface Built {
   group: THREE.Group
+  profile: THREE.BufferGeometry
   mesh: THREE.Mesh
   chest: ChestView
   open: number
@@ -268,11 +284,14 @@ export class Wrecks {
   }
   private build(w: WreckDef) {
     const group = new THREE.Group(),
-      mesh = new THREE.Mesh(buildHull(w), this.mat),
+      { hull, profile } = buildHull(w),
+      mask = new THREE.Mesh(profile, this.mat),
+      mesh = new THREE.Mesh(hull, this.mat),
       chest = buildChest(w.kind)
     const c = wreckChest(w)
     chest.group.position.set(wreckS(w, c.x), c.y - wreckKeel(w, c.x) - 0.6, -1.4)
-    group.add(mesh, chest.group)
+    mask.layers.set(SOLID_LAYER)
+    group.add(mesh, mask, chest.group)
     const dir = w.bowRight ? 1 : -1
     group.matrixAutoUpdate = false
     group.matrix.set(
@@ -295,7 +314,13 @@ export class Wrecks {
     )
     group.matrixWorldNeedsUpdate = true
     this.scene.add(group)
-    this.built.set(w.seed, { group, mesh, chest, open: this.chestsTaken.has(w.seed) ? 1 : 0 })
+    this.built.set(w.seed, {
+      group,
+      mesh,
+      profile,
+      chest,
+      open: this.chestsTaken.has(w.seed) ? 1 : 0,
+    })
   }
   update(x: number, y: number, dt: number) {
     const near = wrecksIn(x - 760, x + 760).filter((w) => Math.abs(y - (w.k0 + w.k1) / 2) < 550)
@@ -310,6 +335,7 @@ export class Wrecks {
   }
   private remove(id: number, b: Built) {
     this.scene.remove(b.group)
+    b.profile.dispose()
     b.mesh.geometry.dispose()
     b.chest.dispose()
     this.built.delete(id)

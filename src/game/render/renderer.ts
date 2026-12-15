@@ -64,7 +64,7 @@ interface SpeciesMesh {
 }
 
 /** 一般魚淺海時的外框顏色；玩家用奶油色。 */
-const OUTLINE_DARK = new THREE.Color(0x0a1626)
+const OUTLINE_DARK = new THREE.Color(0x0c1828)
 const OUTLINE_PLAYER = new THREE.Color(0xfff1c2)
 const HALO_CAP = 400
 /** 鏡頭的拉近比例：小於 1 時畫面上的魚比較大。 */

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { SOLID_LAYER } from './outlinePass'
 import { vaultsNear, type Vault, type Expedition } from '../sim/expedition'
 
 function chamber() {
@@ -11,18 +12,21 @@ function chamber() {
   for (const side of [-1, 1]) {
     for (let i = 0; i < 4; i++) {
       const block = new THREE.Mesh(stone, basalt)
+      block.layers.enable(SOLID_LAYER)
       block.position.set(side * (4 - i * 0.25), i * 1.85 - 3, -1)
       block.scale.set(1.8, 1.6, 1.9)
       block.rotation.z = i * 1.7
       group.add(block)
     }
     const slab = new THREE.Mesh(stone, basalt)
+    slab.layers.enable(SOLID_LAYER)
     slab.position.set(side * 1.3, -0.3, 0)
     slab.scale.set(2, 4, 1.5)
     door.add(slab)
   }
   const lintel = new THREE.Mesh(stone, basalt)
   lintel.scale.set(4.5, 1.6, 2)
+  lintel.layers.enable(SOLID_LAYER)
   lintel.position.set(0, 3.8, -1)
   group.add(lintel)
   const seal = new THREE.Mesh(new THREE.OctahedronGeometry(0.83), gold)

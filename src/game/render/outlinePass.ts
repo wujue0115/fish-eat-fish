@@ -91,7 +91,7 @@ void main() {
         if (o.a < 0.5 || od > sd + max(0.5, sd * 0.06) || dot(sn, o.rgb * 2.0 - 1.0) < 0.55)
           hits += 1.0;
       }
-      col = mix(col, vec3(0.01, 0.015, 0.025), clamp(hits / 3.0, 0.0, 1.0) * 0.92);
+      col = mix(col, vec3(0.005, 0.009, 0.016), clamp(hits / 3.0, 0.0, 1.0) * 0.90);
     }
   }
 

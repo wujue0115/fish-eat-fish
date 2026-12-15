@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { SOLID_LAYER } from './outlinePass'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { haloTexture, rayTexture, softGradient } from './style'
 
@@ -136,6 +137,8 @@ export function buildChest(kind: 'galleon' | 'freighter'): ChestView {
   })
   const body = new THREE.Mesh(bodyGeometry(wood, metal), mat)
   const lid = new THREE.Mesh(lidGeometry(wood, metal), lidMat)
+  body.layers.enable(SOLID_LAYER)
+  lid.layers.enable(SOLID_LAYER)
   lid.position.set(0, H, -R)
   const treasure = new THREE.Mesh(treasureGeometry(), goldMat)
   // 蓋縫透出來的金光（關著的時候才看得到）

@@ -355,7 +355,7 @@ export class Environment {
     scene.add(this.rays)
 
     // 卡通立體造景：外框淺海是深色，深海時只微微變亮（發光留給生物和發光珊瑚）
-    const dark = new THREE.Color(0x0a1626)
+    const dark = new THREE.Color(0x0c1828)
     const deepDim = new THREE.Color(0x14245a)
     const kind = (
       geo: THREE.BufferGeometry,
