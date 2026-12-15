@@ -855,7 +855,7 @@ describe('道具', () => {
     expect((me.size - before) * 50).toBeCloseTo(0.02, 6)
   })
 
-  it('撿到氣穴，氧氣立刻補滿', () => {
+  it('撿到氧氣泡，氧氣立刻補滿', () => {
     const w = emptyWorld()
     w.addPlayer('p1', { x: 2000, y: -30 })
     const me = w.playerFish('p1')!

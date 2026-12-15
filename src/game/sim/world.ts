@@ -178,7 +178,7 @@ export interface Fish {
   leap: number
   /** 剛從空中落回水裡的剩餘秒數：這段時間順著慣性往下鑽，不會馬上被拉回水面。 */
   reentry: number
-  /** 氣泡串的加速還剩幾秒。 */
+  /** 急流的加速還剩幾秒。 */
   haste: number
   /** 營養團持續回體力還剩幾秒。 */
   vigor: number
@@ -445,7 +445,7 @@ const PURSUIT_LUNGE = 1.15
 export const STARE_TIME = 1.2
 /** 盯著的時候游到攻擊距離就停住：停住時的速度（游速的幾倍）。 */
 const STARE_HOLD = 0.08
-/** 氣穴只出現在上下至少這麼寬（公尺）的空曠洞室裡。 */
+/** 氧氣泡只出現在上下至少這麼寬（公尺）的空曠洞室裡。 */
 const AIR_OPEN = 10
 /** 共用的暫存，避免每條魚每步都配置陣列。 */
 const span: [number, number] = [0, 0]
@@ -2325,7 +2325,7 @@ export class World {
     let y = clamp(wantY, lo + 0.8, hi - 0.8)
     const depth = -y
     const biome = cave ? caveBiomeAt(x, y) : biomeAt(x)
-    // 依環境挑道具：氣泡在淺海或熱泉、貝殼躺在淺海的海底、發光藻在洞窟和深海
+    // 依環境挑道具：急流在淺海或熱泉、貝殼躺在淺海的海底、發光藻在洞窟和深海
     const w: Record<ItemKind, number> = {
       // 營養團一段時間內持續回體力，太常見就不用管體力了：比例壓低
       nutrient: 0.45,
@@ -2334,7 +2334,7 @@ export class World {
       shell: cave ? 0.4 : depth < 200 ? 0.35 : 0,
       // 洞窟越深處越常見：黑暗裡要靠它照路
       glowalgae: cave ? 0.7 + caveDarkness(x, y) * 0.9 : depth > 200 ? 0.7 : 0,
-      // 氣穴：洞窟深處（會缺氧的地方）比較空曠、上下至少十公尺寬的洞室裡偶爾有
+      // 氧氣泡：洞窟深處（會缺氧的地方）比較空曠、上下至少十公尺寬的洞室裡偶爾有
       air: cave && hi - lo >= AIR_OPEN && caveDarkness(x, y) >= 0.4 ? 0.6 : 0,
     }
     let pick = this.rng() * (w.nutrient + w.bubbles + w.shell + w.glowalgae + w.air)

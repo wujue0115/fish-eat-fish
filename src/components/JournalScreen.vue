@@ -19,7 +19,7 @@ const store = useGameStore()
 
 const ITEM_COLOR: Readonly<Record<ItemKind, string>> = {
   nutrient: '#d8ff6a',
-  bubbles: '#bff4ff',
+  bubbles: '#ffda65',
   shell: '#ffd9a8',
   glowalgae: '#5effd0',
   air: '#9fe4ff',

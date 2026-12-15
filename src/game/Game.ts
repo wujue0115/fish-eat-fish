@@ -60,10 +60,10 @@ import { LEGEND_RULES } from './sim/legends'
 /** 撿到道具時的提示。 */
 const ITEM_NOTICE: Readonly<Record<ItemKind, string>> = {
   nutrient: '營養團加速成長，12 秒內持續回體力',
-  bubbles: '順著氣泡串加速！',
+  bubbles: '乘上急流，加速 10 秒！',
   shell: '背上空貝殼：60 秒內可以擋下一次被咬，多撿幾個時間會疊加',
   glowalgae: '沾上發光藻：身邊亮起來，小魚會被光吸引游過來',
-  air: '鑽進氣穴換了一口氣：氧氣補滿了',
+  air: '吸入氧氣泡，氧氣補滿了！',
 }
 /** 撞開巨蚌、寶箱、寶藏時的提示。 */
 const CRACK_NOTICE: Readonly<Record<'clam' | 'chest' | 'hoard', string>> = {
@@ -74,7 +74,7 @@ const CRACK_NOTICE: Readonly<Record<'clam' | 'chest' | 'hoard', string>> = {
 /** 道具在雷達上的顏色。 */
 const ITEM_SONAR: Readonly<Record<ItemKind, string>> = {
   nutrient: '#d8ff6a',
-  bubbles: '#bff4ff',
+  bubbles: '#ffda65',
   shell: '#ffd9a8',
   glowalgae: '#5effd0',
   air: '#9fe4ff',
@@ -130,7 +130,7 @@ export interface HudState {
   /** 掠食者在畫面外時，畫面邊緣的警示箭頭（0..1 的畫面位置與指向角度）；在畫面內就是 null。 */
   threatArrow: { x: number; y: number; angle: number } | null
   shield: boolean
-  /** 道具效果：氣泡串加速、背著的空貝殼、發光藻各剩幾秒（0 是沒有）。 */
+  /** 道具效果：急流加速、背著的空貝殼、發光藻各剩幾秒（0 是沒有）。 */
   haste: number
   vigor: number
   guard: number
@@ -909,7 +909,7 @@ export class Game {
           this.sfx.unlock()
           this.hooks.onHoard?.(ev.pearls)
         } else if (ev.type === 'spring' && ev.playerId === LOCAL_ID) {
-          this.renderer.pickup(ev.x, ev.y, 'bubbles')
+          this.renderer.pickup(ev.x, ev.y, 'air')
           this.sfx.pop()
           if (!this.springTipped) {
             this.springTipped = true
