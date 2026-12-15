@@ -12,9 +12,9 @@ import { mulberry32 } from '../sim/math'
 
 const Y = new THREE.Vector3(0, 1, 0)
 const WHITE = new THREE.Color(1, 1, 1)
-/** 海藻帶的綠：偏藍的翠綠，末梢淡成薄荷色。 */
-const KELP = new THREE.Color(0x2f9c7e)
-const GRASS = new THREE.Color(0x45a86a)
+/** 海藻帶的綠：橄欖綠，向上透光。 */
+const KELP = new THREE.Color(0x829331)
+const GRASS = new THREE.Color(0x83b653)
 
 type Fn = (x: number, y: number, z: number) => number
 
@@ -102,15 +102,15 @@ export function softCoralGeometry(
   grow(new THREE.Vector3(), (rand() - 0.5) * 0.15, 0.5, 0.1, depth)
   limbs.unshift(new THREE.SphereGeometry(0.13, 8, 5).scale(1, 0.6, 1))
   const shade: Fn = (_x, y) => 0.62 + 0.38 * Math.min(1, y / top)
-  const tip: Fn = (_x, y) => Math.pow(Math.max(0, y) / top, 1.6) * 0.55
+  const tip: Fn = (_x, y) => Math.pow(Math.max(0, y) / top, 1.6) * 0.17
   return merge([
     ...limbs.map((g) => soft(g, shade, tip)),
     ...polyps.map((g) =>
       soft(
         g,
         () => 1,
-        () => 0.75,
-        opts.glowTips ? 1 : 0.15,
+        () => 0.31,
+        opts.glowTips ? 1 : 0.015,
       ),
     ),
   ])
@@ -225,55 +225,109 @@ function ribbon(len: number, width: number, bend: number, twist: number, phase: 
   front.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
   front.setIndex(idx)
   front.computeVertexNormals()
-  const back = front.clone()
-  const bi = back.getIndex()!
-  for (let i = 0; i < bi.count; i += 3) {
-    const t = bi.getX(i + 1)
-    bi.setX(i + 1, bi.getX(i + 2))
-    bi.setX(i + 2, t)
-  }
-  const bn = back.getAttribute('normal')
-  for (let i = 0; i < bn.count; i++) bn.setXYZ(i, -bn.getX(i), -bn.getY(i), -bn.getZ(i))
-  return [front, back]
+  // softPlantMaterial 已雙面渲染，葉片共用單面網格。
+  return [front]
 }
 
-/** 巨藻：一束高高的寬葉帶從同一處長出，往上漸淡，像水裡透光的綠絲帶。 */
-export function ribbonKelpGeometry(height: number, seed: number): THREE.BufferGeometry {
+/** 分層桌珊瑚，偏心生長的薄盤共用一根鈣質基部。 */
+export function plateCoralGeometry(seed: number) {
   const rand = mulberry32(seed)
-  const parts: THREE.BufferGeometry[] = []
-  const lean = rand() < 0.5 ? -1 : 1
-  const n = 4 + Math.floor(rand() * 2)
-  for (let i = 0; i < n; i++) {
-    const len = height * (0.6 + rand() * 0.4)
-    const w = 0.12 + height * 0.006 + rand() * 0.05
-    for (const g of ribbon(len, w, lean * (0.05 + rand() * 0.12), 1.4, rand() * 9)) {
-      g.rotateY((rand() - 0.5) * 0.8)
-      g.translate((rand() - 0.5) * 0.6, 0, (rand() - 0.5) * 0.4)
-      parts.push(g)
+  const parts = [
+    soft(
+      limb(new THREE.Vector3(), new THREE.Vector3(0, 1, 0), 0.19, 0.08, 7),
+      () => 0.58,
+      () => 0,
+    ),
+  ]
+  for (let i = 0; i < 4; i++) {
+    const a = i * 2.4 + rand() * 0.5
+    const h = 0.32 + i * 0.23
+    const radius = 0.54 + rand() * 0.32
+    const g = new THREE.SphereGeometry(1, 14, 5)
+    const pos = g.getAttribute('position')
+    for (let v = 0; v < pos.count; v++) {
+      const x = pos.getX(v),
+        z = pos.getZ(v)
+      const edge = x * x + z * z
+      const r = radius * (1 + 0.09 * Math.sin(5 * Math.atan2(z, x) + a))
+      pos.setXYZ(
+        v,
+        x * r + 0.35 * Math.cos(a),
+        h + 0.075 * pos.getY(v) + edge * (0.09 + 0.04 * x),
+        z * r + 0.35 * Math.sin(a),
+      )
     }
-  }
-  parts.push(new THREE.SphereGeometry(0.22, 8, 5).scale(1, 0.5, 1))
-  return merge(
-    parts.map((g) =>
+    g.computeVertexNormals()
+    parts.push(
       soft(
         g,
-        (_x, y) => 0.55 + 0.45 * Math.min(1, y / height),
-        (_x, y) => Math.pow(Math.min(1, Math.max(0, y) / height), 1.2) * 0.5,
+        (_, y) => 0.74 + 0.22 * y,
+        (_, y) => Math.max(0, y - h) * 2,
+      ),
+    )
+  }
+  return merge(parts)
+}
+
+/** 巨藻的葉片和浮囊共用莖節；越接近水面，葉片越橫展。 */
+export function ribbonKelpGeometry(height: number, seed: number) {
+  const rand = mulberry32(seed)
+  const parts: THREE.BufferGeometry[] = []
+  const nodes = Math.round(height * 0.65) + 3
+  const phase = rand() * 6
+  const stem = (t: number) =>
+    new THREE.Vector3(
+      height * t * (0.09 * Math.sin(t * 5 + phase) + 0.04),
+      height * t,
+      0.32 * Math.sin(t * 6),
+    )
+  const gold = new THREE.Color(0xc59c32)
+  const shade: Fn = (_, y) => 0.46 + (0.54 * y) / height
+  const tip: Fn = (_, y) => (0.17 * y) / height
+  for (let i = 1; i <= nodes; i++) {
+    const t = i / nodes,
+      p = stem(t)
+    parts.push(
+      soft(
+        limb(stem((i - 1) / nodes), p, 0.13 - 0.05 * t, 0.126 - 0.05 * t, 6),
+        shade,
+        tip,
         0,
         KELP,
       ),
-    ),
-  )
+    )
+    if (i === nodes) continue
+    const side = i % 2 ? 1 : -1
+    const len = (1.35 + height * 0.12) * (0.7 + rand() * 0.5)
+    const angle = side * (0.49 + 0.83 * t + rand() * 0.34)
+    const yaw = (rand() - 0.5) * 1.1
+    for (const blade of ribbon(len, 0.145 * len, 0.16 * side, 1.05, rand() * 6)) {
+      blade.rotateZ(angle).rotateY(yaw).translate(p.x, p.y, p.z)
+      parts.push(soft(blade, shade, tip, 0, KELP))
+    }
+    if (i % 3 !== 0) {
+      const bulb = new THREE.SphereGeometry(0.185, 6, 4).scale(1, 1.65, 1).translate(0, 0.17, 0)
+      bulb.rotateZ(angle).rotateY(yaw).translate(p.x, p.y, p.z)
+      parts.push(soft(bulb, shade, tip, 0, gold))
+    }
+  }
+  return merge(parts)
 }
 
 /** 一叢海草：許多細長的小葉帶，跟巨藻同一種質感。 */
-export function ribbonGrassGeometry(seed: number): THREE.BufferGeometry {
+export function ribbonGrassGeometry(seed: number, width = 1, lean = 0): THREE.BufferGeometry {
   const rand = mulberry32(seed)
   const parts: THREE.BufferGeometry[] = []
-  const n = 8 + Math.floor(rand() * 5)
+  const n = 6 + Math.floor(rand() * 4)
   for (let i = 0; i < n; i++) {
-    const len = 0.6 + rand() * 1.0
-    for (const g of ribbon(len, 0.05 + rand() * 0.03, (rand() - 0.5) * 0.4, 0.6, rand() * 9)) {
+    const len = 0.65 + rand() * 1.4
+    for (const g of ribbon(
+      len,
+      (0.095 + rand() * 0.055) * width,
+      lean + (i / (n - 1) - 0.5) * 1.68,
+      0.6,
+      rand() * 9,
+    )) {
       g.rotateY((rand() - 0.5) * 1.4)
       g.translate((rand() - 0.5) * 0.5, 0, (rand() - 0.5) * 0.5)
       parts.push(g)
@@ -284,7 +338,7 @@ export function ribbonGrassGeometry(seed: number): THREE.BufferGeometry {
       soft(
         g,
         (_x, y) => 0.6 + 0.4 * Math.min(1, y / 1.4),
-        (_x, y) => Math.min(1, y / 1.6) * 0.45,
+        (_x, y) => Math.min(1, y / 1.6) * 0.12,
         0,
         GRASS,
       ),

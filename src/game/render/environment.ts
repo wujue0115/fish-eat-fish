@@ -46,7 +46,11 @@ import {
   glassSpongeGeometry,
   icebergGeometry,
   bacterialMatGeometry,
-  MANGROVE_HEIGHT,
+  ROOT_DEPTH,
+  mangroveCrown,
+  mangroveBank,
+  mangroveLitter,
+  breathingRoots,
   mangroveGeometry,
   musselBedGeometry,
   sargassumGeometry,
@@ -55,6 +59,7 @@ import {
 import { BIOME_LOOKS, LookBlend } from './biomeLook'
 import {
   fingerCoralGeometry,
+  plateCoralGeometry,
   puffCoralGeometry,
   ribbonGrassGeometry,
   ribbonKelpGeometry,
@@ -117,23 +122,23 @@ const RAY_COUNT = 7
 const CLUSTER = 28
 const PROP_RANGE = 230
 
-const CORAL_COLORS = [0xff6f91, 0xff9a4a, 0xb57aff, 0xffd24a, 0x4fd6c8, 0xff5d73].map(
+const CORAL_COLORS = [0xe56a51, 0xf18e58, 0xc36956, 0xe7a369, 0x639b94, 0xcb5740].map(
   (h) => new THREE.Color(h),
 )
 const MUTED_CORAL = [0xc98b6b, 0x8c7aa8, 0x9a6f7f].map((h) => new THREE.Color(h))
-const GLOW_CORAL = [0x5ffbf1, 0xff5ad1, 0x7dff9b, 0x8f7bff].map((h) => new THREE.Color(h))
-const ANEMONE_COLORS = [0xff8fc7, 0xffb347, 0xa78bfa].map((h) => new THREE.Color(h))
-const FAN_COLORS = [0xff5d8f, 0xffa94d, 0xc77dff, 0xffd166].map((h) => new THREE.Color(h))
+const GLOW_CORAL = [0x73d9d2, 0xab94bf, 0x91c9ab, 0x7a9bc5].map((h) => new THREE.Color(h))
+const ANEMONE_COLORS = [0xd68683, 0xe0a76a, 0xa18dad].map((h) => new THREE.Color(h))
+const FAN_COLORS = [0xc36554, 0xe29364, 0xbc8285, 0xe0bb8b].map((h) => new THREE.Color(h))
 const DEEP_FAN_COLORS = [0xd9485f, 0xe07a3f, 0xb5838d, 0xf2e8cf].map((h) => new THREE.Color(h))
-const SPONGE_COLORS = [0xffb703, 0xfb8500, 0x9b5de5, 0xf15bb5, 0x4cc9f0].map(
+const SPONGE_COLORS = [0xd3a759, 0xc57942, 0x9282a5, 0xba767a, 0x6eacb4].map(
   (h) => new THREE.Color(h),
 )
-const STAR_COLORS = [0xff6b35, 0xe63946, 0xffbe0b, 0x8338ec, 0x3a86ff].map(
+const STAR_COLORS = [0xc76d47, 0xbe5143, 0xe3b875, 0x98748c, 0x668daa].map(
   (h) => new THREE.Color(h),
 )
 const SHELL_COLORS = [0xffe5d9, 0xffcad4, 0xf4d6a0, 0xffffff].map((h) => new THREE.Color(h))
-const CRYSTAL_COLORS = [0x7df9ff, 0xb388ff, 0x69f0ae, 0xff80ab].map((h) => new THREE.Color(h))
-const MUSHROOM_COLORS = [0x76ff03, 0x18ffff, 0xffab40, 0xea80fc].map((h) => new THREE.Color(h))
+const CRYSTAL_COLORS = [0x83cfdb, 0x98a6d8, 0x69c4bd, 0xb39bc9].map((h) => new THREE.Color(h))
+const MUSHROOM_COLORS = [0xa9dd75, 0x63deda, 0xe0bf78, 0x8dbcdc].map((h) => new THREE.Color(h))
 /** 冰洞的冰柱與冰晶：白到淡藍。 */
 const ICE_COLORS = [0xffffff, 0xd8f4ff, 0xa8e2ff].map((h) => new THREE.Color(h))
 /** 發光洞的發光蕈與晶體：青綠、藍綠。 */
@@ -155,13 +160,13 @@ type CaveProp =
 const GEO_PROPS_PER_CLUSTER = 40
 /** 每種洞窟一個區塊裡最多放幾個造景。 */
 const CAVE_PROP_COUNT: Readonly<Record<CaveBiome, number>> = {
-  cave: 26,
+  cave: 23,
   crystal: 30,
   cavern: 22,
   undersea: 18,
-  lavatube: 6,
+  lavatube: 14,
   icecave: 24,
-  seacave: 10,
+  seacave: 17,
   glowcave: 30,
   wreckhold: 0,
 }
@@ -180,22 +185,23 @@ const CAVE_PROP_MIX: Readonly<Record<CaveBiome, (t: number) => CaveProp>> = {
             : t < 0.94
               ? 'mushroom'
               : 'crystal',
-  crystal: (t) => (t < 0.15 ? 'stalactite' : t < 0.25 ? 'stalagmite' : 'crystal'),
-  cavern: (t) => (t < 0.22 ? 'stalactite' : t < 0.6 ? 'stalagmite' : t < 0.8 ? 'mushroom' : 'tuft'),
+  crystal: (t) => (t < 0.12 ? 'stalactite' : t < 0.32 ? 'rock' : 'crystal'),
+  cavern: (t) =>
+    t < 0.14 ? 'stalactite' : t < 0.54 ? 'stalagmite' : t < 0.65 ? 'mushroom' : 'tuft',
   undersea: (t) =>
     t < 0.06
       ? 'bell'
       : t < 0.15
         ? 'stalactite'
-        : t < 0.5
+        : t < 0.34
           ? 'stalagmite'
           : t < 0.65
             ? 'rock'
             : t < 0.82
               ? 'tuft'
               : 'mushroom',
-  lavatube: (t) => (t < 0.6 ? 'rock' : 'stalagmite'),
-  icecave: (t) => (t < 0.45 ? 'stalactite' : t < 0.6 ? 'stalagmite' : 'crystal'),
+  lavatube: (t) => (t < 0.74 ? 'rock' : 'stalagmite'),
+  icecave: (t) => (t < 0.58 ? 'stalactite' : t < 0.72 ? 'stalagmite' : 'crystal'),
   seacave: (t) => (t < 0.3 ? 'stalactite' : t < 0.6 ? 'rock' : t < 0.8 ? 'tuft' : 'none'),
   glowcave: (t) =>
     t < 0.2
@@ -204,7 +210,7 @@ const CAVE_PROP_MIX: Readonly<Record<CaveBiome, (t: number) => CaveProp>> = {
         ? 'stalagmite'
         : t < 0.48
           ? 'crystal'
-          : t < 0.75
+          : t < 0.58
             ? 'mushroom'
             : 'tuft',
   wreckhold: () => 'none',
@@ -374,14 +380,21 @@ export class Environment {
     // 植物與珊瑚：柔和漸層光、不畫外框
     const plant = (geo: THREE.BufferGeometry, cap: number, sway = 0) =>
       new PropKind(scene, geo, softPlantMaterial(u, sway), cap, null)
+    const tree = (geo: THREE.BufferGeometry, tip: number) =>
+      new PropKind(scene, withTip(geo, tip), softPlantMaterial(u, 0, true), 80, null)
     this.kinds = {
       kelpS: plant(ribbonKelpGeometry(7, 11), 160, 0.05),
       kelpM: plant(ribbonKelpGeometry(13, 23), 160, 0.05),
       kelpL: plant(ribbonKelpGeometry(20, 37), 120, 0.05),
-      seagrass: plant(ribbonGrassGeometry(5), 700, 0.12),
+      seagrass: plant(ribbonGrassGeometry(5), 360, 0.12),
+      eelgrass: plant(ribbonGrassGeometry(47, 0.61, 0.27), 320, 0.14),
+      broadGrass: plant(ribbonGrassGeometry(71, 1.55, -0.18), 320, 0.09),
+      ledge: plant(withTip(rockGeometry(13, false), 0.06), 120),
+      ridge: plant(withTip(rockGeometry(8, false), 0.02), 48),
+      gravel: plant(withTip(rockGeometry(21, false), 0.04), 240),
       branch: plant(softCoralGeometry(5, { depth: 5, flat: 0.6 }), 200),
       branchGlow: plant(softCoralGeometry(9, { depth: 5, flat: 0.6, glowTips: true }), 160),
-      table: plant(softCoralGeometry(3, { depth: 6, flat: 0.3 }), 120),
+      table: plant(plateCoralGeometry(3), 120),
       brain: plant(puffCoralGeometry(7), 140),
       pillar: plant(fingerCoralGeometry(4), 120),
       fan: plant(softCoralGeometry(6, { depth: 6, flat: 0.15 }), 160, 0.02),
@@ -405,8 +418,14 @@ export class Environment {
       bell: plant(withTip(bellStoneGeometry(12), 0.1), 80),
       stalagmite: plant(withTip(speleothemGeometry(9, false), 0.04), 160),
       stalagmite2: plant(withTip(speleothemGeometry(21, false), 0.04), 160),
-      mangroveA: plant(withTip(mangroveGeometry(3), 0.25), 50),
-      mangroveB: plant(withTip(mangroveGeometry(17), 0.25), 50),
+      pneumatophores: plant(withTip(breathingRoots(), 0.025), 128),
+      bank: tree(mangroveBank(), 0),
+      bankB: tree(mangroveBank(234), 0),
+      leafLitter: plant(withTip(mangroveLitter(), 0.025), 160),
+      crownA: tree(mangroveCrown(3), 0.045),
+      crownB: tree(mangroveCrown(28), 0.045),
+      mangroveA: tree(mangroveGeometry(3), 0.015),
+      mangroveB: tree(mangroveGeometry(28), 0.015),
       sargassum: plant(withTip(sargassumGeometry(5), 0.25), 220, 0.06),
       mussels: plant(withTip(musselBedGeometry(4), 0.15), 140),
       bacterialMat: plant(withTip(bacterialMatGeometry(6), 0.15), 90),
@@ -463,7 +482,7 @@ export class Environment {
     const strength = (1 - smoothstep(20, 130 * Math.min(1.6, boost), depth)) * (1 - cave) * boost
     this.rays.visible = strength > 0.01
     if (!this.rays.visible) return
-    ;(this.rays.material as THREE.MeshBasicMaterial).opacity = 0.12 * strength
+    ;(this.rays.material as THREE.MeshBasicMaterial).opacity = 0.052 * strength
     const m = new THREE.Matrix4()
     const q = new THREE.Quaternion()
     const e = new THREE.Euler()
@@ -477,8 +496,8 @@ export class Environment {
     for (let i = 0; i < RAY_COUNT; i++) {
       const cell = base + i - Math.floor(RAY_COUNT / 2)
       const x = (cell + hash2(cell, 0, 301)) * spacing
-      const z = lerp(-35, -6, hash2(cell, 0, 302))
-      const w = (2 + hash2(cell, 0, 303) * 5) * (1 + Math.sin(t * 0.4 + cell) * 0.25)
+      const z = lerp(-22, -6, hash2(cell, 0, 302))
+      const w = (5 + hash2(cell, 0, 303) * 10) * (1 + Math.sin(t * 0.4 + cell) * 0.25)
       q.setFromEuler(e.set(0, 0, 0.32 + Math.sin(t * 0.15 + cell * 1.7) * 0.05))
       m.compose(p.set(x, 0, z), q, sc.set(w, 80 + hash2(cell, 0, 304) * 60, 1))
       this.rays.setMatrixAt(i, m)
@@ -533,6 +552,8 @@ export class Environment {
     const p = new THREE.Vector3()
     const s = new THREE.Vector3()
     const col = new THREE.Color()
+    const shadows = this.seabed.shadows
+    shadows.reset((cell + 0.5) * CLUSTER)
     const span = Math.ceil(PROP_RANGE / CLUSTER)
     const pick = <T>(arr: readonly T[], t: number): T => arr[Math.floor(t * arr.length)]!
 
@@ -551,6 +572,12 @@ export class Environment {
       q.setFromEuler(e.set(0, rotY, 0))
       m.compose(p.set(x, y - sink, z), q, scale)
       kind.add(m, color)
+      if (kind !== k.leafLitter)
+        shadows.stamp(
+          x,
+          z,
+          scale.x * (kind === k.rockPlain || kind === k.rockMossy || kind === k.ledge ? 1.9 : 1.32),
+        )
       return true
     }
     /** 直接指定 y（洞窟裡用）。 */
@@ -591,6 +618,122 @@ export class Environment {
       const jitter = (i: number, w = 18) => x0 + (r(i) - 0.5) * w
       const biome = biomeAt(x0)
 
+      // 礁冠與側生薄盤共用岩座座標，避免浮在坡面。大型造景留在游動平面後方。
+      if (biome === 'reef' || biome === 'rocky' || biome === 'wreck' || biome === 'coldcoral') {
+        const x = jitter(2000, 17),
+          z = lerp(-13, -6, r(2001))
+        const y = this.groundY(x, z)
+        const size = 3.2 + r(2002) * 2.5
+        if (y !== null && y < -size - 3) {
+          const cold = biome === 'coldcoral'
+          const h = size * (biome === 'rocky' ? 1.15 : 0.69 + r(2005) * 0.54)
+          shadows.stamp(x, z, size * 2.35)
+          placeAt(k.ledge!, x, y - 0.25, z, s.set(size, h, size * 0.68), col.setHex(0x8cb3bf))
+          // 大岩座兩側以不同高度的階地收尾，枝珊瑚和海扇長在受光的岩肩。
+          for (let step = 0; step < 3; step++) {
+            const side = step === 1 ? 1 : -1
+            const dx = step === 2 ? -0.19 : side * (0.72 + r(2200 + step) * 0.26)
+            const sx = x + dx * size,
+              sz = z + (step === 2 ? 0.63 : 0.22) * size
+            const base = this.groundY(sx, sz)
+            if (base === null || Math.abs(base - y) > size * 0.6) continue
+            const width = size * (0.45 + r(2210 + step) * 0.36)
+            const rise = h * (step === 2 ? 0.34 : 0.38 + r(2220 + step) * 0.37)
+            placeAt(
+              k.ledge!,
+              sx,
+              base - rise * 0.12,
+              sz,
+              s.set(width, rise, width * 0.78),
+              col.setHex(step === 2 ? 0x94bac4 : 0xadc9cd),
+              r(2230 + step) * 6,
+            )
+            shadows.stamp(sx, sz, width * 2)
+            const sc = width * 0.62
+            placeAt(
+              step === 2 ? k.tubeSponge! : step === 1 ? k.fan! : k.pillar!,
+              sx,
+              base + rise * 0.76,
+              sz,
+              s.set(sc, sc * (0.67 + r(2240 + step) * 0.56), sc),
+              pick(cold ? COLD_CORAL : CORAL_COLORS, r(2250 + step)),
+              r(2260 + step) - 0.5,
+            )
+          }
+          const color = pick(cold ? COLD_CORAL : CORAL_COLORS, r(2003))
+          placeAt(
+            biome === 'rocky' ? k.fan! : cold || r(2006) < 0.6 ? k.branch! : k.table!,
+            x,
+            y + h * 0.88 - 0.25,
+            z,
+            s.setScalar(size * (0.42 + r(2007) * 0.32)),
+            color,
+            r(2004) - 0.5,
+          )
+          for (let j = 0; j < 2; j++) {
+            const side = (j === 0 ? -1 : 1) * (r(2008) < 0.5 ? 1 : -1)
+            placeAt(
+              k.table!,
+              x + side * size * (0.67 + r(2011 + j) * 0.15),
+              y + h * (0.22 + j * 0.25) - 0.25,
+              z + size * 0.27,
+              s.set(size * 0.46, size * 0.28, size * 0.39),
+              color,
+              side * 1.4,
+            )
+          }
+        }
+      }
+      // 中遠景的礁丘錯開排列，留下透水的空隙。
+      if (
+        biome === 'reef' ||
+        biome === 'rocky' ||
+        biome === 'kelp' ||
+        biome === 'coldcoral' ||
+        biome === 'sponge'
+      ) {
+        const x = jitter(2300, 24)
+        const z = -23 - r(2301) * 8
+        const y = this.groundY(x, z)
+        if (y !== null && y < -5) {
+          const h = Math.min(-y - 2, 5 + r(2302) * 7)
+          const w = 5 + r(2303) * 5
+          placeAt(k.ridge!, x, y - 1, z, s.set(w, h, w * 0.65), col.setHex(0x658798), r(2304) * 6)
+          if (biome === 'reef' || biome === 'coldcoral') {
+            placeAt(k.table!, x, y + h * 1.01 - 1, z, s.set(3.6, 1.7, 2.8), col.setHex(0x609499))
+          }
+        }
+      }
+      // 碎屑沿同一條沉積帶聚集，海溝則露出高聳岩板。
+      const spine = biome === 'hadal' || biome === 'bluehole' || biome === 'slope'
+      const rubble =
+        biome === 'sand' || biome === 'plain' || biome === 'whalefall' || biome === 'ice'
+      const stones = spine ? 3 : rubble ? 7 : 3
+      for (let j = 0; j < stones; j++) {
+        const sc = spine ? 1.2 + r(2020 + j) * 2.4 : 0.12 + r(2020 + j) * 0.45
+        const x = jitter(2010, 17) + (j - stones / 2) * 1.4
+        const z = spine ? -10 - r(2040 + j) * 8 : -2 - r(2040 + j) * 3
+        const tint =
+          biome === 'sand'
+            ? 0xffdfb1
+            : biome === 'ice'
+              ? 0xb6efff
+              : biome === 'vents'
+                ? 0xba8068
+                : biome === 'seep'
+                  ? 0x83b7a0
+                  : 0x9bafbc
+        place(
+          spine ? k.ledge! : k.gravel!,
+          x,
+          z,
+          s.set(sc, sc * (spine ? 2.4 : 0.48), sc * 0.85),
+          col.setHex(tint),
+          sc * 0.08,
+          r(2060 + j) * 6.28,
+        )
+      }
+
       // 冰海：海面漂著冰山（原點在水線上，露出一小截）
       if (biome === 'ice' && r(700) < 0.4) {
         const sc = 0.7 + r(701) * 1.1
@@ -607,47 +750,98 @@ export class Environment {
 
       // 馬尾藻海：水面下漂著一團團金黃色的藻叢
       if (waterBiomeAt(x0, 5) === 'sargassum') {
-        const n = 3 + Math.floor(r(900) * 4)
+        const n = 4 + Math.floor(r(900) * 4)
         for (let i = 0; i < n; i++) {
           placeAt(
             k.sargassum!,
-            jitter(901 + i, 28),
+            jitter(899, 18) + (i - n / 2) * 1.6 + r(901 + i),
             -0.3 - r(910 + i) * 2.5,
             lerp(-32, -2, r(920 + i)),
-            s.setScalar(0.9 + r(930 + i) * 1.1),
+            s.set(1.45, 0.65 + r(930 + i) * 1.25, 1.15),
             undefined,
             r(940 + i) * 6.28,
           )
         }
       }
 
-      if (depth < 130) {
-        // 紅樹林：支柱根插在泥灘上，樹冠穿出水面
+      if (depth < 150 && biome !== 'bluehole') {
+        // 水道前岸以稀疏的大樹框景，對岸小樹成群，最遠一層連成林線。
         if (biome === 'mangrove') {
-          const n = 2 + Math.floor(r(960) * 3)
-          for (let i = 0; i < n; i++) {
-            const x = jitter(961 + i, 26)
-            const z = lerp(-26, -5, r(970 + i))
-            const y = this.groundY(x, z)
-            if (y === null) continue
-            const h = (-y + 2.5 + r(980 + i) * 1.5) / MANGROVE_HEIGHT
-            const w = 0.8 + r(990 + i) * 0.5
+          placeAt(
+            r(2311) < 0.5 ? k.bank! : k.bankB!,
+            x0,
+            0,
+            -46 - r(2312) * 8,
+            s.set(1.12, 0.81 + r(2313) * 0.44, 1),
+            undefined,
+            r(2314) < 0.5 ? Math.PI : 0,
+          )
+          const anchor = jitter(960, 9)
+          for (let i = 0; i < 3; i++) {
+            const near = i === 0
+            if (i === 2 && r(2320) < 0.64) continue
+            const x = near ? anchor : x0 + (i - 1.5) * 14 + (r(962 + i) - 0.5) * 10
+            const z = near ? -8.8 - r(970) * 2 : -23 - r(970 + i) * 10
+            const left = this.groundY(x - 5, z),
+              right = this.groundY(x + 5, z),
+              center = this.groundY(x, z)
+            if (left === null || right === null || center === null) continue
+            const y = Math.min(left, right, center)
+            if (Math.max(left, right, center) - y > 7 || y > -2) continue
+            const w = near ? 1.1 + r(990) * 0.28 : 0.59 + r(990 + i) * 0.35
+            const rotation = (r(995 + i) - 0.5) * 0.9 + (r(2360 + i) < 0.5 ? 0 : Math.PI)
+            const first = near ? cx % 2 === 0 : r(2370 + i) < 0.5
+            shadows.stamp(x, z, 8 * w)
             placeAt(
-              i % 2 ? k.mangroveA! : k.mangroveB!,
+              first ? k.mangroveA! : k.mangroveB!,
               x,
-              y - 0.2,
+              0,
               z,
-              s.set(w, h, w),
+              s.set(w, (-y + 0.3) / ROOT_DEPTH, w),
               undefined,
-              r(995 + i) * 6.28,
+              rotation,
             )
+            placeAt(
+              first ? k.crownA! : k.crownB!,
+              x,
+              0,
+              z,
+              s.set(w, near ? 0.92 + r(2380) * 0.26 : 0.62 + r(2380 + i) * 0.46, w),
+              undefined,
+              rotation,
+            )
+            if (!near) continue
+            for (let j = 0; j < 8; j++) {
+              const side = j % 2 === 0 ? -1 : 1
+              const px = x + side * (2 + r(24000 + j) * 5.5)
+              const pz = -1.7 - r(24020 + j) * 4.2
+              const size = 0.58 + r(24040 + j) * 0.85
+              place(
+                j % 3 === 0 ? k.eelgrass! : k.pneumatophores!,
+                px,
+                pz,
+                s.set(size, size * 0.88, size),
+                col.setHex(0xc3c990),
+                0.1,
+                r(24060 + j) * 6.28,
+              )
+              place(
+                k.leafLitter!,
+                px + side,
+                -1.4 - r(24080 + j) * 3,
+                s.setScalar(size),
+                undefined,
+                0,
+                r(24100 + j) * 6.28,
+              )
+            }
           }
         }
         const kelpN =
           biome === 'kelp'
-            ? 7 + Math.floor(r(2) * 6)
+            ? 9 + Math.floor(r(2) * 6)
             : biome === 'reef'
-              ? 2
+              ? 0
               : biome === 'rocky'
                 ? 2
                 : 0
@@ -655,9 +849,9 @@ export class Environment {
         for (let i = 0; i < kelpN; i++) {
           if (biome !== 'kelp' && r(1) > 0.5) break
           const x = jitter(10 + i, 24)
-          const z = lerp(-28, -3, r(20 + i))
+          const z = i % 4 === 0 ? -5 - r(20 + i) * 2 : lerp(-32, -12, r(20 + i))
           const room = -backdropFloorY(x, z) - 2
-          const sc = 0.85 + r(30 + i) * 0.3
+          const sc = 0.76 + r(30 + i) * 0.49
           const t = r(40 + i)
           const kind =
             room > 20 * sc && t < 0.45
@@ -667,34 +861,80 @@ export class Environment {
                 : room > 7 * sc
                   ? k.kelpS!
                   : null
-          if (kind) place(kind, x, z, s.setScalar(sc), undefined, 0.2, r(50 + i) * 6.28)
+          if (kind)
+            place(
+              kind,
+              x,
+              Math.min(z, -5),
+              s.set(sc * 1.35, sc, sc),
+              col.setRGB(0.68 + r(51 + i) * 0.32, 0.85 + r(52 + i) * 0.15, 0.7 + r(53 + i) * 0.3),
+              0.2,
+              (r(50 + i) - 0.5) * 1.6 + (i % 2) * Math.PI,
+            )
+        }
+        // 林下矮岩與草叢共用同一排錨點，前後錯開，留出裸沙。
+        if (biome === 'kelp' || biome === 'meadow' || biome === 'reef' || biome === 'mangrove') {
+          const count = biome === 'kelp' ? 3 : biome === 'reef' ? 2 : 1
+          for (let j = 0; j < count; j++) {
+            const ax = x0 + (j - (count - 1) / 2) * 8 + (r(2400 + j) - 0.5) * 5
+            const sc = 0.72 + r(2410 + j) * (biome === 'kelp' ? 2 : 1.3)
+            const z = -2.7 - sc
+            if (biome === 'mangrove') {
+              for (let n = 0; n < 4; n++) {
+                const width = 0.22 + 0.44 * r(2450 + n)
+                place(
+                  k.gravel!,
+                  ax + (n - 1.5) * 0.56,
+                  z + 0.4 * r(2460 + n),
+                  s.set(width, width * 0.38, width * 0.72),
+                  col.setHex(0xc1a680),
+                  0.06,
+                  r(2470 + n) * 6,
+                )
+              }
+            } else rock(ax, z, sc, biome !== 'reef', 0.55 + r(2420 + j) * 0.28, r(2430 + j) * 6)
+            for (let side = -1; side <= 1; side += 2) {
+              const h = 0.65 + r(2440 + 3 * j + side) * 0.78
+              place(
+                side < 0 ? k.broadGrass! : k.seagrass!,
+                ax + side * sc * 1.18,
+                z + 1.2,
+                s.set(h * 1.34, h, 0.81),
+                col.setHex(side < 0 ? 0xa8c579 : 0xe2dc94),
+                0.08,
+                side * 0.28,
+              )
+            }
+          }
         }
         // 海草原：一叢叢矮海草
         const grassN =
-          biome === 'meadow'
-            ? 16
-            : biome === 'mangrove'
-              ? 8
-              : biome === 'kelp'
-                ? 5
-                : biome === 'reef'
-                  ? 3
-                  : 1
+          biome === 'ice' || biome === 'sand'
+            ? 0
+            : biome === 'meadow'
+              ? 39
+              : biome === 'mangrove'
+                ? 4
+                : biome === 'kelp'
+                  ? 28
+                  : biome === 'reef'
+                    ? 15
+                    : 1
         for (let i = 0; i < grassN; i++) {
           place(
-            k.seagrass!,
-            jitter(300 + i, 28),
-            lerp(-16, -1, r(320 + i)),
-            s.setScalar(0.8 + r(340 + i) * 0.7),
-            undefined,
+            pick([k.seagrass!, k.eelgrass!, k.broadGrass!], r(1600 + Math.floor(i / 3))),
+            jitter(300 + Math.floor(i / 3), 24) + ((i % 3) - 1) * 1.15,
+            (i < 6 ? -2.2 : lerp(-15, -4, r(1650 + Math.floor(i / 3)))) + r(1700 + i),
+            s.set(1.05 + r(1770 + i) * 0.72, 0.52 + r(1750 + i) * 0.94, 0.74),
+            col.setRGB(0.6 + 0.4 * r(1800 + i), 0.72 + 0.28 * r(1850 + i), 0.88),
             0.05,
-            r(360 + i) * 6.28,
+            (r(360 + i) - 0.5) * 1.68 + (i % 2) * Math.PI,
           )
         }
         // 珊瑚
         const coralN =
           biome === 'reef'
-            ? 5 + Math.floor(r(4) * 5)
+            ? 3 + Math.floor(r(4) * 4)
             : biome === 'rocky' || biome === 'wreck'
               ? 1
               : biome === 'meadow'
@@ -771,7 +1011,13 @@ export class Environment {
         }
         // 石頭
         const rockN =
-          biome === 'rocky' || biome === 'ice' ? 3 + Math.floor(r(7) * 3) : r(7) < 0.5 ? 1 : 0
+          biome === 'mangrove'
+            ? 0
+            : biome === 'rocky' || biome === 'ice'
+              ? 3 + Math.floor(r(7) * 3)
+              : r(7) < 0.5
+                ? 1
+                : 0
         for (let i = 0; i < rockN; i++) {
           rock(
             jitter(200 + i, 24),
@@ -816,7 +1062,7 @@ export class Environment {
             r(450 + i) * 6.28,
           )
         }
-      } else if (depth < 350) {
+      } else if (depth < 700) {
         // 暮光層：大石頭、柳珊瑚、海綿、海鰓、零星海葵
         const n = 1 + Math.floor(r(1) * 3)
         for (let i = 0; i < n; i++) {
@@ -913,7 +1159,7 @@ export class Environment {
             r(15) * 6.28,
           )
         }
-        const wormN = vents ? 3 + Math.floor(r(20) * 4) : r(2) < 0.3 ? 1 : 0
+        const wormN = vents ? 3 + Math.floor(r(20) * 4) : biome === 'whalefall' ? 2 : 0
         for (let i = 0; i < wormN; i++) {
           place(
             k.tubeWorm!,
@@ -925,7 +1171,7 @@ export class Environment {
             r(60 + i) * 6.28,
           )
         }
-        const glowN = vents ? 1 : 1 + Math.floor(r(70) * 3)
+        const glowN = biome === 'hadal' ? 0 : vents || biome === 'plain' ? 1 : 2
         for (let i = 0; i < glowN; i++) {
           if (r(75 + i) < 0.3) continue
           place(
@@ -1028,6 +1274,23 @@ export class Environment {
         }
       }
 
+      // 熱泉礦物和冷泉貝床沿著裂隙分布；鯨落周圍留出骨架的剪影。
+      if (biome === 'vents' || biome === 'seep' || biome === 'whalefall') {
+        const x = jitter(2100, 15)
+        for (let j = 0; j < 4; j++) {
+          const sc = 0.55 + r(2110 + j) * 0.63
+          const mineral = biome === 'vents'
+          place(
+            mineral ? k.gravel! : k.mussels!,
+            x + (j - 1.5) * 1.6,
+            -3 - r(2120 + j) * 2,
+            s.set(sc, sc * (mineral ? 1.35 : 0.72), sc),
+            mineral ? col.setHex(0xd68f63) : undefined,
+            0.09,
+            r(2130 + j) * 6.28,
+          )
+        }
+      }
       // 海綿花園：一叢叢發著微光的玻璃海綿
       if (biome === 'sponge') {
         const n = 2 + Math.floor(r(800) * 4)
@@ -1035,7 +1298,7 @@ export class Environment {
           col.setHSL(0.55 + r(810 + i) * 0.1, 0.25, 0.85)
           place(
             k.glassSponge!,
-            jitter(820 + i, 24),
+            jitter(819, 16) + (i - 2) * 1.65 + r(820 + i),
             lerp(-16, -2, r(830 + i)),
             s.setScalar(0.8 + r(840 + i) * 1.2),
             col,
@@ -1271,7 +1534,15 @@ export class Environment {
       const [lo, hi] = waterSpan(bx, n.y, span)
       if (hi - lo < 20 || hi >= 0) continue
       const z = Math.max(back, -9)
-      placeAt(k.whale!, bx, lo - 0.3, z, s.setScalar(0.9 + hash2(n.id, sys.id, 573) * 0.5), undefined, hash2(n.id, sys.id, 574) * 0.6 - 0.3)
+      placeAt(
+        k.whale!,
+        bx,
+        lo - 0.3,
+        z,
+        s.setScalar(0.9 + hash2(n.id, sys.id, 573) * 0.5),
+        undefined,
+        hash2(n.id, sys.id, 574) * 0.6 - 0.3,
+      )
     }
     for (let i = 0; i < GEO_PROPS_PER_CLUSTER; i++) {
       const r = (j: number) => hash2(cx, i * 16 + j, 560 + mapSalt())
@@ -1289,9 +1560,16 @@ export class Environment {
       // 洞底散落的小東西：貝殼、碎石
       if (r(12) < 0.18) {
         if (r(13) < 0.6)
-          placeAt(k.shell!, x, lo + 0.05, Math.max(back, -0.8 - r(14) * 3), s.setScalar(0.5 + r(15) * 0.6), undefined, rot)
-        else
-          placeAt(k.rockPlain!, x, lo - 0.1, z, s.setScalar(0.3 + r(15) * 0.5), undefined, rot)
+          placeAt(
+            k.shell!,
+            x,
+            lo + 0.05,
+            Math.max(back, -0.8 - r(14) * 3),
+            s.setScalar(0.5 + r(15) * 0.6),
+            undefined,
+            rot,
+          )
+        else placeAt(k.rockPlain!, x, lo - 0.1, z, s.setScalar(0.3 + r(15) * 0.5), undefined, rot)
         continue
       }
       const kindOf = CAVE_PROP_MIX[biome](r(3))
@@ -1301,12 +1579,28 @@ export class Environment {
       if (kindOf === 'stalactite' || kindOf === 'bell') {
         const sc = Math.min(0.5 + r(6) * 0.9, (height * 0.15) / 2.4)
         if (sc > 0.25)
-          placeAt(variant ? k.stalactite! : k.stalactite2!, x, hi + 0.1, behind(sc, 0.9), s.setScalar(sc), ice, rot)
+          placeAt(
+            kindOf === 'bell' ? k.bell! : variant ? k.stalactite! : k.stalactite2!,
+            x,
+            hi + 0.1,
+            behind(sc, 0.9),
+            s.setScalar(sc),
+            ice,
+            rot,
+          )
       } else if (kindOf === 'stalagmite') {
         const big = biome === 'cavern' || biome === 'undersea' ? 2.2 : 1
         const sc = Math.min((0.6 + r(6)) * big, (height * 0.3) / 2.4)
         if (sc > 0.25)
-          placeAt(variant ? k.stalagmite! : k.stalagmite2!, x, lo - 0.1, behind(sc, 0.9), s.setScalar(sc), ice, rot)
+          placeAt(
+            variant ? k.stalagmite! : k.stalagmite2!,
+            x,
+            lo - 0.1,
+            behind(sc, 0.9),
+            s.setScalar(sc),
+            ice,
+            rot,
+          )
       } else if (kindOf === 'crystal') {
         const big = biome === 'crystal' ? 2 : biome === 'icecave' ? 1.5 : 1
         const sc = Math.min((0.7 + r(6) * 0.9) * big, (height * 0.35) / 2)
@@ -1327,7 +1621,15 @@ export class Environment {
           const [flo] = waterSpan(fx, lo + 0.5, span)
           if (Math.abs(flo - lo) > 1.5) continue
           const kind = tuft ? k.tuft! : r(40 + j) < 0.5 ? k.mushroom! : k.mushroom2!
-          placeAt(kind, fx, flo - 0.05, Math.max(back, z - r(30 + j) * 0.8), s.setScalar(sc), color, rot + j * 2.1)
+          placeAt(
+            kind,
+            fx,
+            flo - 0.05,
+            Math.max(back, z - r(30 + j) * 0.8),
+            s.setScalar(sc),
+            color,
+            rot + j * 2.1,
+          )
           if (j === 0) this.glowSpots.push({ x: fx, y: flo + sc * 0.6, z, color })
         }
       } else if (kindOf === 'rock') {
@@ -1463,6 +1765,7 @@ export class Environment {
       .lerp(NIGHT_WATER, night * 0.88 * sunlit)
       .lerp(DUSK_WATER, dusk * 0.18)
       .lerp(CAVE_WATER, cave * 0.85)
+      .lerp(L.water, cave * L.tint * 0.46)
     // 陰天、下雨時淺海的水褪成暗一點的灰藍；閃電時亮一下
     const gloom = weather.cloud * sunlit * (1 - cave)
     const lum = this.fogColor.r * 0.3 + this.fogColor.g * 0.59 + this.fogColor.b * 0.11

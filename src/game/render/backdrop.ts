@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { fbm2, hash2, lerp, valueNoise2 } from '../sim/math'
-import { seabedY } from '../sim/terrain'
+import { biomeAt, seabedY } from '../sim/terrain'
 import { clipUnderwater, silhouetteMaterial, type StyleUniforms } from './style'
 
 /**
@@ -42,7 +42,9 @@ export function layerProfile(x: number, L: LayerDef): number {
   // 起伏依當地水深縮放，而且最高只到水深的一半，淺海的遠山才不會頂到海面
   const f = seabedY(x)
   const scale = Math.min(1, Math.max(0.2, -f / 350))
-  return Math.min(f * 0.5, f + (hills + spire) * scale)
+  const ridge = valueNoise2(x * 0.065, L.seed * 3.4, 128)
+  const relief = (ridge * 0.5 + 0.5) * Math.min(12, -f * 0.4)
+  return Math.min(f * 0.2, f + (hills + spire) * scale * 0.7 + relief)
 }
 
 interface Layer {
@@ -94,8 +96,8 @@ function bladeGeometry(): THREE.BufferGeometry {
   for (let i = 0; i < N; i++) {
     const y0 = i / N
     const y1 = (i + 1) / N
-    const w0 = 0.05 * (1 - y0 * 0.7)
-    const w1 = 0.05 * (1 - y1 * 0.7)
+    const w0 = 0.023 * (1 - y0 * 0.7)
+    const w1 = 0.023 * (1 - y1 * 0.7)
     const x0 = stemX(y0)
     const x1 = stemX(y1)
     pos.push(x0 - w0, y0, 0, x0 + w0, y0, 0, x1 + w1, y1, 0)
@@ -113,7 +115,7 @@ function bladeGeometry(): THREE.BufferGeometry {
     const ty = y + 0.06 + len * 0.3
     const mx = x + side * len * 0.45
     const my = y + 0.03 + len * 0.15
-    const t = 0.012 + len * 0.02
+    const t = 0.018 + len * 0.045
     pos.push(x, y, 0, mx, my + t, 0, tx, ty, 0)
     pos.push(x, y, 0, tx, ty, 0, mx, my - t, 0)
     side = -side
@@ -134,7 +136,30 @@ export class Backdrop {
   private lastCell = Number.NaN
   private center = Number.NaN
 
+  // 在所有不透明物件後方畫水色漸層。使用裁切空間，縮放鏡頭不會露出邊界。
+  private readonly water = new THREE.Color()
   constructor(scene: THREE.Scene, u: StyleUniforms) {
+    const haze = new THREE.Mesh(
+      new THREE.PlaneGeometry(2, 2),
+      new THREE.ShaderMaterial({
+        uniforms: { water: { value: this.water } },
+        vertexShader: `varying float elevation;
+        void main(){ elevation=uv.y; gl_Position=vec4(position.xy,1.0,1.0); }`,
+        fragmentShader: `varying float elevation;
+        uniform vec3 water;
+        void main(){
+          vec3 tint=mix(vec3(0.19,0.37,0.48),vec3(1.36,1.22,1.11),smoothstep(0.12,1.15,elevation));
+          gl_FragColor=vec4(water*tint,1.);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+        depthTest: false,
+        depthWrite: false,
+      }),
+    )
+    haze.frustumCulled = false
+    haze.renderOrder = -1000
+    scene.add(haze)
     const blade = bladeGeometry()
     for (const def of LAYERS) {
       const bodyMat = silhouetteMaterial(u)
@@ -180,7 +205,7 @@ export class Backdrop {
         L.body.geometry,
         this.center,
         (x) => layerProfile(x, L.def),
-        () => -1400,
+        (_x, y) => y - 1450,
       )
       fillStrip(
         L.rim.geometry,
@@ -200,16 +225,29 @@ export class Backdrop {
     const p = new THREE.Vector3()
     const s = new THREE.Vector3()
     for (const L of this.layers) {
-      const span = Math.ceil((KELP_RANGE * L.def.kelpScale) / KELP_CELL)
-      const base = Math.floor(focusX / KELP_CELL)
+      const span = Math.ceil(KELP_RANGE / KELP_CELL)
+      const base = Math.floor(focusX / (KELP_CELL * L.def.kelpScale))
       let n = 0
       for (let cx = base - span; cx <= base + span && n < KELP_CAP; cx++) {
         const x = (cx + hash2(cx, L.def.seed, 400)) * KELP_CELL * L.def.kelpScale
         const y = layerProfile(x, L.def)
-        if (y < -150 || hash2(cx, L.def.seed, 401) > 0.55) continue
-        const h = Math.min(lerp(5, 16, hash2(cx, L.def.seed, 402)) * L.def.kelpScale, -y - 2)
+        if (y < -150) continue
+        const biome = biomeAt(x)
+        const forest = biome === 'kelp'
+        const density = forest
+          ? 0.89
+          : biome === 'meadow'
+            ? 0.66
+            : biome === 'rocky' || biome === 'reef'
+              ? 0.18
+              : 0
+        if (hash2(cx, L.def.seed, 401) >= density) continue
+        const h = Math.min(
+          lerp(forest ? 8 : 1, forest ? 21 : 4, hash2(cx, L.def.seed, 402)) * L.def.kelpScale,
+          -y - 2,
+        )
         if (h < 2) continue
-        const w = (1.6 + hash2(cx, L.def.seed, 403) * 1.2) * L.def.kelpScale
+        const w = (forest ? 2.75 : 0.6) * (1.6 + hash2(cx, L.def.seed, 403) * 1.2) * L.def.kelpScale
         const flip = hash2(cx, L.def.seed, 404) < 0.5 ? -1 : 1
         m.compose(p.set(x, y - 0.5, L.def.z + 0.2), q, s.set(w * flip, h, 1))
         L.kelp.setMatrixAt(n++, m)
@@ -220,10 +258,11 @@ export class Backdrop {
   }
 
   update(waterColor: THREE.Color, deep: number, focusX: number): void {
+    this.water.copy(waterColor)
     const tint = this.col.copy(this.tintShallow).lerp(this.tintDeep, deep)
     for (const L of this.layers) {
       L.bodyMat.color.copy(waterColor).lerp(tint, L.def.shade)
-      L.kelpMat.color.copy(L.bodyMat.color)
+      L.kelpMat.color.copy(L.bodyMat.color).lerp(waterColor, 0.23)
       // 淺海是淡淡的受光邊，深海變成發光輪廓
       L.rimMat.color
         .copy(this.rimShallow)

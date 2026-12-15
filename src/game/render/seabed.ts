@@ -3,6 +3,8 @@ import { SOLID_LAYER } from './outlinePass'
 import { fbm2, smoothstep, valueNoise2 } from '../sim/math'
 import {
   backdropFloorY,
+  biomeAt,
+  type Biome,
   caveBackZ,
   caveThemeAt,
   type CaveTheme,
@@ -39,10 +41,31 @@ const ZS = [
   3, 5, 8, 12, 18, 26, 38, 55, 80, 115, 160, 220, 300, 420,
 ]
 
+// 各海床的沉積物底色。只在每一欄採樣一次，斜面和洞壁另用岩色。
+const sediment: Partial<Record<Biome, THREE.Color>> = {
+  reef: new THREE.Color(0xd4d6b7),
+  mangrove: new THREE.Color(0x797c54),
+  wreck: new THREE.Color(0x9d9070),
+  kelp: new THREE.Color(0x718967),
+  meadow: new THREE.Color(0x9eaf73),
+  sand: new THREE.Color(0xf1dca8),
+  rocky: new THREE.Color(0x718789),
+  ice: new THREE.Color(0x95bbc6),
+  slope: new THREE.Color(0x596c80),
+  sponge: new THREE.Color(0x547186),
+  coldcoral: new THREE.Color(0x71778a),
+  plain: new THREE.Color(0x303950),
+  vents: new THREE.Color(0x523932),
+  seep: new THREE.Color(0x43594f),
+  whalefall: new THREE.Color(0x484452),
+  hadal: new THREE.Color(0x151d31),
+  bluehole: new THREE.Color(0x214461),
+}
+
 const SAND = new THREE.Color(0xe9d6a6)
 const SAND_DARK = new THREE.Color(0xc9b383)
 const MUD = new THREE.Color(0x6f8a96)
-const MANGROVE_MUD = new THREE.Color(0x7a6a4e)
+const MANGROVE_MUD = new THREE.Color(0x695c38)
 const DEEP = new THREE.Color(0x1c2240)
 const ROCK = new THREE.Color(0x7d7468)
 const DEEP_ROCK = new THREE.Color(0x2c2a3a)
@@ -76,14 +99,51 @@ function caveRock(x: number, y: number, z: number, out: THREE.Color): THREE.Colo
   return theme === 'ice' ? out : out.lerp(DEEP_ROCK, smoothstep(80, 500, -y) * 0.5)
 }
 
+// 在造景區塊重建時把接地陰影畫進一張單色圖，讓陰影沿海床坡度延伸。
+const SHADOW_WIDTH = 560
+const SHADOW_DEPTH = 40
+const TEXELS = 3
+export class BedShadows {
+  readonly left = { value: 0 }
+  private readonly width = SHADOW_WIDTH * TEXELS
+  private readonly height = SHADOW_DEPTH * TEXELS
+  private readonly pixels = new Uint8Array(this.width * this.height)
+  readonly map = new THREE.DataTexture(this.pixels, this.width, this.height, THREE.RedFormat)
+  constructor() {
+    this.map.minFilter = this.map.magFilter = THREE.LinearFilter
+  }
+  reset(center: number) {
+    this.left.value = center - SHADOW_WIDTH / 2
+    this.pixels.fill(0)
+    this.map.needsUpdate = true
+  }
+  stamp(x: number, z: number, radius: number) {
+    const cx = (x - this.left.value) * TEXELS - 0.5
+    const cy = (z + 34) * TEXELS - 0.5
+    const rx = Math.max(2, radius * TEXELS),
+      ry = rx * 0.78
+    for (let j = Math.max(0, Math.ceil(cy - ry)); j <= Math.min(this.height - 1, cy + ry); j++) {
+      const dz = ((j - cy) / ry) ** 2
+      for (let i = Math.max(0, Math.ceil(cx - rx)); i <= Math.min(this.width - 1, cx + rx); i++) {
+        const falloff = 1 - dz - ((i - cx) / rx) ** 2
+        if (falloff <= 0) continue
+        const k = j * this.width + i
+        this.pixels[k] = Math.max(this.pixels[k]!, Math.round(255 * falloff * falloff))
+      }
+    }
+  }
+}
+
 /**
  * 海床材質：柔和明暗＋淺海柔和、慢慢晃動的光斑。光斑只出現在朝上、沒有岩頂遮住的地面，
  * 越深越淡。
  */
-function floorMaterial(u: StyleUniforms): THREE.MeshToonMaterial {
+function floorMaterial(u: StyleUniforms, shadows: BedShadows): THREE.MeshToonMaterial {
   const mat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: softGradient() })
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = u.uTime
+    shader.uniforms.uBedShadow = { value: shadows.map }
+    shader.uniforms.uBedLeft = shadows.left
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -103,6 +163,8 @@ function floorMaterial(u: StyleUniforms): THREE.MeshToonMaterial {
         '#include <common>',
         `#include <common>
         uniform float uTime;
+        uniform float uBedLeft;
+        uniform sampler2D uBedShadow;
         varying float vLit;
         varying vec3 vWPos;
         // 兩層慢慢漂移的柔和光斑，只留下亮的部分，沒有銳利的線條
@@ -114,10 +176,31 @@ function floorMaterial(u: StyleUniforms): THREE.MeshToonMaterial {
         }`,
       )
       .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        vec2 bedUV = vec2((vWPos.x-uBedLeft)/${SHADOW_WIDTH}.0, (vWPos.z+34.0)/${SHADOW_DEPTH}.0);
+        float contact = texture2D(uBedShadow,bedUV).r * vLit * step(bedUV.y,1.) * step(0.,bedUV.y);
+        float farBed = smoothstep(3.0,32.0,-vWPos.z);
+        float shoal = 1.0 - smoothstep(45.0,180.0,-vWPos.y);
+        float drift = sin(vWPos.x*0.47+vWPos.z*0.35)+0.45*sin(vWPos.x*1.23-vWPos.z*0.51);
+        float ripples = sin(vWPos.z*2.1 + vWPos.x*0.68 + drift*1.9);
+        diffuseColor.rgb *= 1.0+vLit*shoal*(0.043*ripples+0.058*drift-0.14-0.29*smoothstep(0.,9.,vWPos.z));
+        diffuseColor.rgb *= mix(vec3(1.),vec3(0.22,0.55,0.61),farBed*shoal);
+        diffuseColor.rgb *= mix(vec3(1.),vec3(0.23,0.38,0.44),contact);
+        `,
+      )
+      .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
         float cFade = vLit * (1.0 - smoothstep(5.0, 70.0, -vWPos.y));
         if (cFade > 0.01) totalEmissiveRadiance += vec3(0.75, 0.92, 1.0) * dapple(vWPos.xz) * cFade * 0.12;`,
+      )
+      .replace(
+        '#include <fog_fragment>',
+        `#include <fog_fragment>
+        #ifdef USE_FOG
+          gl_FragColor.rgb = mix(gl_FragColor.rgb,fogColor * 0.72, smoothstep(6.,37.,-vWPos.z)*0.86);
+        #endif`,
       )
   }
   mat.customProgramCacheKey = () => 'seabed'
@@ -140,11 +223,13 @@ function buildFloor(x0: number): THREE.BufferGeometry {
   const caveFlag = new Uint8Array(count)
   const col: Column = newColumn()
   /** 這一欄是新洞窟的洞口（遊玩平面附近的海床降到洞底）。 */
+  const beds: (THREE.Color | undefined)[] = []
   const mouth: boolean[] = []
   for (let i = 0; i <= nx; i++) {
     const x = x0 + i * STEP
     column(x, col)
-    if(wreckAt(x))col.cave=false
+    if (wreckAt(x)) col.cave = false
+    beds.push(sediment[biomeAt(x)])
     mouth.push(geoMouthFloor(x) !== null)
     const roof = hasRoof(col)
     const wall = col.cave ? caveBackZ(x) : 0
@@ -197,6 +282,8 @@ function buildFloor(x0: number): THREE.BufferGeometry {
     const patch = fbm2(x * 0.035, z * 0.05, 3, 93)
     c.lerp(SAND_DARK, smoothstep(-0.1, 0.5, patch) * 0.45 * (1 - smoothstep(70, 200, d)))
     c.multiplyScalar(0.97 + Math.sin(x * 0.6 + fbm2(x * 0.05, z * 0.05, 2, 91) * 6) * 0.03)
+    const bed = beds[Math.floor(k / nz)]
+    if (bed) c.lerp(bed, 0.56 + patch * 0.2)
     // 紅樹林是深色的泥灘
     c.lerp(MANGROVE_MUD, smoothstep(0.1, 0.6, mangroveAt(x)) * (1 - smoothstep(40, 90, d)))
     // 陡坡露出岩石
@@ -361,7 +448,7 @@ function buildIsle(x0: number): THREE.BufferGeometry | null {
   for (let i = 0; i <= nx; i++) {
     const x = xs[i]!
     column(x, col)
-    if(wreckAt(x))col.isle=false
+    if (wreckAt(x)) col.isle = false
     isle.push(col.isle)
     any ||= col.isle
     top.push(col.isleTop)
@@ -496,12 +583,14 @@ function buildFloorLine(x0: number): THREE.BufferGeometry {
   const buried: boolean[] = []
   for (let i = 0; i <= n; i++) {
     const x = x0 + i * STEP
-    const y = wreckAt(x)?seabedY(x):floorY(x)
+    const y = wreckAt(x) ? seabedY(x) : floorY(x)
     pos.push(x, y, 0.05, x, y, 0.05)
     side.push(-0.5, 0.5)
     column(x, col)
     buried.push(
-      !!wreckAt(x) || geoMouthFloor(x) !== null || (!hasRoof(col) && waterSpan(x, -0.5, span)[0] > y + BURIED),
+      !!wreckAt(x) ||
+        geoMouthFloor(x) !== null ||
+        (!hasRoof(col) && waterSpan(x, -0.5, span)[0] > y + BURIED),
     )
   }
   for (let i = 0; i < n; i++) {
@@ -520,14 +609,17 @@ function floorLineMaterial(thick: { value: number }): THREE.MeshBasicMaterial {
   const mat = new THREE.MeshBasicMaterial({
     color: 0x07121c,
     transparent: true,
-    opacity: 0.6,
+    opacity: 0.24,
     depthWrite: false,
     fog: false,
   })
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uThick = thick
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aSide;\nuniform float uThick;')
+      .replace(
+        '#include <common>',
+        '#include <common>\nattribute float aSide;\nuniform float uThick;',
+      )
       .replace(
         '#include <begin_vertex>',
         // 線的中心略高於海底，下半截才不會埋進沙裡
@@ -548,6 +640,7 @@ interface Chunk {
 }
 
 export class Seabed {
+  readonly shadows = new BedShadows()
   private readonly chunks = new Map<number, Chunk>()
   private readonly floorMat: THREE.MeshToonMaterial
   private readonly roofMat = new THREE.MeshToonMaterial({
@@ -567,7 +660,8 @@ export class Seabed {
     private readonly scene: THREE.Scene,
     u: StyleUniforms,
   ) {
-    this.floorMat = floorMaterial(u)
+    this.floorMat = floorMaterial(u, this.shadows)
+    this.floorMat.addEventListener('dispose', () => this.shadows.map.dispose())
     clipUnderwater(this.roofMat)
   }
 

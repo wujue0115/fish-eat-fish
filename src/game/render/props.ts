@@ -83,9 +83,9 @@ function blob(detail: number, displace: (v: THREE.Vector3) => void): THREE.Buffe
 
 const c = (hex: number) => new THREE.Color(hex)
 
-/** 圓潤的石頭；mossy 時頂面長青苔。 */
+/** 層理岩塊；mossy 時頂面長青苔。 */
 export function rockGeometry(seed: number, mossy: boolean): THREE.BufferGeometry {
-  const g = blob(2, (v) => {
+  const g = blob(1, (v) => {
     const r =
       1 +
       0.16 * Math.sin(v.x * 3 + seed) +
@@ -93,13 +93,13 @@ export function rockGeometry(seed: number, mossy: boolean): THREE.BufferGeometry
       0.1 * Math.sin(v.z * 4 + seed * 3)
     v.multiplyScalar(r)
     if (v.y < -0.35) v.y = -0.35 + (v.y + 0.35) * 0.2
-    v.y += 0.35
+    v.y = Math.min(v.y, 0.78 + 0.12 * v.x) + 0.35
   })
-  const top = c(0xb4bfca)
-  const bottom = c(0x5d6874)
-  const moss = c(0x6cae4f)
+  const top = c(0x98b8b8)
+  const bottom = c(0x485f72)
+  const moss = c(0x70946a)
   return merge([
-    part(g, (_x, y, _z, _nx, ny) => {
+    part(g.toNonIndexed().deleteAttribute('normal'), (_x, y, _z, _nx, ny) => {
       const col = bottom.clone().lerp(top, smoothstep(0, 1.4, y))
       return mossy ? col.lerp(moss, smoothstep(0.45, 0.8, ny)) : col
     }),
@@ -665,54 +665,318 @@ export function glassSpongeGeometry(seed: number): THREE.BufferGeometry {
 }
 
 /** 紅樹林的高度：從海床一路長出水面。 */
-export const MANGROVE_HEIGHT = 20
+// 水線是根系和樹冠共用的原點。只有水下的部分隨泥灘深度伸縮。
+export const ROOT_DEPTH = 11
+const V = THREE.Vector3
+type Point = THREE.Vector3
 
-/**
- * 紅樹：一圈拱起來插進泥裡的支柱根，撐著一根樹幹穿出水面，頂上是一大團樹冠。
- * 底部在 y = 0，樹冠在 MANGROVE_HEIGHT 附近；擺放時依水深縮放高度，讓樹冠露出水面。
- */
-export function mangroveGeometry(seed: number): THREE.BufferGeometry {
+/** 沿同一條曲線收細木質部，分叉點直接取曲線上的座標。 */
+function wood(
+  parts: THREE.BufferGeometry[],
+  points: Point[],
+  base: number,
+  end: number,
+  steps = 8,
+) {
+  const path = new THREE.CatmullRomCurve3(points)
+  const sides = base > 0.35 ? 7 : 5
+  const tube = new THREE.TubeGeometry(path, steps, 1, sides, false)
+  const pos = tube.getAttribute('position')
+  const v = new V()
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps
+    const center = path.getPointAt(t)
+    const radius = end + (base - end) * Math.pow(1 - t, 1.35)
+    for (let j = 0; j <= sides; j++) {
+      const k = i * (sides + 1) + j
+      v.fromBufferAttribute(pos, k).sub(center).multiplyScalar(radius).add(center)
+      pos.setXYZ(k, v.x, v.y, v.z)
+    }
+  }
+  tube.computeVertexNormals()
+  const dark = c(0x302724),
+    warm = c(0x805033)
+  parts.push(
+    part(tube, (_x, y, _z, _nx, ny) =>
+      dark.clone().lerp(warm, 0.08 + smoothstep(-ROOT_DEPTH, 2, y) * 0.58 + (ny + 1) * 0.16),
+    ),
+  )
+  return path
+}
+
+/** 水面附近分出幾條粗根，先向岸外伸展，再陡降入泥。側根由拱背往下紮。 */
+export function mangroveGeometry(seed: number) {
   const rand = mulberry32(seed)
-  const bark = c(0x6b5a48)
-  const barkDark = c(0x4a3e33)
-  const leaf = c(0x3f8f3a)
-  const leafLight = c(0x7cc25a)
   const parts: THREE.BufferGeometry[] = []
-  const top = MANGROVE_HEIGHT
-  const crown = top - 3
-  // 樹幹：從支柱根的匯合點往上，有點歪
-  const trunkBase = new THREE.Vector3(0, 3.2, 0)
-  const lean = new THREE.Vector3((rand() - 0.5) * 1.2, crown, (rand() - 0.5) * 0.8)
-  parts.push(part(cylinderBetween(trunkBase, lean, 0.42, 0.3, 7), bark))
-  // 支柱根：從樹幹下段拱出去，彎進泥裡
-  const n = 7 + Math.floor(rand() * 4)
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2 + rand() * 0.4
-    const reach = 1.6 + rand() * 1.6
-    const from = new THREE.Vector3(0, 2.6 + rand() * 2.2, 0)
-    const to = new THREE.Vector3(Math.cos(a) * reach, -0.3, Math.sin(a) * reach)
-    const mid = from.clone().lerp(to, 0.5)
-    mid.y += 1 + rand() * 0.8
-    mid.x += Math.cos(a) * 0.4
-    mid.z += Math.sin(a) * 0.4
-    const curve = new THREE.QuadraticBezierCurve3(from, mid, to)
-    parts.push(part(new THREE.TubeGeometry(curve, 8, 0.11 + rand() * 0.05, 5, false), barkDark))
+  const side = seed % 2 === 0 ? -1 : 1
+  const floor = -ROOT_DEPTH - 1.8
+  const knots = side === 1 ? [-1, 0.78, 0.28, -0.46] : [-0.68, 1, 0.53, -0.29, 0.91]
+  for (const [i, d] of knots.entries()) {
+    const x = d * side * (i < 2 ? 6.8 : 4.4) * (0.75 + rand() * 0.55)
+    const z = i < 2 ? rand() * 1.3 - 0.65 : (i - 3) * 2.2
+    const drop = 1.5 + rand() * 2.52
+    const knee = new V(x * 0.69, -drop, z * 0.78)
+    const foot = new V(x, floor, z)
+    const main = wood(
+      parts,
+      [
+        new V(0, 0.36, 0),
+        new V(x * 0.28, -0.73 - rand() * 0.76, z * 0.28),
+        knee,
+        new V(x * (0.79 + rand() * 0.22), -6 - rand() * 1.7, z + 0.34),
+        foot,
+      ],
+      i < 2 ? 0.89 : 0.48,
+      0.15 + rand() * 0.09,
+      15,
+    )
+    for (let j = 0; j < (i < 2 ? 2 : 1); j++) {
+      const start = main.getPointAt(0.28 + 0.19 * j + rand() * 0.08)
+      const dx = (j === 0 ? 1 : -1) * Math.sign(x) * (1.55 + rand() * 2.35)
+      const end = foot.clone().add(new V(dx, 0, (rand() - 0.5) * 2))
+      const bend = start.clone().lerp(end, 0.28)
+      bend.x += dx * 0.38
+      bend.y += 0.65
+      const branch = wood(
+        parts,
+        [
+          start,
+          bend,
+          start
+            .clone()
+            .lerp(end, 0.68)
+            .add(new V(dx * 0.26, 0, 0)),
+          end,
+        ],
+        0.27,
+        0.07,
+        9,
+      )
+      if (i < 2 && j === 0) {
+        for (let n = 0; n < 5; n++) {
+          const b = branch.getPointAt(0.26 + 0.047 * n)
+          const shell = new THREE.IcosahedronGeometry(0.22 + rand() * 0.095, 0)
+          shell
+            .scale(1.1, 0.44, 0.9)
+            .rotateZ(rand() * 0.52 - 0.26)
+            .translate(b.x + rand() * 0.19, b.y, b.z + 0.11)
+          parts.push(part(shell, c(n % 2 ? 0x977959 : 0xc3ab79)))
+        }
+      }
+    }
+    // 向下懸垂的細根保留通光間隙。
+    if (i === 2) continue
+    const startT = 0.08 + rand() * 0.16
+    for (let n = 0; n < 4; n++) {
+      const b = main.getPointAt(startT + n * 0.021)
+      const len = 0.68 + rand() * 3.4
+      wood(
+        parts,
+        [
+          b,
+          b.clone().add(new V(0.15, -len * 0.45, 0.1)),
+          b.clone().add(new V(rand() * 0.45, -len, 0.22)),
+        ],
+        0.068,
+        0.013,
+        5,
+      )
+    }
   }
-  // 樹枝與樹冠：幾團壓扁的球，下深上淺
-  for (let i = 0; i < 4; i++) {
-    const a = rand() * Math.PI * 2
-    const tip = lean
-      .clone()
-      .add(new THREE.Vector3(Math.cos(a) * (1.5 + rand()), 0.8 + rand(), Math.sin(a) * 1.2))
-    parts.push(part(cylinderBetween(lean.clone().setY(crown - 1.5), tip, 0.18, 0.1, 5), bark))
+  return merge(parts)
+}
+
+/** 泥灘的筆狀呼吸根，疏密與高度不一。 */
+export function breathingRoots() {
+  const rand = mulberry32(128)
+  const parts: THREE.BufferGeometry[] = []
+  for (let i = 0; i < 13; i++) {
+    const p = new V((rand() - 0.5) * 2.6, -0.16, rand() - 0.5)
+    const tip = p.clone().add(new V(rand() * 0.22 - 0.11, 0.37 + rand() * 0.66, 0.06))
+    parts.push(part(cylinderBetween(p, tip, 0.065, 0.023, 5), c(i % 2 ? 0x69503b : 0x523c29)))
   }
-  for (let i = 0; i < 6; i++) {
-    const a = rand() * Math.PI * 2
-    const r = rand() * 2.2
-    const b = new THREE.SphereGeometry(1, 14, 10)
-    b.scale(2 + rand() * 1.2, 1.1 + rand() * 0.5, 1.8 + rand())
-    b.translate(lean.x + Math.cos(a) * r, crown + 0.8 + rand() * 1.4, lean.z + Math.sin(a) * r)
-    parts.push(part(b, (_x, y) => leaf.clone().lerp(leafLight, smoothstep(crown, top + 1, y))))
+  return merge(parts)
+}
+
+/** 以葉柄為原點，沿中脈拱起、兩側微垂。雙面材質只需要一層薄面。 */
+function mangroveLeaf(length: number, width: number, curve: number, segments = 7) {
+  const vertices: number[] = [0, 0, 0]
+  const indices: number[] = [0, 1, 2, 0, 2, 3]
+  for (let step = 1; step < segments; step++) {
+    const t = (Math.PI * step) / segments
+    const u = (1 - Math.cos(t)) / 2
+    const x = u * length
+    const y = curve * Math.sin(t) ** 2
+    const w = width * Math.sin(t) * (0.77 + 0.31 * u)
+    vertices.push(x, y - w * 0.24, -w, x, y, 0, x, y - w * 0.24, w)
+    if (step === 1) continue
+    const a = 1 + (step - 2) * 3
+    for (let k = a; k < a + 2; k++) indices.push(k, k + 1, k + 3, k + 1, k + 4, k + 3)
+  }
+  const end = vertices.length / 3
+  vertices.push(length, 0, 0)
+  indices.push(end - 3, end - 2, end, end - 2, end - 1, end)
+  const leaf = new THREE.BufferGeometry()
+  leaf.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3))
+  leaf.setIndex(indices)
+  leaf.computeVertexNormals()
+  return leaf
+}
+
+/** 樹冠以不規則的葉團表現明暗，只有輪廓和下緣長出單片葉。 */
+function foliage(
+  parts: THREE.BufferGeometry[],
+  p: Point,
+  w: number,
+  h: number,
+  phase: number,
+  far = false,
+) {
+  const g = blob(1, (v) => {
+    const noise =
+      0.16 * Math.sin(v.x * 6 + phase * 6) * Math.cos(v.z * 4 - phase) +
+      0.075 * Math.sin(v.y * 7 + v.z * 4)
+    v.multiplyScalar(1 + noise)
+    v.y = v.y * (v.y < 0 ? 0.64 : 1) + (phase - 0.5) * v.x * 0.72
+  })
+  g.scale(w, h, w * 0.74).translate(p.x, p.y, p.z)
+  const shade = c(far ? 0x143e38 : 0x1c492d)
+  const sun = c(far ? 0x4f8055 : phase < 0.55 ? 0x649044 : 0x86a644)
+  parts.push(
+    part(g, (_x, y, _z, _nx, ny) =>
+      shade
+        .clone()
+        .lerp(
+          sun,
+          smoothstep(
+            -0.6,
+            1.15,
+            (y - p.y) / h + ny * 0.08 + 0.095 * Math.sin(_x * 4 + _z * 3 + phase),
+          ),
+        ),
+    ),
+  )
+}
+
+export function mangroveCrown(seed: number) {
+  const rand = mulberry32(seed)
+  const parts: THREE.BufferGeometry[] = []
+  const lean = seed % 2 === 0 ? -1 : 1
+  const stem = wood(
+    parts,
+    [
+      new V(0, -0.35, 0),
+      new V(lean * 0.66, 1.4, 0),
+      new V(lean * 0.48, 3.4, 0),
+      new V(lean * 2.35, 5.75, 0.3),
+    ],
+    1.04,
+    0.27,
+    11,
+  )
+  const greens = [0x245638, 0x366c3e, 0x507f39, 0x71983b, 0x90ac48].map(c)
+  for (let i = 0; i < 7; i++) {
+    const a = i * 2.4 + rand() * 0.38
+    const dir = new V(Math.cos(a) * lean, 0, Math.sin(a) * 0.64)
+    const start = stem.getPointAt(0.16 + 0.114 * i + rand() * 0.078)
+    const end = start.clone().addScaledVector(dir, 5.7 - i * 0.38 + rand() * 1.72)
+    end.y = start.y + 0.82 + rand() * 2.34
+    const elbow = start.clone().lerp(end, 0.54)
+    elbow.y -= 0.16 + rand() * 0.76
+    const b = wood(parts, [start, elbow, end], 0.46, 0.13)
+    for (let n = 0; n < 3; n++) {
+      const base = b.getPointAt(0.46 + n * 0.26)
+      const offset = dir.clone().applyAxisAngle(Y, (n - 1) * 1.13)
+      const tip = base
+        .clone()
+        .addScaledVector(offset, 1.35)
+        .add(new V(0, 0.62 + rand() * 1.64, 0))
+      wood(
+        parts,
+        [base, base.clone().lerp(tip, 0.56).addScaledVector(offset, 0.23), tip],
+        0.19,
+        0.072,
+        4,
+      )
+      // 葉群的暗部藏在枝條內側，外緣由向光伸展的小枝和成對葉片構成。
+      const radius = 1.45 + rand() * 0.85
+      foliage(parts, tip, radius * 0.74, radius * 0.44, rand())
+      for (let j = 0; j < 5; j++) {
+        const angle = j * 2.4 + a + rand() * 0.45
+        const run = radius * (0.58 + rand() * 0.5)
+        const lift = rand() * 1.84 - 0.76
+        const shoot = tip.clone().add(new V(Math.cos(angle) * run, lift, Math.sin(angle) * run))
+        parts.push(part(cylinderBetween(tip, shoot, 0.055, 0.018, 4), greens[0]!))
+        const light = lift > 0.32 ? 1 : 0
+        for (let pair = 0; pair < 3; pair++) {
+          const joint = tip.clone().lerp(shoot, 0.27 + pair * 0.36)
+          for (const side of [-1, 1]) {
+            const len = (0.83 + rand() * 0.51) * (1.12 - pair * 0.1)
+            const leaf = mangroveLeaf(len, len * (0.29 + rand() * 0.085), len * 0.14, 4)
+            leaf
+              .rotateX(side * (0.18 + rand() * 0.7))
+              .rotateZ(lift * 0.37 - 0.46 + pair * 0.23 + rand() * 0.28)
+              .rotateY(-angle + side * (1.31 - pair * 0.47 + rand() * 0.14))
+              .translate(joint.x, joint.y, joint.z)
+            const tone = greens[light + pair + Math.floor(rand() * 2)]!
+            parts.push(part(leaf, tone))
+          }
+        }
+      }
+    }
+  }
+  return merge(parts)
+}
+
+/** 遠岸是連續的樹帶。細樹幹和枝葉合批，保留水面上下的透光縫隙。 */
+export function mangroveBank(seed = 81) {
+  const parts: THREE.BufferGeometry[] = []
+  const rand = mulberry32(seed)
+  for (let i = 0; i < 5; i++) {
+    const x = -12 + i * 6 + (rand() - 0.5) * 4.6
+    const z = rand() * 5
+    const drift = rand() * 6 - 3
+    const split = new V(x, -rand() * 4, z)
+    const tip = new V(x + drift, 3.8 + rand() * 6.4, z)
+    const elbow = split.clone().lerp(tip, 0.6)
+    elbow.x += rand() * 2 - 1
+    wood(parts, [split, elbow, tip], 0.55 + rand() * 0.46, 0.24, 6)
+    const roots = 1 + Math.floor(rand() * 3)
+    for (let n = 0; n < roots; n++) {
+      const step = (n - (roots - 1) * 0.5) * 3.6 + rand() * 2 - 1 - drift
+      const knee = new V(x + step * 0.64, split.y - 2 - rand() * 3, z + rand())
+      const toe = new V(x + step * 1.26, -ROOT_DEPTH * 2.5, z)
+      wood(
+        parts,
+        [split, knee, new V(x + step + rand() * 2 - 1, -11, z), toe],
+        0.32 + rand() * 0.34,
+        0.125,
+        10,
+      )
+    }
+    for (const d of [-1, 1]) {
+      foliage(
+        parts,
+        tip.clone().add(new V(d * 1.58, rand() - 1, 0)),
+        4.8,
+        1.75 + rand() * 1.28,
+        rand(),
+        true,
+      )
+    }
+    foliage(parts, new V(x, 0.12, z - 2.1), 4.9, 1.9 + rand() * 2, rand(), true)
+  }
+  return merge(parts)
+}
+
+/** 泥灘上零落的黃葉。 */
+export function mangroveLitter() {
+  const rand = mulberry32(72)
+  const parts: THREE.BufferGeometry[] = []
+  for (let i = 0; i < 8; i++) {
+    const leaf = mangroveLeaf(0.34 + rand() * 0.42, 0.14, 0.056)
+    leaf.rotateY(rand() * 6.28).translate(rand() * 2.8 - 1.4, 0.012, rand() * 1.6 - 0.8)
+    parts.push(part(leaf, c(i % 3 === 0 ? 0xc7973a : 0x977040)))
   }
   return merge(parts)
 }
@@ -720,9 +984,9 @@ export function mangroveGeometry(seed: number): THREE.BufferGeometry {
 /** 馬尾藻：一團漂在水面下的金黃色藻叢，細枝上掛著小葉片和圓圓的氣囊。 */
 export function sargassumGeometry(seed: number): THREE.BufferGeometry {
   const rand = mulberry32(seed)
-  const stem = c(0x9a6a24)
-  const blade = c(0xd8a238)
-  const bladder = c(0xb8862a)
+  const stem = c(0x806635)
+  const blade = c(0xb49a45)
+  const bladder = c(0xd3aa50)
   const parts: THREE.BufferGeometry[] = []
   const strands = 9 + Math.floor(rand() * 5)
   for (let i = 0; i < strands; i++) {
@@ -746,7 +1010,7 @@ export function sargassumGeometry(seed: number): THREE.BufferGeometry {
       const p = curve.getPointAt(0.15 + rand() * 0.85)
       if (rand() < 0.5) {
         const l = new THREE.SphereGeometry(1, 5, 3)
-        l.scale(0.08, 0.22, 0.03)
+        l.scale(0.105, 0.38, 0.035)
         l.rotateZ((rand() - 0.5) * 2)
         l.translate(p.x, p.y, p.z)
         parts.push(part(l, blade))

@@ -57,7 +57,7 @@ export function rayTexture(): THREE.Texture {
     for (let y = 0; y < 128; y++) {
       for (let x = 0; x < 32; x++) {
         const u = (x - 15.5) / 16
-        const a = Math.exp(-u * u * 4) * Math.pow(1 - y / 128, 1.5)
+        const a = Math.exp(-u * u * 5) * Math.pow(1 - y / 128, 1.5) * Math.min(1, y / 10)
         const i = (y * 32 + x) * 4
         img.data[i] = img.data[i + 1] = img.data[i + 2] = 255
         img.data[i + 3] = Math.round(a * 255)
@@ -180,7 +180,7 @@ export const SWAY_GLSL = `
   #ifdef USE_INSTANCING
     swayIp = instanceMatrix[3].xyz;
   #endif
-  float swayH = max(position.y, 0.0);
+  float swayH = abs(position.y);
   transformed.x += sin(uTime * 0.9 + swayIp.x * 0.13 + swayIp.z * 0.21 + swayH * 0.35) * swayH * uSway;
   transformed.z += cos(uTime * 0.7 + swayIp.x * 0.07 + swayH * 0.3) * swayH * uSway * 0.5;`
 
@@ -397,7 +397,11 @@ export function softGradient(): THREE.DataTexture {
  * 柔和的植物材質：平滑漸層光、邊緣一圈淡淡的透光、末梢（aTip）往白色淡化，
  * 不畫外框。aGlow 的部位一樣會自發光。
  */
-export function softPlantMaterial(u: StyleUniforms, sway = 0): THREE.MeshToonMaterial {
+export function softPlantMaterial(
+  u: StyleUniforms,
+  sway = 0,
+  crossesSurface = false,
+): THREE.MeshToonMaterial {
   const mat = new THREE.MeshToonMaterial({
     vertexColors: true,
     gradientMap: softGradient(),
@@ -416,38 +420,62 @@ export function softPlantMaterial(u: StyleUniforms, sway = 0): THREE.MeshToonMat
         attribute float aGlow;
         attribute float aTip;
         varying float vGlow;
-        varying float vTip;`,
+        varying float vTip;
+        varying float vBack;`,
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
         ${sway > 0 ? SWAY_GLSL : ''}
         vGlow = aGlow;
-        vTip = aTip;`,
+        vTip = aTip;
+        vBack = smoothstep(4.,34.,-instanceMatrix[3].z);`,
       )
-      .replace('#include <project_vertex>', KEEP_BEHIND_GLSL)
+      // 俯看時讓整棵樹按所在深度對齊遊玩平面的水線，避免拉長樹冠和根。
+      .replace(
+        '#include <project_vertex>',
+        crossesSurface
+          ? KEEP_BEHIND_GLSL.replace(
+              'mvPosition = viewMatrix * keepW;',
+              `
+        float dropToWater = max(cameraPosition.y,0.) * min(keepZ,0.) / max(cameraPosition.z,0.15);
+        keepW.y += dropToWater;
+        mvPosition = viewMatrix * keepW;`,
+            )
+          : KEEP_BEHIND_GLSL,
+      )
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>
         uniform float uDeep;
         varying float vGlow;
-        varying float vTip;`,
+        varying float vTip;
+        varying float vBack;`,
       )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), vTip);`,
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), vTip*0.72);`,
       )
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
         float softRim = pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 2.5);
-        totalEmissiveRadiance += diffuseColor.rgb * (0.12 + softRim * 0.35);
+        totalEmissiveRadiance += diffuseColor.rgb * (0.055 + softRim * 0.16);
         totalEmissiveRadiance += vColor.rgb * vGlow * (0.3 + uDeep * 1.4);`,
       )
+      .replace(
+        '#include <fog_fragment>',
+        `#include <fog_fragment>
+        #ifdef USE_FOG
+          gl_FragColor.rgb = mix(gl_FragColor.rgb,fogColor * 0.79, vBack * ${crossesSurface ? '0.91' : '0.73'});
+        #endif`,
+      )
   }
-  mat.customProgramCacheKey = () => `soft-plant-${sway > 0 ? 'sway' : 'static'}-behind`
-  clipUnderwater(mat)
+  mat.customProgramCacheKey = () =>
+    `soft-plant-${sway > 0 ? 'sway' : 'static'}-behind-${crossesSurface}`
+  // 紅樹跨過水線，從上方看也要保留水面後方的樹幹。
+  if (!crossesSurface) clipUnderwater(mat)
   return mat
 }

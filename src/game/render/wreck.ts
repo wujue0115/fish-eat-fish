@@ -225,6 +225,25 @@ export function buildHull(w: WreckDef) {
         add(new THREE.CylinderGeometry(0.84, 0.84, 0.18, 10).translate(x, y, -3), trim)
     }
   }
+  // 沿後艙肋架生長的牡蠣與垂藻，避開前方的通行標記。
+  for (let x = w.stern + 1; x < end; x += steel ? 4 : 3) {
+    const base = 1.5 + rand() * (level - 2)
+    for (let i = 0; i < 5; i++) {
+      const shell = new THREE.IcosahedronGeometry(0.33 + rand() * 0.2, 0)
+      shell
+        .scale(1, 0.43, 0.7)
+        .rotateZ(rand() - 0.5)
+        .translate(x + rand() * 0.34, base + 0.24 * i, -5.52)
+      add(shell, i % 2 ? 0x918465 : 0xc4b594)
+    }
+    if (rand() < 0.45) continue
+    for (let i = 0; i < 3; i++) {
+      const length = 0.6 + rand() * 1.8
+      const ox = x + i * 0.24
+      beam(ox, deck, ox + 0.19, deck - length, -5.44, 0.12, 0x63784b)
+      beam(ox + 0.19, deck - length, ox - 0.08, deck - length * 1.55, -5.44, 0.08, 0x88985c)
+    }
+  }
   return mergeGeometries(parts)!
 }
 
