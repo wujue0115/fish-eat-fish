@@ -1256,7 +1256,6 @@ export class World {
       this.integrate(f, dt, events)
       if (this.trawl && SPECIES[f.species]!.habitat !== 'air') this.trawl.constrain(f)
       if (f.playerId !== null) {
-        this.expedition.checkDoor(f)
         this.unstick(f, dt, inputs.get(f.playerId) ?? ZERO_INPUT)
         continue
       }

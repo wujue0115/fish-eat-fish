@@ -4,6 +4,7 @@ import type { Def } from './types'
 export const PELAGIC: readonly Def[] = [
   {
     key: 'sardine',
+    biomes: ['ocean', 'rocky', 'kelp', 'sand', 'wreck', 'meadow', 'reef', 'sargassum'],
     name: '遠東擬沙丁魚',
     group: 'fish',
     len: [0.12, 0.24],
@@ -28,6 +29,7 @@ export const PELAGIC: readonly Def[] = [
   },
   {
     key: 'anchovy',
+    biomes: ['ocean', 'rocky', 'kelp', 'sand', 'wreck', 'meadow', 'reef', 'sargassum'],
     name: '日本鯷',
     group: 'fish',
     len: [0.075, 0.15],
@@ -73,6 +75,7 @@ export const PELAGIC: readonly Def[] = [
   },
   {
     key: 'mackerel',
+    biomes: ['ocean', 'rocky', 'kelp', 'sand', 'wreck', 'meadow', 'reef', 'sargassum'],
     name: '花腹鯖',
     group: 'fish',
     len: [0.2, 0.4],
@@ -102,6 +105,7 @@ export const PELAGIC: readonly Def[] = [
   },
   {
     key: 'jack-mackerel',
+    biomes: ['ocean', 'rocky', 'kelp', 'sand', 'wreck', 'meadow', 'reef', 'sargassum'],
     name: '日本竹筴魚',
     group: 'fish',
     len: [0.18, 0.35],
@@ -127,6 +131,7 @@ export const PELAGIC: readonly Def[] = [
   },
   {
     key: 'flyingfish',
+    biomes: ['sargassum', 'ocean', 'bluehole'],
     name: '燕鰩魚',
     group: 'fish',
     len: [0.15, 0.3],
@@ -146,6 +151,7 @@ export const PELAGIC: readonly Def[] = [
   },
   {
     key: 'mahi',
+    biomes: ['sargassum', 'ocean', 'bluehole'],
     name: '鬼頭刀',
     group: 'fish',
     len: [0.75, 1.5],
@@ -174,6 +180,7 @@ export const PELAGIC: readonly Def[] = [
   },
   {
     key: 'tuna',
+    biomes: ['ocean', 'sargassum', 'slope'],
     name: '黃鰭鮪',
     group: 'fish',
     len: [1, 2],
@@ -201,6 +208,7 @@ export const PELAGIC: readonly Def[] = [
   },
   {
     key: 'bluefin',
+    biomes: ['ocean', 'sargassum', 'slope'],
     name: '太平洋黑鮪',
     group: 'fish',
     len: [1.5, 3],
@@ -228,6 +236,7 @@ export const PELAGIC: readonly Def[] = [
   },
   {
     key: 'skipjack',
+    biomes: ['sargassum', 'ocean', 'bluehole'],
     name: '正鰹',
     group: 'fish',
     len: [0.4, 0.8],
@@ -257,6 +266,7 @@ export const PELAGIC: readonly Def[] = [
   },
   {
     key: 'albacore',
+    biomes: ['ocean', 'sargassum', 'slope'],
     name: '長鰭鮪',
     group: 'fish',
     len: [0.6, 1.2],
@@ -284,6 +294,7 @@ export const PELAGIC: readonly Def[] = [
   },
   {
     key: 'wahoo',
+    biomes: ['ocean', 'sargassum', 'slope'],
     name: '棘鰆',
     group: 'fish',
     len: [0.9, 1.8],
@@ -315,6 +326,7 @@ export const PELAGIC: readonly Def[] = [
   },
   {
     key: 'sailfish',
+    biomes: ['ocean', 'sargassum', 'slope'],
     name: '雨傘旗魚',
     group: 'fish',
     len: [1.5, 3],
@@ -346,6 +358,7 @@ export const PELAGIC: readonly Def[] = [
   },
   {
     key: 'swordfish',
+    biomes: ['ocean', 'slope', 'plain', 'coldcoral', 'sponge'],
     migrate: true,
     name: '劍旗魚',
     group: 'fish',
@@ -374,6 +387,7 @@ export const PELAGIC: readonly Def[] = [
   },
   {
     key: 'marlin',
+    biomes: ['ocean', 'sargassum', 'slope'],
     name: '大西洋藍槍魚',
     group: 'fish',
     len: [2, 4],
@@ -403,6 +417,7 @@ export const PELAGIC: readonly Def[] = [
   },
   {
     key: 'amberjack',
+    biomes: ['wreck', 'rocky', 'kelp', 'ocean'],
     name: '杜氏鰤',
     group: 'fish',
     len: [0.95, 1.9],
@@ -430,6 +445,7 @@ export const PELAGIC: readonly Def[] = [
   },
   {
     key: 'remora',
+    biomes: ['sargassum', 'ocean', 'bluehole'],
     name: '長印魚',
     group: 'fish',
     len: [0.35, 0.7],
@@ -454,6 +470,7 @@ export const PELAGIC: readonly Def[] = [
   },
   {
     key: 'pilotfish',
+    biomes: ['sargassum', 'ocean', 'bluehole'],
     name: '舟鰤',
     group: 'fish',
     len: [0.3, 0.6],
@@ -480,6 +497,7 @@ export const PELAGIC: readonly Def[] = [
   },
   {
     key: 'sunfish',
+    biomes: ['ocean', 'slope', 'plain', 'coldcoral', 'sponge'],
     name: '翻車魨',
     group: 'fish',
     len: [1.5, 3],
@@ -504,6 +522,7 @@ export const PELAGIC: readonly Def[] = [
   },
   {
     key: 'opah',
+    biomes: ['ocean', 'slope', 'plain', 'coldcoral', 'sponge'],
     name: '斑點月魚',
     group: 'fish',
     len: [0.75, 1.5],
@@ -531,6 +550,7 @@ export const PELAGIC: readonly Def[] = [
   },
   {
     key: 'lancetfish',
+    biomes: ['ocean', 'slope', 'plain', 'coldcoral', 'sponge'],
     name: '帆蜥魚',
     group: 'fish',
     len: [1, 2],

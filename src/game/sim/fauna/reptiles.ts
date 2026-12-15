@@ -86,6 +86,7 @@ export const REPTILES: readonly Def[] = [
   },
   {
     key: 'leatherback',
+    biomes: ['ocean', 'sargassum', 'slope'],
     name: '革龜',
     group: 'reptile',
     len: [1.5, 2.2],
@@ -113,6 +114,7 @@ export const REPTILES: readonly Def[] = [
   },
   {
     key: 'olive-ridley',
+    biomes: ['meadow', 'sand', 'reef', 'ocean', 'sargassum'],
     name: '欖蠵龜',
     group: 'reptile',
     len: [0.55, 0.8],
@@ -162,6 +164,7 @@ export const REPTILES: readonly Def[] = [
   },
   {
     key: 'sea-snake',
+    biomes: ['meadow', 'sand', 'reef', 'ocean', 'sargassum'],
     name: '長吻海蛇',
     group: 'reptile',
     len: [0.6, 1],

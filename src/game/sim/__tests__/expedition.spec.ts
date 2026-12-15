@@ -1,5 +1,4 @@
 import { expect, it, beforeEach } from 'vitest'
-import { vaultsNear } from '../expedition'
 import { SPECIES } from '../species'
 import { biomeAt, setMapSeed, waterSpan } from '../terrain'
 import { World } from '../world'
@@ -15,28 +14,6 @@ function setup() {
   return { w, f, e: w.expedition }
 }
 const species = (key: string) => SPECIES.findIndex((s) => s.key === key)
-it('石室需要足夠體長並衝刺撞開，只能領一次', () => {
-  const { w, f, e } = setup()
-  const s = vaultsNear(0, 10000).find((s) => s.length === 3)!
-  f.x = s.x
-  f.y = s.y
-  f.size = 4
-  f.boosting = true
-  e.update(w, f, 0.25)
-  expect(e.seen.has(s.id)).toBe(true)
-  expect(e.opened.size).toBe(0)
-  f.size = 6
-  f.boosting = false
-  e.update(w, f, 0.25)
-  expect(e.opened.size).toBe(0)
-  f.boosting = true
-  e.update(w, f, 0.25)
-  expect(e.opened.has(s.id)).toBe(true)
-  e.update(w, f, 0.25)
-  e.update(w, f, 0.25)
-  expect(e.taken.has(s.id)).toBe(true)
-  expect(w.players.get('p')?.score).toBe(750)
-})
 it('熱泉的線索不能在原地重複取得', () => {
   const { w, f, e } = setup()
   let x = 3000

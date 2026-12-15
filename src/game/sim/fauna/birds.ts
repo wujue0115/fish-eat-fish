@@ -4,6 +4,7 @@ import type { Def } from './types'
 export const BIRDS: readonly Def[] = [
   {
     key: 'gull',
+    biomes: ['rocky', 'sand', 'meadow', 'kelp', 'wreck', 'reef', 'mangrove', 'ocean'],
     name: '黑尾鷗',
     group: 'bird',
     len: [0.44, 0.48],
@@ -33,6 +34,7 @@ export const BIRDS: readonly Def[] = [
   },
   {
     key: 'tern',
+    biomes: ['ocean', 'ice', 'kelp', 'rocky', 'sargassum'],
     name: '北極燕鷗',
     group: 'bird',
     len: [0.33, 0.39],
@@ -62,6 +64,7 @@ export const BIRDS: readonly Def[] = [
   },
   {
     key: 'gannet',
+    biomes: ['ocean', 'ice', 'kelp', 'rocky', 'sargassum'],
     name: '北方塘鵝',
     group: 'bird',
     len: [0.87, 1],
@@ -91,6 +94,7 @@ export const BIRDS: readonly Def[] = [
   },
   {
     key: 'pelican',
+    biomes: ['rocky', 'sand', 'meadow', 'kelp', 'wreck', 'reef', 'mangrove', 'ocean'],
     name: '褐鵜鶘',
     group: 'bird',
     len: [1, 1.4],
@@ -121,6 +125,7 @@ export const BIRDS: readonly Def[] = [
   },
   {
     key: 'albatross',
+    biomes: ['ocean', 'ice', 'kelp', 'rocky', 'sargassum'],
     name: '漂泊信天翁',
     group: 'bird',
     len: [1.07, 1.35],
@@ -150,6 +155,7 @@ export const BIRDS: readonly Def[] = [
   },
   {
     key: 'frigatebird',
+    biomes: ['ocean', 'sargassum', 'reef', 'mangrove'],
     name: '軍艦鳥',
     group: 'bird',
     len: [0.89, 1.14],
@@ -211,6 +217,7 @@ export const BIRDS: readonly Def[] = [
   },
   {
     key: 'cormorant',
+    biomes: ['rocky', 'sand', 'meadow', 'kelp', 'wreck', 'reef', 'mangrove', 'ocean'],
     name: '鸕鷀',
     group: 'bird',
     len: [0.8, 1],
@@ -240,6 +247,7 @@ export const BIRDS: readonly Def[] = [
   },
   {
     key: 'shearwater',
+    biomes: ['ocean', 'ice', 'kelp', 'rocky', 'sargassum'],
     name: '大水薙鳥',
     group: 'bird',
     len: [0.46, 0.53],
@@ -269,6 +277,7 @@ export const BIRDS: readonly Def[] = [
   },
   {
     key: 'osprey',
+    biomes: ['rocky', 'sand', 'meadow', 'kelp', 'wreck', 'reef', 'mangrove', 'ocean'],
     name: '魚鷹',
     group: 'bird',
     len: [0.5, 0.66],
@@ -328,6 +337,7 @@ export const BIRDS: readonly Def[] = [
   },
   {
     key: 'storm-petrel',
+    biomes: ['ocean', 'ice', 'kelp', 'rocky', 'sargassum'],
     name: '黃蹼洋海燕',
     group: 'bird',
     len: [0.15, 0.19],

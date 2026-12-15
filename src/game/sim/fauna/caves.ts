@@ -4,6 +4,7 @@ import type { Def } from './types'
 export const CAVES: readonly Def[] = [
   {
     key: 'sweeper',
+    biomes: ['seacave', 'cave', 'wreckhold', 'glowcave'],
     active: 'night',
     name: '黑緣單鰭魚',
     group: 'fish',
@@ -24,6 +25,7 @@ export const CAVES: readonly Def[] = [
   },
   {
     key: 'soldierfish',
+    biomes: ['seacave', 'cave', 'wreckhold', 'glowcave'],
     active: 'night',
     name: '白邊鋸鱗魚',
     group: 'fish',
@@ -51,6 +53,7 @@ export const CAVES: readonly Def[] = [
   },
   {
     key: 'flashlight-fish',
+    biomes: ['seacave', 'cave', 'wreckhold', 'glowcave'],
     active: 'night',
     name: '菲律賓燈眼魚',
     group: 'fish',
@@ -80,6 +83,7 @@ export const CAVES: readonly Def[] = [
   },
   {
     key: 'cave-brotula',
+    biomes: ['cave', 'glowcave', 'cavern', 'crystal', 'undersea', 'lavatube', 'seacave'],
     name: '盲鼬鳚',
     group: 'fish',
     len: [0.08, 0.17],
@@ -106,6 +110,7 @@ export const CAVES: readonly Def[] = [
   },
   {
     key: 'remipede',
+    biomes: ['cave', 'glowcave', 'cavern', 'crystal', 'undersea', 'lavatube', 'seacave'],
     name: '槳足蟲',
     group: 'crustacean',
     len: [0.02, 0.045],
@@ -134,6 +139,7 @@ export const CAVES: readonly Def[] = [
   },
   {
     key: 'cave-shrimp',
+    biomes: ['cave', 'glowcave', 'cavern', 'crystal', 'undersea', 'lavatube', 'seacave'],
     name: '盲洞蝦',
     group: 'crustacean',
     len: [0.015, 0.03],
@@ -162,6 +168,7 @@ export const CAVES: readonly Def[] = [
   },
   {
     key: 'cave-eel',
+    biomes: ['cave', 'glowcave', 'cavern', 'crystal', 'undersea', 'lavatube', 'seacave'],
     name: '盲合鰓鰻',
     group: 'fish',
     len: [0.2, 0.35],

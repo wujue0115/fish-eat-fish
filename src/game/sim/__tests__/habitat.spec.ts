@@ -1,7 +1,7 @@
 import { sizeLimitAt } from '../threat'
 import { expect, it } from 'vitest'
 import { PLAYER_SPECIES, SPECIES } from '../species'
-import { biomeAt, floorY, setMapSeed, waterBiomeAt, waterSpan } from '../terrain'
+import { biomeAt, floorY, setMapSeed, surfaceTemp, waterBiomeAt, waterSpan } from '../terrain'
 import { habitatAllows, sonarRange, World } from '../world'
 
 it('珊瑚礁排除全部企鵝、洞穴專屬種及未列入珊瑚礁的限定種', () => {
@@ -11,7 +11,10 @@ it('珊瑚礁排除全部企鵝、洞穴專屬種及未列入珊瑚礁的限定�
     if (index === PLAYER_SPECIES) continue
     const allowed = habitatAllows(sp, 0, -8)
     if (sp.group === 'penguin' || sp.habitat === 'cave') expect(allowed, sp.name).toBe(false)
-    if (sp.biomes) expect(allowed, sp.name).toBe(sp.biomes.includes('reef'))
+    expect(sp.biomes?.length, sp.name).toBeGreaterThan(0)
+    const t = surfaceTemp(0)
+    const suitable = !sp.temp || (t >= sp.temp[0] && t <= sp.temp[1])
+    expect(allowed, sp.name).toBe(suitable && sp.biomes!.includes('reef'))
   }
 })
 
@@ -58,7 +61,7 @@ it('珊瑚礁的沙丁魚風暴不會抽到其他生態域的掠食者', () => {
   expect(hunters.length).toBeGreaterThan(0)
   for (const f of hunters) {
     const sp = SPECIES[f.species]!
-    expect(sp.biomes === undefined || sp.biomes.includes('reef'), sp.name).toBe(true)
+    expect(sp.biomes?.includes('reef'), sp.name).toBe(true)
   }
 })
 

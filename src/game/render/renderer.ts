@@ -1,5 +1,4 @@
 import { TrawlerView } from './trawler'
-import { VaultView } from './vaults'
 import * as THREE from 'three'
 import { boltX } from '../sim/weather'
 import { clamp, smoothstep } from '../sim/math'
@@ -200,7 +199,6 @@ export class GameRenderer {
   readonly renderer: THREE.WebGLRenderer
   readonly scene = new THREE.Scene()
   private trawler = new TrawlerView(this.scene)
-  private vaults = new VaultView(this.scene)
   private whale = SPECIES.findIndex((s) => s.key === 'blue-whale')
   readonly camera = new THREE.PerspectiveCamera(BASE_FOV, 1, 0.15, 700)
   private readonly uniforms: StyleUniforms = { uTime: { value: 0 }, uDeep: { value: 0 } }
@@ -457,13 +455,6 @@ export class GameRenderer {
     this.env.wrecks.chestsTaken = world.chestsTaken
     this.env.wrecks.chestsOpen = world.chestsOpen
     this.trawler.update(world.trawl)
-    this.vaults.update(
-      world.expedition,
-      this.view.x,
-      this.view.y,
-      Math.max(halfW, halfH) * 1.3,
-      world.time,
-    )
     this.env.clams.taken = world.clamsTaken
     this.env.clams.opened = world.clamsOpen
     this.env.hoards.taken = world.hoardsTaken

@@ -29,6 +29,7 @@ export const CAVE_HUNTERS: readonly Def[] = [
   },
   {
     key: 'dusky-grouper',
+    biomes: ['seacave', 'wreckhold', 'cave', 'cavern'],
     name: '暗色石斑魚',
     group: 'fish',
     len: [0.6, 1.5],
@@ -49,6 +50,7 @@ export const CAVE_HUNTERS: readonly Def[] = [
   },
   {
     key: 'grey-conger',
+    biomes: ['seacave', 'wreckhold', 'cave', 'cavern'],
     name: '灰康吉鰻',
     group: 'fish',
     len: [0.8, 1.4],

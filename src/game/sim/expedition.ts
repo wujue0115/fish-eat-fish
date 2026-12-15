@@ -1,4 +1,4 @@
-import { biomeHere, BIOME_NAMES, inCave, mapHash, waterSpan, wrecksIn } from './terrain'
+import { biomeHere, BIOME_NAMES, inCave, waterSpan } from './terrain'
 import { growthCapAt } from './threat'
 import { LEGEND_RULES, type LegendRule } from './legends'
 import { hasTrait, SPECIES } from './species'
@@ -6,12 +6,10 @@ import type { Fish, World } from './world'
 import { PHENOMENON_INFO, type PhenomenonKind } from './phenomena'
 
 type Point = { x: number; y: number }
-export type Vault = Point & { id: number; length: number }
-export type Route = 'auto' | 'food' | 'vault' | 'legend' | 'giant' | 'off'
+export type Route = 'auto' | 'food' | 'legend' | 'giant' | 'off'
 export const routes: Record<Route, string> = {
   auto: '推薦',
   food: '獵場',
-  vault: '石室',
   legend: '傳說',
   giant: '巨獸',
   off: '收起',
@@ -23,28 +21,6 @@ function bearing(a: Point, b: Point) {
   return distance(a, b) < 4
     ? '就在附近'
     : '→↗↑↖←↙↓↘'[(angle + 8) % 8] + ' ' + Math.round(distance(a, b)) + ' m'
-}
-
-// 每段海床固定一座候選石室，只在有平坦基座的開放海床生成。
-export function vaultsNear(x: number, r: number) {
-  const sites: Vault[] = []
-  for (let id = Math.floor((x - r) / 320); id <= Math.floor((x + r) / 320); id++) {
-    for (let i = 0; i < 12; i++) {
-      const sx = id * 320 + 20 + mapHash(id, 1720 + i) * 280
-      if (wrecksIn(sx - 12, sx + 12).length) continue
-      const y = waterSpan(sx, 0, span)[0]
-      if (
-        y > -16 ||
-        Math.abs(waterSpan(sx - 5, 0, span)[0] - y) > 2 ||
-        Math.abs(waterSpan(sx + 5, 0, span)[0] - y) > 2
-      )
-        continue
-      if (Math.abs(sx - x) <= r)
-        sites.push({ id, x: sx, y: y + 3, length: 2 + Math.floor(mapHash(id, 1740) * 3) })
-      break
-    }
-  }
-  return sites
 }
 
 export function eligible(rule: LegendRule, f: Fish, w: World) {
@@ -59,9 +35,6 @@ export function eligible(rule: LegendRule, f: Fish, w: World) {
 }
 export class Expedition {
   route: Route = 'auto'
-  seen = new Map<number, Vault>()
-  opened = new Set<number>()
-  taken = new Set<number>()
   clues = new Map<string, Point[]>()
   studied = new Set<string>()
   following = 0
@@ -72,7 +45,6 @@ export class Expedition {
     auto: '',
     food: '',
     giant: '',
-    vault: '',
     legend: '',
     off: '',
   }
@@ -83,14 +55,8 @@ export class Expedition {
 
   private nextSurvey = 0
   private food?: Point
-  private site?: Vault
   private destination?: { rule: LegendRule; point: Point }
   private survey(f: Fish, w: World) {
-    const sites = vaultsNear(f.x, 1280).filter((s) => !this.taken.has(s.id))
-    for (const s of sites) if (distance(f, s) < 90) this.seen.set(s.id, s)
-    this.site = sites
-      .filter((s) => s.length * 2 <= f.size)
-      .sort((a, b) => distance(a, f) - distance(b, f))[0]
     this.food = undefined
     this.destination = undefined
     let best = Infinity,
@@ -131,65 +97,13 @@ export class Expedition {
     }
   }
 
-  private doorX = Infinity
-  private doors: Vault[] = []
-  checkDoor(f: Fish) {
-    if (Math.abs(f.x - this.doorX) > 32) {
-      this.doorX = f.x
-      this.doors = vaultsNear(f.x, 64)
-    }
-    for (const s of this.doors) {
-      if (this.opened.has(s.id) || distance(f, s) > 5 + f.size * 0.25 || inCave(f.x, f.y)) continue
-      if (f.boosting && f.size >= s.length * 2) {
-        this.opened.add(s.id)
-        continue
-      }
-      // 貼著封門滑動，允許原本在門內的存檔游出去。
-      if (distance(f, s) < Math.hypot(f.px - s.x, f.py - s.y)) {
-        f.x = f.px
-        f.y = f.py
-        f.blocked = true
-      }
-    }
-  }
-
   update(w: World, f: Fish, dt: number) {
-    if (f.size < 4) {
-      if (f.size >= 1 && !inCave(f.x, f.y) && w.time >= this.nextSurvey) {
-        this.nextSurvey = w.time + 1
-        for (const s of vaultsNear(f.x, 50)) if (distance(f, s) < 50) this.seen.set(s.id, s)
-      }
-      return
-    }
+    if (f.size < 4) return
     if (w.time >= this.nextSurvey) {
       this.survey(f, w)
       this.nextSurvey = w.time + 2
     }
     const openSea = !inCave(f.x, f.y)
-    const nearby = vaultsNear(f.x, 24).find((s) => !this.taken.has(s.id) && distance(s, f) < 20)
-    let vault = this.site
-      ? '衝開 ' + this.site.length + ' m 石室 ' + bearing(f, this.site)
-      : '沿海床尋找石室'
-    if (nearby && openSea) {
-      const s = nearby
-      this.seen.set(s.id, s)
-      const close = distance(s, f) < 3 + f.size * 0.35
-      if (!this.opened.has(s.id)) {
-        vault =
-          f.size < s.length * 2
-            ? '封印石室 · 需 ' + s.length + ' m'
-            : '衝刺撞開石門 ' + bearing(f, s)
-        if (close && f.boosting && f.size >= s.length * 2) this.opened.add(s.id)
-      } else {
-        vault = '游進石室取珍珠 ' + bearing(f, s)
-        if (distance(s, f) < 2.8) {
-          this.taken.add(s.id)
-          this.nextSurvey = 0
-          w.rewardExplorer(f, s.length, '石室寶藏')
-        }
-      }
-    }
-
     const rule = LEGEND_RULES.find((r) => eligible(r, f, w))
     let legend = w.legendsMet.has('legend-moon-whale')
       ? '探索深海，尋找新的棲地'
@@ -262,19 +176,11 @@ export class Expedition {
     const auto =
       !openSea && !rule
         ? '洞窟內請循原路回到外海'
-        : nearby && openSea
-          ? vault
-          : this.fall || giant
-            ? follow
-            : trawl ||
-              event ||
-              (rule
-                ? legend
-                : f.size >= growthCapAt(f.x, -f.y) * 0.92
-                  ? food
-                  : this.site && distance(f, this.site) < 180
-                    ? vault
-                    : legend)
+        : this.fall || giant
+          ? follow
+          : trawl ||
+            event ||
+            (rule ? legend : f.size >= growthCapAt(f.x, -f.y) * 0.92 ? food : legend)
     const prey = w.fish.find((g) => g.id === this.hunt?.id && g.alive)
     if (prey && this.hunt && w.time - this.hunt.last < 20)
       follow = SPECIES[prey.species]!.name + ' · 尾擊 ' + this.hunt.count + '/3 ' + bearing(f, prey)
@@ -282,7 +188,7 @@ export class Expedition {
       const target = w.fish.find((g) => this.canHunt(f, g) && distance(f, g) < 80)
       if (target) follow = '衝刺撞尾 · ' + SPECIES[target.species]!.name + ' ' + bearing(f, target)
     }
-    this.hints = { auto, food, vault, legend, giant: follow, off: '' }
+    this.hints = { auto, food, legend, giant: follow, off: '' }
   }
   canHunt(f: Fish, g: Fish) {
     const sp = SPECIES[g.species]!

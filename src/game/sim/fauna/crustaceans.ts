@@ -487,6 +487,7 @@ export const CRUSTACEANS: readonly Def[] = [
   },
   {
     key: 'deep-shrimp',
+    biomes: ['plain', 'slope', 'coldcoral', 'sponge', 'seep', 'vents', 'whalefall', 'hadal', 'ocean'],
     migrate: true,
     name: '刺尾紅蝦',
     group: 'crustacean',

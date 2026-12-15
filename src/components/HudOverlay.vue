@@ -307,7 +307,7 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
         <div v-if="guideOpen" class="routes">
           <strong>本局探索</strong><small>{{ store.hud.journal }}</small>
           <small
-            >追蹤三處相隔 25 m 的線索，留在棲地等候傳說。伴游與石室可獲珍珠。選「巨獸」後，體長 3 m
+            >追蹤三處相隔 25 m 的線索，留在棲地等候傳說。伴游可獲珍珠。選「巨獸」後，體長 3 m
             起可衝刺撞擊大型掠食者尾部三次。</small
           >
           <button

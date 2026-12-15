@@ -4,6 +4,7 @@ import type { Def } from './types'
 export const RAYS: readonly Def[] = [
   {
     key: 'manta',
+    biomes: ['ocean', 'slope'],
     name: '雙吻前口蝠鱝',
     group: 'ray',
     len: [4, 7],
@@ -33,6 +34,7 @@ export const RAYS: readonly Def[] = [
   },
   {
     key: 'reef-manta',
+    biomes: ['ocean', 'bluehole', 'slope'],
     name: '阿氏前口蝠鱝',
     group: 'ray',
     len: [3, 5],
@@ -40,7 +42,6 @@ export const RAYS: readonly Def[] = [
     speed: 4.5,
     w: 0.5,
     traits: ['filter'],
-    biomes: ['reef'],
     color: 0x2a2e36,
     belly: 0xf4f4f4,
     fin: 0x22262e,
@@ -63,6 +64,7 @@ export const RAYS: readonly Def[] = [
   },
   {
     key: 'mobula',
+    biomes: ['ocean', 'sargassum', 'slope'],
     name: '日本蝠鱝',
     group: 'ray',
     len: [1.5, 3.1],

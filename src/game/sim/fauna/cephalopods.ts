@@ -279,6 +279,7 @@ export const CEPHALOPODS: readonly Def[] = [
   },
   {
     key: 'humboldt-squid',
+    biomes: ['ocean', 'slope', 'plain', 'coldcoral', 'sponge'],
     migrate: true,
     name: '美洲大赤魷',
     group: 'cephalopod',

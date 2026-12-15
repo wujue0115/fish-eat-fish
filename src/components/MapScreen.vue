@@ -261,15 +261,6 @@ function draw(): void {
   ctx.stroke()
 
   // 自然奇景
-  for (const s of props.data.vaults ?? []) {
-    const x = toX(s.x),
-      y = depthToY(-s.y, top, h)
-    ctx.save()
-    ctx.fillStyle = '#ffd881'
-    ctx.font = 'bold 11px sans-serif'
-    ctx.fillText('▣ 石室 ' + s.length + ' m', x, y)
-    ctx.restore()
-  }
   for (const w of props.data.wonders) {
     const x = toX(w.x)
     const y = depthToY(-w.y, top, h)

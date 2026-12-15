@@ -88,6 +88,7 @@ export const CAVES_MORE: readonly Def[] = [
   },
   {
     key: 'cave-isopod',
+    biomes: ['cave', 'glowcave', 'cavern', 'crystal', 'undersea', 'lavatube', 'seacave'],
     name: '洞穴等足蟲',
     group: 'crustacean',
     len: [0.01, 0.035],
@@ -125,6 +126,7 @@ export const CAVES_MORE: readonly Def[] = [
   },
   {
     key: 'cave-mysid',
+    biomes: ['cave', 'glowcave', 'cavern', 'crystal', 'undersea', 'lavatube', 'seacave'],
     name: '盲糠蝦',
     group: 'crustacean',
     len: [0.005, 0.012],
@@ -143,6 +145,7 @@ export const CAVES_MORE: readonly Def[] = [
   },
   {
     key: 'cave-goby',
+    biomes: ['cave', 'glowcave', 'cavern', 'crystal', 'undersea', 'lavatube', 'seacave'],
     name: '洞鰕虎',
     group: 'fish',
     len: [0.03, 0.06],

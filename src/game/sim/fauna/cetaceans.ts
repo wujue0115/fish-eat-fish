@@ -4,6 +4,7 @@ import type { Def } from './types'
 export const CETACEANS: readonly Def[] = [
   {
     key: 'blue-whale',
+    biomes: ['ocean', 'ice', 'slope'],
     name: '藍鯨',
     group: 'cetacean',
     len: [20, 30],
@@ -33,6 +34,7 @@ export const CETACEANS: readonly Def[] = [
   },
   {
     key: 'fin-whale',
+    biomes: ['ocean', 'ice', 'slope'],
     name: '長須鯨',
     group: 'cetacean',
     len: [18, 25],
@@ -60,6 +62,7 @@ export const CETACEANS: readonly Def[] = [
   },
   {
     key: 'humpback',
+    biomes: ['ocean', 'ice', 'slope'],
     name: '大翅鯨',
     group: 'cetacean',
     len: [12, 16],
@@ -89,6 +92,7 @@ export const CETACEANS: readonly Def[] = [
   },
   {
     key: 'gray-whale',
+    biomes: ['ice', 'slope'],
     name: '灰鯨',
     group: 'cetacean',
     len: [12, 15],
@@ -148,6 +152,7 @@ export const CETACEANS: readonly Def[] = [
   },
   {
     key: 'bryde',
+    biomes: ['ocean', 'slope'],
     name: '布氏鯨',
     group: 'cetacean',
     len: [12, 16],
@@ -175,6 +180,7 @@ export const CETACEANS: readonly Def[] = [
   },
   {
     key: 'right-whale',
+    biomes: ['ocean', 'ice', 'slope'],
     name: '北太平洋露脊鯨',
     group: 'cetacean',
     len: [13, 18],
@@ -238,6 +244,7 @@ export const CETACEANS: readonly Def[] = [
   },
   {
     key: 'sperm-whale',
+    biomes: ['ocean', 'slope', 'plain'],
     name: '抹香鯨',
     group: 'cetacean',
     len: [11, 18],
@@ -296,6 +303,7 @@ export const CETACEANS: readonly Def[] = [
   },
   {
     key: 'orca',
+    biomes: ['ocean', 'ice', 'slope'],
     name: '虎鯨',
     group: 'cetacean',
     len: [5, 8],
@@ -325,6 +333,7 @@ export const CETACEANS: readonly Def[] = [
   },
   {
     key: 'pilot-whale',
+    biomes: ['ocean', 'slope', 'plain'],
     name: '短肢領航鯨',
     group: 'cetacean',
     len: [3.5, 6],
@@ -352,6 +361,7 @@ export const CETACEANS: readonly Def[] = [
   },
   {
     key: 'false-killer',
+    biomes: ['ocean', 'slope'],
     name: '偽虎鯨',
     group: 'cetacean',
     len: [4, 6],
@@ -441,6 +451,7 @@ export const CETACEANS: readonly Def[] = [
   },
   {
     key: 'bottlenose',
+    biomes: ['ocean', 'sargassum', 'slope'],
     name: '瓶鼻海豚',
     group: 'cetacean',
     len: [2, 4],
@@ -468,6 +479,7 @@ export const CETACEANS: readonly Def[] = [
   },
   {
     key: 'spinner',
+    biomes: ['ocean', 'slope'],
     name: '長吻飛旋海豚',
     group: 'cetacean',
     len: [1.3, 2.4],
@@ -498,6 +510,7 @@ export const CETACEANS: readonly Def[] = [
   },
   {
     key: 'common-dolphin',
+    biomes: ['ocean', 'sargassum', 'slope'],
     name: '真海豚',
     group: 'cetacean',
     len: [1.7, 2.6],
@@ -527,6 +540,7 @@ export const CETACEANS: readonly Def[] = [
   },
   {
     key: 'risso',
+    biomes: ['ocean', 'slope', 'plain'],
     name: '花紋海豚',
     group: 'cetacean',
     len: [2.6, 4],

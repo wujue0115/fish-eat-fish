@@ -4,6 +4,7 @@ import { DEEP, type Def } from './types'
 export const DEEP_SEA: readonly Def[] = [
   {
     key: 'hatchetfish',
+    biomes: ['plain', 'slope', 'coldcoral', 'sponge', 'seep', 'vents', 'whalefall', 'hadal', 'ocean'],
     migrate: true,
     name: '銀斧魚',
     group: 'fish',
@@ -31,6 +32,7 @@ export const DEEP_SEA: readonly Def[] = [
   },
   {
     key: 'lanternfish',
+    biomes: ['plain', 'slope', 'coldcoral', 'sponge', 'seep', 'vents', 'whalefall', 'hadal', 'ocean'],
     migrate: true,
     name: '七星底燈魚',
     group: 'fish',
@@ -51,6 +53,7 @@ export const DEEP_SEA: readonly Def[] = [
   },
   {
     key: 'bristlemouth',
+    biomes: ['plain', 'slope', 'coldcoral', 'sponge', 'seep', 'vents', 'whalefall', 'hadal', 'ocean'],
     migrate: true,
     name: '鑽光魚',
     group: 'fish',
@@ -98,6 +101,7 @@ export const DEEP_SEA: readonly Def[] = [
   },
   {
     key: 'ribbonfish',
+    biomes: ['slope', 'rocky', 'sand', 'ocean', 'wreck'],
     migrate: true,
     name: '白帶魚',
     group: 'fish',
@@ -127,6 +131,7 @@ export const DEEP_SEA: readonly Def[] = [
   },
   {
     key: 'oarfish',
+    biomes: ['ocean', 'slope', 'plain', 'coldcoral', 'sponge'],
     name: '皇帶魚',
     group: 'fish',
     len: [3, 8],
@@ -155,6 +160,7 @@ export const DEEP_SEA: readonly Def[] = [
   },
   {
     key: 'viperfish',
+    biomes: ['plain', 'slope', 'coldcoral', 'sponge', 'seep', 'vents', 'whalefall', 'hadal', 'ocean'],
     migrate: true,
     name: '斯氏蝰魚',
     group: 'fish',
@@ -183,6 +189,7 @@ export const DEEP_SEA: readonly Def[] = [
   },
   {
     key: 'dragonfish',
+    biomes: ['plain', 'slope', 'coldcoral', 'sponge', 'seep', 'vents', 'whalefall', 'hadal', 'ocean'],
     migrate: true,
     name: '黑巨口魚',
     group: 'fish',
@@ -212,6 +219,7 @@ export const DEEP_SEA: readonly Def[] = [
   },
   {
     key: 'loosejaw',
+    biomes: ['plain', 'slope', 'coldcoral', 'sponge', 'seep', 'vents', 'whalefall', 'hadal', 'ocean'],
     name: '柔骨魚',
     group: 'fish',
     len: [0.15, 0.25],
@@ -239,6 +247,7 @@ export const DEEP_SEA: readonly Def[] = [
   },
   {
     key: 'barreleye',
+    biomes: ['plain', 'slope', 'coldcoral', 'sponge', 'seep', 'vents', 'whalefall', 'hadal', 'ocean'],
     name: '大鰭後肛魚',
     group: 'fish',
     len: [0.1, 0.15],
@@ -266,6 +275,7 @@ export const DEEP_SEA: readonly Def[] = [
   },
   {
     key: 'anglerfish',
+    biomes: ['plain', 'slope', 'coldcoral', 'sponge', 'seep', 'vents', 'whalefall', 'hadal', 'ocean'],
     name: '黑角鮟鱇',
     group: 'fish',
     len: [0.08, 0.18],
@@ -296,6 +306,7 @@ export const DEEP_SEA: readonly Def[] = [
   },
   {
     key: 'black-swallower',
+    biomes: ['plain', 'slope', 'coldcoral', 'sponge', 'seep', 'vents', 'whalefall', 'hadal', 'ocean'],
     name: '黑叉齒魚',
     group: 'fish',
     len: [0.15, 0.25],
@@ -324,6 +335,7 @@ export const DEEP_SEA: readonly Def[] = [
   },
   {
     key: 'gulper',
+    biomes: ['plain', 'slope', 'coldcoral', 'sponge', 'seep', 'vents', 'whalefall', 'hadal', 'ocean'],
     name: '寬咽魚',
     group: 'fish',
     len: [0.5, 1],
@@ -428,6 +440,7 @@ export const DEEP_SEA: readonly Def[] = [
   },
   {
     key: 'fangtooth',
+    biomes: ['plain', 'slope', 'coldcoral', 'sponge', 'seep', 'vents', 'whalefall', 'hadal', 'ocean'],
     name: '角高體金眼鯛',
     group: 'fish',
     len: [0.1, 0.16],
@@ -605,6 +618,7 @@ export const DEEP_SEA: readonly Def[] = [
   },
   {
     key: 'snipe-eel',
+    biomes: ['plain', 'slope', 'coldcoral', 'sponge', 'seep', 'vents', 'whalefall', 'hadal', 'ocean'],
     name: '線口鰻',
     group: 'fish',
     len: [0.8, 1.5],

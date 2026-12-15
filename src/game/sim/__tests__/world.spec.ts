@@ -5,6 +5,7 @@ import { column, floorY, hasRoof, inBlueHole, seabedY, SPAWN_POINT, waterSpan } 
 import { snoutReach } from '../bodyShape'
 import { DAY_LENGTH } from '../daylight'
 import {
+  habitatAllows,
   giveGuard,
   GUARD_TIME,
   growSize,
@@ -210,11 +211,17 @@ describe('World', () => {
 
   it('餓著的大魚會在雷達範圍內遠遠盯上玩家，慢慢游過去，靠近才加速', () => {
     const w = emptyWorld()
-    const p = w.addPlayer('p1', { x: 2000, y: -30 })
+    // 整段追逐路徑都要在大白鯊能活動的深水區。
+    const far = sonarRange(3) * 0.95
+    const x = 9100
+    for (let d = 0; d <= far; d += 5) {
+      expect(floorY(x - d)).toBeLessThan(-50)
+      expect(habitatAllows(SPECIES[shark]!, x - d, -30)).toBe(true)
+    }
+    const p = w.addPlayer('p1', { x, y: -30 })
     p.shield = 0
     // 大一點的玩家雷達看得比較遠，鯊魚在雷達內、但還在牠自己的視野外
     p.size = 3
-    const far = sonarRange(p.size) * 0.95
     const hunter = w.spawnFish(shark, p.x - far, p.y, 9, 1)
     expect(far).toBeGreaterThan(senseRange(SPECIES[shark]!, hunter.size))
     hunter.restTime = 0

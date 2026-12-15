@@ -4,6 +4,7 @@ import type { Def } from './types'
 export const JELLIES: readonly Def[] = [
   {
     key: 'moon-jelly',
+    biomes: ['sand', 'meadow', 'rocky', 'kelp', 'reef', 'wreck', 'ocean', 'sargassum', 'ice'],
     name: '海月水母',
     group: 'jelly',
     len: [0.1, 0.4],
@@ -81,6 +82,7 @@ export const JELLIES: readonly Def[] = [
   },
   {
     key: 'man-o-war',
+    biomes: ['sargassum', 'ocean', 'rocky'],
     name: '僧帽水母',
     group: 'jelly',
     len: [0.15, 0.3],
@@ -109,6 +111,7 @@ export const JELLIES: readonly Def[] = [
   },
   {
     key: 'fried-egg',
+    biomes: ['sargassum', 'ocean', 'rocky'],
     name: '地中海水母',
     group: 'jelly',
     len: [0.2, 0.35],
@@ -167,6 +170,7 @@ export const JELLIES: readonly Def[] = [
   },
   {
     key: 'nomura',
+    biomes: ['rocky', 'kelp', 'ocean'],
     name: '越前水母',
     group: 'jelly',
     len: [1, 2],
@@ -213,6 +217,7 @@ export const JELLIES: readonly Def[] = [
   },
   {
     key: 'comb-jelly',
+    biomes: ['sand', 'meadow', 'rocky', 'kelp', 'reef', 'wreck', 'ocean', 'sargassum', 'ice'],
     migrate: true,
     name: '球櫛水母',
     group: 'jelly',
@@ -242,6 +247,7 @@ export const JELLIES: readonly Def[] = [
   },
   {
     key: 'atolla',
+    biomes: ['plain', 'slope', 'coldcoral', 'sponge', 'seep', 'vents', 'whalefall', 'hadal', 'ocean'],
     name: '紅冠水母',
     group: 'jelly',
     len: [0.03, 0.2],
@@ -268,6 +274,7 @@ export const JELLIES: readonly Def[] = [
   },
   {
     key: 'pyrosome',
+    biomes: ['sargassum', 'ocean', 'rocky'],
     migrate: true,
     name: '火體蟲',
     group: 'jelly',
@@ -298,6 +305,7 @@ export const JELLIES: readonly Def[] = [
   },
   {
     key: 'siphonophore',
+    biomes: ['plain', 'slope', 'coldcoral', 'sponge', 'seep', 'vents', 'whalefall', 'hadal', 'ocean'],
     name: '巨型管水母',
     group: 'jelly',
     len: [10, 40],

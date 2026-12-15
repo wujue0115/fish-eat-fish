@@ -30,6 +30,7 @@ export const SHARKS: readonly Def[] = [
   },
   {
     key: 'whitetip-reef',
+    biomes: ['seacave', 'cave', 'wreckhold', 'glowcave'],
     active: 'night',
     name: '灰三齒鯊',
     group: 'shark',
@@ -58,6 +59,7 @@ export const SHARKS: readonly Def[] = [
   },
   {
     key: 'grey-reef',
+    biomes: ['rocky', 'wreck', 'bluehole'],
     name: '黑尾真鯊',
     group: 'shark',
     len: [1.2, 2.5],
@@ -65,7 +67,6 @@ export const SHARKS: readonly Def[] = [
     speed: 12,
     hunter: true,
     w: 0.8,
-    biomes: ['reef'],
     color: 0x6e7880,
     belly: 0xeaeef0,
     fin: 0x5e686e,
@@ -84,6 +85,7 @@ export const SHARKS: readonly Def[] = [
   },
   {
     key: 'great-white',
+    biomes: ['ocean', 'slope', 'ice'],
     name: '大白鯊',
     group: 'shark',
     len: [2.5, 6],
@@ -113,6 +115,7 @@ export const SHARKS: readonly Def[] = [
   },
   {
     key: 'tiger-shark',
+    biomes: ['ocean', 'bluehole', 'slope'],
     name: '鼬鯊',
     group: 'shark',
     len: [3, 5.5],
@@ -121,7 +124,6 @@ export const SHARKS: readonly Def[] = [
     hunter: true,
     w: 0.6,
     traits: ['gulp'],
-    biomes: ['reef', 'meadow'],
     color: 0x6a6a5a,
     belly: 0xe8e6dc,
     fin: 0x5a5a4a,
@@ -168,6 +170,7 @@ export const SHARKS: readonly Def[] = [
   },
   {
     key: 'hammerhead',
+    biomes: ['ocean', 'sargassum', 'slope'],
     name: '紅肉丫髻鮫',
     group: 'shark',
     len: [1.8, 3.7],
@@ -195,6 +198,7 @@ export const SHARKS: readonly Def[] = [
   },
   {
     key: 'great-hammerhead',
+    biomes: ['ocean', 'bluehole', 'slope'],
     name: '無溝雙髻鯊',
     group: 'shark',
     len: [3, 6],
@@ -202,7 +206,6 @@ export const SHARKS: readonly Def[] = [
     speed: 13,
     hunter: true,
     w: 0.4,
-    biomes: ['reef', 'sand'],
     color: 0x8a8e84,
     belly: 0xeeeeea,
     fin: 0x7a7e74,
@@ -221,6 +224,7 @@ export const SHARKS: readonly Def[] = [
   },
   {
     key: 'whaleshark',
+    biomes: ['ocean', 'slope'],
     name: '鯨鯊',
     group: 'shark',
     len: [4, 14],
@@ -249,6 +253,7 @@ export const SHARKS: readonly Def[] = [
   },
   {
     key: 'mako',
+    biomes: ['ocean', 'sargassum', 'slope'],
     name: '灰鯖鮫',
     group: 'shark',
     len: [2, 3.8],
@@ -277,6 +282,7 @@ export const SHARKS: readonly Def[] = [
   },
   {
     key: 'blue-shark',
+    biomes: ['ocean', 'sargassum', 'slope'],
     name: '鋸峰齒鮫',
     group: 'shark',
     len: [1.8, 3.8],
@@ -304,6 +310,7 @@ export const SHARKS: readonly Def[] = [
   },
   {
     key: 'oceanic-whitetip',
+    biomes: ['ocean', 'sargassum', 'slope'],
     name: '長鰭真鯊',
     group: 'shark',
     len: [1.8, 3.5],
@@ -330,6 +337,7 @@ export const SHARKS: readonly Def[] = [
   },
   {
     key: 'silky-shark',
+    biomes: ['ocean', 'sargassum', 'slope'],
     name: '平滑白眼鮫',
     group: 'shark',
     len: [1.8, 3.3],
@@ -374,6 +382,7 @@ export const SHARKS: readonly Def[] = [
   },
   {
     key: 'thresher',
+    biomes: ['ocean', 'sargassum', 'slope'],
     name: '淺海狐鮫',
     group: 'shark',
     len: [2.5, 3.8],
@@ -401,6 +410,7 @@ export const SHARKS: readonly Def[] = [
   },
   {
     key: 'basking-shark',
+    biomes: ['ice', 'ocean', 'slope'],
     name: '象鮫',
     group: 'shark',
     len: [4, 10],
@@ -408,7 +418,6 @@ export const SHARKS: readonly Def[] = [
     speed: 4,
     w: 0.25,
     traits: ['filter', 'leap'],
-    biomes: ['rocky', 'ice'],
     color: 0x5a5a5e,
     belly: 0x9a9a9e,
     fin: 0x4a4a4e,
@@ -428,6 +437,7 @@ export const SHARKS: readonly Def[] = [
   },
   {
     key: 'megamouth',
+    biomes: ['ocean', 'slope', 'plain', 'coldcoral', 'sponge'],
     migrate: true,
     name: '巨口鯊',
     group: 'shark',
@@ -455,6 +465,7 @@ export const SHARKS: readonly Def[] = [
   },
   {
     key: 'nurse-shark',
+    biomes: ['sand', 'rocky', 'wreck'],
     active: 'night',
     name: '鈍吻鈍鯊',
     group: 'shark',
@@ -465,7 +476,6 @@ export const SHARKS: readonly Def[] = [
     bottom: true,
     w: 0.8,
     traits: ['ambush'],
-    biomes: ['reef'],
     color: 0x8a7050,
     belly: 0xc8b090,
     fin: 0x7a6040,
@@ -875,6 +885,7 @@ export const SHARKS: readonly Def[] = [
   },
   {
     key: 'cookiecutter',
+    biomes: ['ocean', 'slope', 'plain', 'coldcoral', 'sponge'],
     migrate: true,
     name: '巴西達摩鯊',
     group: 'shark',

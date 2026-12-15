@@ -7,7 +7,7 @@ import { clamp } from './sim/math'
 import { PLAYER_SPECIES, realLength, SPECIES } from './sim/species'
 import { clockText } from './sim/daylight'
 import { SNOW_TEMP, weatherName, type WeatherKind } from './sim/weather'
-import type { Route, Vault } from './sim/expedition'
+import { routes, type Route } from './sim/expedition'
 import { growthCapAt, threatOf } from './sim/threat'
 import {
   BIOME_NAMES,
@@ -181,7 +181,6 @@ export interface MapData {
   home: { x: number; y: number }
   relics: readonly MapRelic[]
   /** 這一局看過自然奇景的地方。 */
-  vaults?: Vault[]
   wonders: readonly { x: number; y: number; kind: PhenomenonKind }[]
 }
 
@@ -261,9 +260,6 @@ export interface RunSave {
   clamsTaken?: number[]
   /** 這一局打開過的洞窟寶藏。 */
   expedition?: {
-    seen: Vault[]
-    opened: number[]
-    taken: number[]
     studied: string[]
     clues: [string, { x: number; y: number }[]][]
     route: Route
@@ -619,12 +615,10 @@ export class Game {
     if (save.expedition) {
       const e = this.world.expedition,
         saved = save.expedition
-      e.seen = new Map(saved.seen.map((s) => [s.id, s]))
-      e.opened = new Set(saved.opened)
-      e.taken = new Set(saved.taken)
       e.studied = new Set(saved.studied)
       e.clues = new Map(saved.clues)
-      e.route = saved.route
+      // 舊存檔可能選了已下架的路線。
+      e.route = Object.hasOwn(routes, saved.route) ? saved.route : 'auto'
     }
     for (const id of save.hoardsTaken ?? []) this.world.hoardsTaken.add(id)
     for (const id of save.vitalsTaken ?? []) this.world.vitalsTaken.add(id)
@@ -673,9 +667,6 @@ export class Game {
       chestsTaken: [...this.world.chestsTaken],
       clamsTaken: [...this.world.clamsTaken],
       expedition: {
-        seen: [...this.world.expedition.seen.values()],
-        opened: [...this.world.expedition.opened],
-        taken: [...this.world.expedition.taken],
         studied: [...this.world.expedition.studied],
         clues: [...this.world.expedition.clues].map(([key, points]) => [key, [...points]]),
         route: this.world.expedition.route,
@@ -807,9 +798,6 @@ export class Game {
       cell: EXPLORE_CELL,
       player: { x: f?.x ?? SPAWN_POINT.x, y: f?.y ?? SPAWN_POINT.y },
       home: { x: SPAWN_POINT.x, y: SPAWN_POINT.y },
-      vaults: [...this.world.expedition.seen.values()].filter(
-        (s) => !this.world.expedition.taken.has(s.id),
-      ),
       relics: [...this.relicsSeen.values()],
       wonders: this.wonders,
     }
@@ -1370,8 +1358,6 @@ export class Game {
       journal:
         '奇景 ' +
         new Set(this.wonders.map((w) => w.kind)).size +
-        ' · 石室 ' +
-        this.world.expedition.taken.size +
         ' · 傳說 ' +
         this.world.legendsMet.size +
         ' · 伴游 ' +
