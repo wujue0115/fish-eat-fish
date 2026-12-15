@@ -577,26 +577,39 @@ function buildFloorLine(x0: number): THREE.BufferGeometry {
   const col: Column = newColumn()
   const span: [number, number] = [0, 0]
   /**
-   * 這一點的海床被凸起的岩體蓋住了：魚游的地面是岩體的頂，海床的線留在底下會橫穿岩石，
-   * 不畫。岩體的輪廓自己有描邊。
+   * 兩條線：海床（沉船上是船殼與甲板的頂），以及沉船艙裡的地板。
+   * 沒有的點記成 NaN，不畫。海床被凸起的岩體蓋住時也不畫：魚游的地面是岩體的頂，
+   * 海床的線留在底下會橫穿岩石，岩體的輪廓自己有描邊。
    */
-  const buried: boolean[] = []
+  const top: number[] = []
+  const hold: number[] = []
   for (let i = 0; i <= n; i++) {
     const x = x0 + i * STEP
-    const y = wreckAt(x) ? seabedY(x) : floorY(x)
-    pos.push(x, y, 0.05, x, y, 0.05)
-    side.push(-0.5, 0.5)
     column(x, col)
-    buried.push(
-      !!wreckAt(x) ||
-        geoMouthFloor(x) !== null ||
-        (!hasRoof(col) && waterSpan(x, -0.5, span)[0] > y + BURIED),
-    )
+    if (wreckAt(x)) {
+      top.push(col.seabed)
+      hold.push(col.cave && col.floor < col.seabed - BURIED ? col.floor : NaN)
+      continue
+    }
+    const y = col.cave ? col.floor : col.seabed
+    const buried =
+      geoMouthFloor(x) !== null || (!hasRoof(col) && waterSpan(x, -0.5, span)[0] > y + BURIED)
+    top.push(buried ? NaN : y)
+    hold.push(NaN)
   }
-  for (let i = 0; i < n; i++) {
-    if (buried[i] || buried[i + 1]) continue
-    const a = i * 2
-    idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3)
+  for (const ys of [top, hold]) {
+    const base = pos.length / 3
+    for (let i = 0; i <= n; i++) {
+      const x = x0 + i * STEP
+      const y = Number.isNaN(ys[i]!) ? 0 : ys[i]!
+      pos.push(x, y, 0.05, x, y, 0.05)
+      side.push(-0.5, 0.5)
+    }
+    for (let i = 0; i < n; i++) {
+      if (Number.isNaN(ys[i]!) || Number.isNaN(ys[i + 1]!)) continue
+      const a = base + i * 2
+      idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3)
+    }
   }
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
@@ -607,9 +620,9 @@ function buildFloorLine(x0: number): THREE.BufferGeometry {
 
 function floorLineMaterial(thick: { value: number }): THREE.MeshBasicMaterial {
   const mat = new THREE.MeshBasicMaterial({
-    color: 0x07121c,
+    color: 0x020509,
     transparent: true,
-    opacity: 0.24,
+    opacity: 0.85,
     depthWrite: false,
     fog: false,
   })
@@ -676,7 +689,7 @@ export class Seabed {
 
   /** 生成鏡頭附近缺少的海床段、丟掉太遠的。每幀最多生成一段，避免卡頓；腳下那段一定立刻生成。 */
   update(focusX: number, dist: number): void {
-    this.lineThick.value = dist * 0.004
+    this.lineThick.value = dist * 0.006
     const lo = Math.floor((focusX - RANGE) / CHUNK)
     const hi = Math.floor((focusX + RANGE) / CHUNK)
     for (const [k, ch] of this.chunks) {

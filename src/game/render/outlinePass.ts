@@ -91,7 +91,7 @@ void main() {
         if (o.a < 0.5 || od > sd + max(0.5, sd * 0.06) || dot(sn, o.rgb * 2.0 - 1.0) < 0.55)
           hits += 1.0;
       }
-      col = mix(col, vec3(0.02, 0.03, 0.05), clamp(hits / 3.0, 0.0, 1.0) * 0.75);
+      col = mix(col, vec3(0.01, 0.015, 0.025), clamp(hits / 3.0, 0.0, 1.0) * 0.92);
     }
   }
 
@@ -187,7 +187,7 @@ export class FishOutlinePass {
     this.solidRT.setSize(width, height)
     this.material.uniforms.uTexel!.value.set(1 / width, 1 / height)
     this.material.uniforms.uWidth!.value = lineWidth
-    this.material.uniforms.uSolidWidth!.value = Math.max(2.2, lineWidth * 0.75)
+    this.material.uniforms.uSolidWidth!.value = Math.max(3, lineWidth)
   }
 
   render(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera): void {
