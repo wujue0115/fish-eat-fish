@@ -18,7 +18,6 @@ import {
   wreckAt,
   seabedY,
   GEO_BACK_Z,
-  waterSpan,
 } from '../sim/terrain'
 import { geoMouthFloor } from '../sim/geo'
 import { clipUnderwater, softGradient, type StyleUniforms } from './style'
@@ -564,9 +563,6 @@ function buildAir(x0: number): THREE.BufferGeometry | null {
  * 海床的網格往後延伸到遠方，整片描邊的話遠方的沙地也會有線，所以只畫這一條。
  * aSide 是 -0.5（下緣）或 0.5（上緣），粗細照鏡頭距離，畫面上一樣粗。
  */
-/** 岩體的頂比海床高出這麼多（公尺），海床就算被蓋住了。 */
-const BURIED = 0.3
-
 function buildFloorLine(x0: number): THREE.BufferGeometry {
   const pos: number[] = []
   const side: number[] = []
@@ -574,8 +570,7 @@ function buildFloorLine(x0: number): THREE.BufferGeometry {
   const STEP = 0.5
   const n = Math.round(CHUNK / STEP)
   const col: Column = newColumn()
-  const span: [number, number] = [0, 0]
-  // 沉船和凸起岩體另畫實體輪廓，海床線只接到船身兩端。
+  // 沉船另畫實體輪廓，海床線只接到船身兩端。
   let previous = false
   for (let i = 0; i <= n; i++) {
     let x = x0 + i * STEP
@@ -592,10 +587,8 @@ function buildFloorLine(x0: number): THREE.BufferGeometry {
     } else {
       column(x, col)
       y = col.cave ? col.floor : col.seabed
-      if (
-        geoMouthFloor(x) !== null ||
-        (!hasRoof(col) && waterSpan(x, -0.5, span)[0] > y + BURIED)
-      ) {
+      // 岩頂可能懸空，讓岩面透過深度測試遮住海床線，保留岩簷下露出的地面。
+      if (geoMouthFloor(x) !== null) {
         previous = false
         continue
       }
