@@ -8,9 +8,10 @@ import {
   habitatFactor,
 } from '../growth'
 
-it('中期各級獵物收益，越大越有價值', () => {
+it('各級獵物與最低收益均降為原本的八成', () => {
   const gains = [0, 0.02, 0.06, 0.15, 0.3, 0.5, 0.8, 1.2, 1.8, 2.5]
-  gains.forEach((cm, i) => expect((growSize(6, (6 * i) / 10) - 6) * 50).toBeCloseTo(cm, 7))
+  gains.forEach((cm, i) => expect((growSize(6, (6 * i) / 10) - 6) * 50).toBeCloseTo(cm * 0.8, 7))
+  expect((growSize(6, 0.001) - 6) * 50).toBeCloseTo(0.0024, 7)
 })
 it('超過門檻平滑衰減，換海域不會完全停止成長', () => {
   ;[1, 1.25, 1.5, 2, 3, 4, 10].forEach((r, i) =>
@@ -34,11 +35,11 @@ it('公分進度與體長同時跨級', () => {
 })
 
 it('首吃、首訪及營養團依體長縮放', () => {
-  expect(bonusSize(0.2, 0.5) * 50).toBeCloseTo(0.05)
-  expect(bonusSize(4, 0.5) * 50).toBeCloseTo(0.5)
-  expect(bonusSize(4, 1) * 50).toBeCloseTo(1)
-  expect(nutrientSize(2) * 50).toBeCloseTo(0.2)
-  expect(nutrientSize(10) * 50).toBeCloseTo(0.5)
+  expect(bonusSize(0.2, 0.5) * 50).toBeCloseTo(0.04)
+  expect(bonusSize(4, 0.5) * 50).toBeCloseTo(0.4)
+  expect(bonusSize(4, 1) * 50).toBeCloseTo(0.8)
+  expect(nutrientSize(2) * 50).toBeCloseTo(0.16)
+  expect(nutrientSize(10) * 50).toBeCloseTo(0.4)
 })
 it('連吃第六隻封頂，稀有倍率優先於掠食者', () => {
   expect(huntFactor(false, false, 1)).toBe(1)

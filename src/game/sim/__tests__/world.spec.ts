@@ -68,9 +68,10 @@ describe('World', () => {
     prey.vx = prey.vy = 0
     const events = w.step(1 / 60, new Map([['p1', { x: 1, y: 0, boost: false }]]))
     expect(events.some((e) => e.type === 'eat' && e.preyId === prey.id)).toBe(true)
-    const progress = (p.size * 50 - 230) * 100
-    expect(progress).toBeGreaterThan(7)
-    expect(progress).toBeLessThan(8)
+    // 起始進度為 5%，這一口原本增加 2～3 個百分點。
+    const gain = (p.size - 4.601) * 50 * 100
+    expect(gain).toBeGreaterThan(1.6)
+    expect(gain).toBeLessThan(2.4)
   })
 
   it('連吃魚群加成在第六隻封頂，間隔超過三秒重算', () => {
@@ -854,7 +855,7 @@ describe('道具', () => {
     expect(me.stamina).toBeLessThan(0.2)
     expect(me.vigor).toBeGreaterThan(11)
     expect(me.size).toBeGreaterThan(before)
-    expect((me.size - before) * 50).toBeCloseTo(0.02, 6)
+    expect((me.size - before) * 50).toBeCloseTo(0.016, 6)
   })
 
   it('撿到氧氣泡，氧氣立刻補滿', () => {
