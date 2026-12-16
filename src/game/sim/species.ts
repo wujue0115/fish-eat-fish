@@ -1,3 +1,4 @@
+import { CAMBRIAN } from './fauna/cambrian'
 import { Coastal } from './fauna/Coastal'
 import { Benthic } from './fauna/Benthic'
 import { PolarCaves } from './fauna/PolarCaves'
@@ -465,6 +466,7 @@ export const SPECIES: readonly Species[] = [
   ...PolarCaves,
   ...Benthic,
   ...Coastal,
+  ...CAMBRIAN,
 ].map(define)
 
 export function hasTrait(sp: Species, t: Trait): boolean {

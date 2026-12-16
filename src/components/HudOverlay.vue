@@ -312,6 +312,10 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
             >追蹤三處相隔 25 m 的線索，留在棲地等候傳說。伴游可獲珍珠。選「巨獸」後，體長 3 m
             起可衝刺撞擊大型掠食者尾部三次。</small
           >
+          <small>{{ store.hud.fossilJournal }}</small>
+          <small
+            >4 m 起收集化石，6 m 可看見裂谷。達到 7 m 並集滿 5 種，靠近裂谷衝刺即可往返古海。</small
+          >
           <button
             v-for="(label, id) in routes"
             :key="id"

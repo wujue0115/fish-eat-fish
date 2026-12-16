@@ -1,3 +1,4 @@
+import { fossils, type Passage } from './sim/fossils'
 import { coverLevel } from './sim/kelp'
 import { bonusSize, habitatFactor } from './sim/growth'
 import { Sfx, type EerieKind, type MoodName } from './audio'
@@ -89,6 +90,7 @@ export interface HudState {
   growthRate: number
   recentGain: number
   journal?: string
+  fossilJournal?: string
   guide?: string
   route?: Route
   /** 在圖鑑集滿的生態域裡（專精加成）。 */
@@ -240,6 +242,7 @@ export interface RunSave {
   /** 世界時間（決定日夜）。 */
   time: number
   /** 這一局的地圖種子（舊存檔沒有，就是原本的地圖 0）。 */
+  passage?: Passage
   mapSeed?: number
   /** 形態、演化天賦、出生點（舊存檔沒有就是小橘魚、沒有天賦、珊瑚礁）。 */
   form?: FormId
@@ -252,6 +255,7 @@ export interface RunSave {
   /** 舊存檔：只記了水平方向探索過的格子，存成 [起, 迄, 起, 迄……] 的區段。 */
   explored?: number[]
   /** 探索過的格子（含深度，見 explore.ts 的 cellKey），一樣存成區段。 */
+  ancientCells?: number[]
   exploredCells?: number[]
   /** 這一局碰過的遺跡、看過的遺跡、出現過的傳說生物。 */
   relicsTaken?: number[]
@@ -483,6 +487,7 @@ export class Game {
   /** 圖鑑集滿的生態域（專精）。 */
   private mastered: ReadonlySet<Biome> = new Set()
   /** 探索過的格子、看過的遺跡、看過的自然奇景。 */
+  private readonly ancientExplored = new Set<number>()
   private readonly explored = new Set<number>()
   /** 上次記錄探索範圍時的位置。 */
   private readonly revealedAt = { x: Infinity, y: Infinity }
@@ -513,6 +518,7 @@ export class Game {
     mapSeed = randomMapSeed(),
   ) {
     setMapSeed(mapSeed)
+    this.world.trail.read()
     if (lowPower) this.mobile = new MobileFrames()
     this.renderer = new GameRenderer(canvas, lowPower)
     this.controls = new Controls(canvas)
@@ -602,8 +608,10 @@ export class Game {
     this.growSteps = growStepsOf(save.size)
     this.rerolls = save.rerolls ?? 0
     this.offer = null
+    this.ancientExplored.clear()
     this.explored.clear()
     this.revealedAt.x = this.revealedAt.y = Infinity
+    if (save.ancientCells) unpackCells(save.ancientCells, this.ancientExplored)
     if (save.exploredCells) unpackCells(save.exploredCells, this.explored)
     else if (save.explored) {
       const cols = new Set<number>()
@@ -613,6 +621,15 @@ export class Game {
     this.relicsSeen.clear()
     for (const r of save.relicsSeen ?? []) this.relicsSeen.set(r.id, { ...r })
     this.wonders = [...(save.wonders ?? [])]
+    if (
+      save.passage &&
+      save.passage.seed === save.mapSeed &&
+      Number.isFinite(save.passage.x) &&
+      Number.isFinite(save.passage.y)
+    ) {
+      this.world.restorePassage(save.passage)
+      this.renderer.resetWorld()
+    }
     this.world.time = save.time
     for (const id of save.relicsTaken ?? []) this.world.relicsTaken.add(id)
     for (const id of save.chestsTaken ?? []) this.world.chestsTaken.add(id)
@@ -659,7 +676,8 @@ export class Game {
       score: ps.score,
       kills: ps.kills,
       time: this.world.time,
-      mapSeed: getMapSeed(),
+      passage: this.world.trail.passage,
+      mapSeed: this.world.trail.passage?.seed ?? getMapSeed(),
       form: this.loadout.form,
       perks: [...this.perks],
       perkSchedule: 2,
@@ -667,6 +685,7 @@ export class Game {
       perkStage: this.perkStage - (this.offer && this.offerLength > 0 ? 1 : 0),
       rerolls: this.rerolls,
       home: { x: SPAWN_POINT.x, y: SPAWN_POINT.y },
+      ancientCells: packCells(this.ancientExplored),
       exploredCells: packCells(this.explored),
       relicsTaken: [...this.world.relicsTaken],
       relicsSeen: [...this.relicsSeen.values()],
@@ -695,6 +714,7 @@ export class Game {
     this.perkStage = 0
     this.growSteps = 0
     this.offer = null
+    this.ancientExplored.clear()
     this.explored.clear()
     this.revealedAt.x = this.revealedAt.y = Infinity
     this.relicsSeen.clear()
@@ -711,6 +731,7 @@ export class Game {
     this.pauseReasons.clear()
     this.paused = false
     this.world = new World(Math.floor(Math.random() * 2 ** 31))
+    this.world.trail.read()
     this.world.loreComplete = this.loreComplete
     this.world.mastered = this.mastered
     this.markVitalFull()
@@ -800,12 +821,12 @@ export class Game {
   mapData(): MapData {
     const f = this.lastFish
     return {
-      explored: this.explored,
+      explored: this.world.trail.passage ? this.ancientExplored : this.explored,
       cell: EXPLORE_CELL,
       player: { x: f?.x ?? SPAWN_POINT.x, y: f?.y ?? SPAWN_POINT.y },
-      home: { x: SPAWN_POINT.x, y: SPAWN_POINT.y },
-      relics: [...this.relicsSeen.values()],
-      wonders: this.wonders,
+      home: this.world.trail.passage ? { x: 0, y: -24 } : { x: SPAWN_POINT.x, y: SPAWN_POINT.y },
+      relics: this.world.trail.passage ? [] : [...this.relicsSeen.values()],
+      wonders: this.world.trail.passage ? [] : this.wonders,
     }
   }
 
@@ -996,6 +1017,25 @@ export class Game {
     const focus = this.world.playerFish(LOCAL_ID)
     if (focus) this.lastFish = focus
     if (focus && this.active && !this.paused) {
+      const trail = this.world.trail
+      if (focus.size >= 8 || trail.passage) {
+        for (const site of trail.sites) {
+          if (!trail.collect(site, focus)) continue
+          this.renderer.pickup(site.x, site.y, 'relic')
+          this.sfx.unlock()
+          this.hooks.onNotice?.('發現' + fossils[site.kind] + '化石 · ' + trail.found.size + '/7')
+          if (!trail.save()) this.hooks.onTip?.('無法儲存化石進度，請檢查瀏覽器儲存空間')
+          this.saveNow()
+        }
+        if (this.world.crossRift(focus, !!this.inputs.get(LOCAL_ID)?.boost)) {
+          this.renderer.resetWorld()
+          this.resetJourney()
+          this.sfx.unlock()
+          this.hooks.onNotice?.(trail.passage ? '穿越裂谷 · 寒武紀古海' : '已返回現代海域')
+          if (!trail.save()) this.hooks.onTip?.('無法儲存化石進度，請檢查瀏覽器儲存空間')
+          this.saveNow()
+        }
+      }
       this.explore(focus)
       this.checkGrowth(focus)
       this.checkPerk(focus)
@@ -1080,9 +1120,18 @@ export class Game {
     }
     this.wasNight = night
 
+    this.sightSpecies()
+  }
+
+  private sightSpecies() {
     // 稀有的大傢伙吃不下，游近看清楚（在畫面裡）就收錄
     for (const f of this.world.fish) {
-      if (!f.rare || this.unlocked.has(f.species)) continue
+      if (
+        f.playerId !== null ||
+        (!f.rare && !this.world.trail.passage) ||
+        this.unlocked.has(f.species)
+      )
+        continue
       const p = this.renderer.worldToNdc(f.x, f.y)
       if (Math.abs(p.x) < 0.9 && Math.abs(p.y) < 0.9) {
         this.unlocked.add(f.species)
@@ -1098,8 +1147,14 @@ export class Game {
     if (Math.hypot(me.x - this.revealedAt.x, me.y - this.revealedAt.y) >= 3) {
       this.revealedAt.x = me.x
       this.revealedAt.y = me.y
-      revealAround(me.x, me.y, Math.max(40, screenHalfWidth(me.size) * 2.5), this.explored)
+      revealAround(
+        me.x,
+        me.y,
+        Math.max(40, screenHalfWidth(me.size) * 2.5),
+        this.world.trail.passage ? this.ancientExplored : this.explored,
+      )
     }
+    if (this.world.trail.passage) return
     const sense = sonarRange(me.size)
     for (const relic of relicsIn(me.x - sense, me.x + sense)) {
       if (Math.abs(relic.y - me.y) > sense) continue
@@ -1271,8 +1326,11 @@ export class Game {
       return
     }
     if (!this.paused) this.caveDread(me, dt, dark >= DREAD_DARK && !BRIGHT_CAVES.has(biome))
-    this.exploreTip(me, dt)
-    if (!this.paused) this.journey(me, dt)
+    if (!this.world.trail.passage) this.exploreTip(me, dt)
+    if (!this.paused) {
+      if (this.world.trail.passage) this.sightSpecies()
+      else this.journey(me, dt)
+    }
     this.weatherFx(me)
     // 每長大一公尺響一聲
     if (Math.floor(me.size) > Math.floor(this.lastSize)) this.sfx.grow()
@@ -1373,7 +1431,12 @@ export class Game {
         this.world.legendsMet.size +
         ' · 伴游 ' +
         this.world.expedition.studied.size,
-      guide: this.world.expedition.text,
+      fossilJournal:
+        this.world.trail.journal + (me.size >= 12 ? ' · ' + this.world.trail.hint(me, true) : ''),
+      guide:
+        this.world.trail.passage && this.world.expedition.route !== 'off'
+          ? this.world.trail.hint(me)
+          : this.world.expedition.text,
       route: this.world.expedition.route,
       mastery: this.world.players.get(LOCAL_ID)?.mastery ?? false,
       skill: form.skill ? SKILL_INFO[form.skill].name : '',
@@ -1385,7 +1448,11 @@ export class Game {
       zone: zoneIndexAt(depth),
       cave: inCave(me.x, me.y),
       wreck: inCave(me.x, me.y) && wreckAt(me.x) !== null,
-      biome: me.y > 0 ? '海面上' : BIOME_NAMES[biomeHere(me.x, me.y)],
+      biome: this.world.trail.passage
+        ? '寒武紀古海'
+        : me.y > 0
+          ? '海面上'
+          : BIOME_NAMES[biomeHere(me.x, me.y)],
       temp: Math.round(waterTemp(me.x, Math.min(me.y, 0))),
       clock: clockText(this.world.phase),
       weather: this.world.weather.kind,

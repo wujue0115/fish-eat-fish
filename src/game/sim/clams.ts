@@ -1,6 +1,7 @@
 import { floorFit } from './placement'
 import { systemsIn, type CaveSystem } from './geo'
 import {
+  ancientSea,
   biomeAt,
   column,
   getMapSeed,
@@ -116,6 +117,7 @@ function clamsInSystem(sys: CaveSystem): Clam[] {
 
 /** [x0, x1] 範圍裡的巨蚌。 */
 export function clamsIn(x0: number, x1: number): Clam[] {
+  if (ancientSea()) return []
   const out: Clam[] = []
   for (let c = Math.floor(x0 / CLAM_CELL); c <= Math.floor(x1 / CLAM_CELL); c++) {
     const clam = clamInCell(c)

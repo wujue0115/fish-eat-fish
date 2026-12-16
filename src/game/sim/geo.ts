@@ -100,6 +100,7 @@ function checkSeed(): void {
 
 /** 第 c 格的岩體。 */
 export function outcropInCell(c: number): Outcrop | null {
+  if (getMapSeed() < 0) return null
   checkSeed()
   const hit = outcropCache.get(c)
   if (hit !== undefined) return hit
@@ -341,6 +342,7 @@ const GRID = 32
 const ROOF_MIN = 5
 
 export function systemInCell(c: number): CaveSystem | null {
+  if (getMapSeed() < 0) return null
   checkSeed()
   const hit = systemCache.get(c)
   if (hit !== undefined) return hit
@@ -864,7 +866,7 @@ function walk(
     const vertical = Math.abs(hy)
     const pinch = smoothstep(0.55, 0.8, n(s * 0.03, 7))
     const r = radius * lerp(1, 1.3, vertical) * (1 + n(s * 0.05, 8) * 0.3) * lerp(1, 0.45, pinch)
-    let nx = clamp(x + hx * STEP, sys.x0 - 400, sys.x1 + 400)
+    const nx = clamp(x + hx * STEP, sys.x0 - 400, sys.x1 + 400)
     let ny = y + hy * STEP
     // 不能穿出地面：碰到岩頂就往下轉
     const lim = bareSeabedY(nx) - ROOF_MIN - r

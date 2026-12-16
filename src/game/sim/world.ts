@@ -1,3 +1,6 @@
+import { FossilTrail, type Passage } from './fossils'
+import { getMapSeed, setMapSeed } from './terrain'
+import { CAMBRIAN } from './fauna/cambrian'
 import { bodySpan } from './terrainContact'
 import { shelterAt } from './habitats'
 import { inKelp, screened } from './kelp'
@@ -921,6 +924,66 @@ export class World {
     this.trawl.stock(this, this.rng)
   }
   readonly expedition = new Expedition()
+  readonly trail = new FossilTrail()
+  private readonly ancientIds = CAMBRIAN.map((d) => SPECIES.findIndex((sp) => sp.key === d.key))
+  private passageReady = true
+  restorePassage(p: Passage) {
+    this.trail.passage = p
+    setMapSeed(-1 - p.seed)
+    this.clearVisitors()
+  }
+  private clearVisitors() {
+    for (const other of this.fish) if (other.playerId === null) other.alive = false
+    this.removeDead()
+    this.items.length = 0
+    this.trawl = undefined
+    this.pending = null
+    this.expedition.event = undefined
+    this.expedition.fall = undefined
+    this.populationTimer = 0
+    this.passageReady = false
+    this.rebuildGrid()
+  }
+  crossRift(f: Fish, boost: boolean) {
+    const gate = this.trail.gate
+    if (!gate || !f.alive || f.playerId === null) return false
+    if (!boost) this.passageReady = true
+    if (!boost || !this.passageReady || Math.hypot(f.x - gate.x, f.y - gate.y) > 7) return false
+    const home = this.trail.passage
+    if (home) {
+      setMapSeed(home.seed)
+      this.trail.passage = undefined
+      this.clearVisitors()
+    } else {
+      if (!this.trail.canEnter(f.size)) return false
+      this.restorePassage({ seed: getMapSeed(), x: f.x, y: f.y })
+      this.trail.unlocked = true
+    }
+    f.x = f.px = home?.x ?? 0
+    f.y = f.py = home?.y ?? -24
+    f.vx = f.vy = 0
+    f.shield = Math.max(f.shield, 3)
+    this.fitSavedPosition(f)
+    this.trail.survey(f)
+    return true
+  }
+  private ancientPopulation(f: Fish) {
+    for (const g of this.fish) if (g.playerId === null && Math.abs(g.x - f.x) > 78) g.alive = false
+    this.removeDead()
+    for (let i = 0; i < 5 && this.fish.length <= this.config.targetPopulation; i++) {
+      const id = this.ancientIds[Math.floor(this.rng() * this.ancientIds.length)]!
+      const sp = SPECIES[id]!
+      const x = f.x + (this.rng() * 2 - 1) * 52
+      const floor = waterSpan(x, 0, span)[0]
+      const y = sp.bottom
+        ? floor + 1
+        : sp.key === 'opabinia'
+          ? floor + 2 + this.rng() * 6
+          : -4 + this.rng() * (floor + 8)
+      if (Math.hypot(x - f.x, y - f.y) > f.size * 0.9)
+        this.spawnWild(id, x, y, sizeAt(sp, this.rng()))
+    }
+  }
   rewardExplorer(f: Fish, pearls: number, label: string) {
     if (f.playerId === null) return
     const ps = this.players.get(f.playerId)
@@ -1220,7 +1283,7 @@ export class World {
     const events: WorldEvent[] = []
     this.events = events
     this.time += dt
-    this.updateTrawl(dt)
+    if (!this.trail.passage) this.updateTrawl(dt)
     for (const f of this.fish) {
       f.px = f.x
       f.py = f.y
@@ -1295,13 +1358,19 @@ export class World {
     this.huntGiants()
     this.resolveEating(events)
     this.resolveContacts(events)
-    this.pickItems(events)
+    if (!this.trail.passage) this.pickItems(events)
     this.breathe(dt, events)
     this.removeDead()
 
     this.populationTimer -= dt
     if (this.populationTimer <= 0) {
       this.populationTimer = 0.25
+      const focus = this.wonderAnchor()?.fish
+      if (focus) this.trail.survey(focus)
+      if (this.trail.passage) {
+        if (focus) this.ancientPopulation(focus)
+        return events
+      }
       this.maintainPopulation()
       this.updateMastery()
       this.maintainItems()
@@ -3165,7 +3234,14 @@ export class World {
   ): number {
     const list: number[] = []
     SPECIES.forEach((sp, i) => {
-      if (i === PLAYER_SPECIES || sp.legend || sp.habitat === 'air' || sp.habitat === 'cave') return
+      if (
+        i === PLAYER_SPECIES ||
+        this.ancientIds.includes(i) ||
+        sp.legend ||
+        sp.habitat === 'air' ||
+        sp.habitat === 'cave'
+      )
+        return
       if (!habitatAllows(sp, x, -depth)) return
       if (sp.size < size * lo || sp.size > size * hi) return
       const [min, max] = this.depthRange(sp)

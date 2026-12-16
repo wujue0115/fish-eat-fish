@@ -7,6 +7,7 @@ import type { Species } from '../sim/species'
 import {
   body,
   ellipsoid,
+  eye,
   eyes,
   fan,
   finalize,
@@ -72,8 +73,12 @@ export function buildCreatureGeometry(sp: Species): THREE.BufferGeometry {
       break
     case 'lobster':
     case 'shrimp':
-      if (b.variant === 'isopod' && sp.key !== 'ice-amphipod') isopod(sp, parts)
-      else shrimp(sp, parts)
+      if (sp.key === 'anomalocaris' || sp.key === 'opabinia') cambrianSwimmer(sp, parts)
+      else if (b.variant === 'isopod' && sp.key !== 'ice-amphipod') {
+        isopod(sp, parts)
+        if (sp.key === 'olenoides')
+          parts.push(finalize(ellipsoid(0.07, 0.045, 0.38, 0, 0.064, 0), col(sp.belly), 0, 1))
+      } else shrimp(sp, parts)
       break
     case 'seahorse':
       seahorse(sp, parts)
@@ -1924,5 +1929,70 @@ function seahorse(sp: Species, parts: Parts): void {
       0.012 * k,
       col(b.patternColor ?? sp.fin),
     )
+  }
+}
+
+function cambrianSwimmer(sp: Species, parts: Parts) {
+  const long = sp.key === 'opabinia'
+  const shell = col(sp.color),
+    edge = col(sp.fin),
+    tip = col(sp.belly)
+  const head = long ? 0.14 : 0.27
+  parts.push(finalize(ellipsoid(0.12, 0.09, 0.17, 0, 0, head), shell, 0, 1))
+  for (let i = 0; i < 12; i++) {
+    const t = i / 11,
+      z = head - 0.1 - t * (head + 0.31),
+      w = 0.12 - 0.078 * t * t
+    parts.push(
+      finalize(
+        ellipsoid(w, w * 0.72, 0.078, 0, 0, z),
+        shell.clone().lerp(tip, (i % 2) * 0.18),
+        0,
+        1,
+      ),
+    )
+    for (const side of [-1, 1]) {
+      parts.push(
+        finalize(
+          ellipsoid(w, 0.025, 0.075, side * w, -0.035, z - 0.035),
+          i % 2 ? shell : edge,
+          0,
+          1,
+        ),
+      )
+    }
+  }
+  for (const side of [-1, 1]) {
+    limbs(parts, [v3(0, 0, head), v3(side * 0.14, 0.09, head + 0.05)], 0.021, 0.016, edge)
+    if (!long) {
+      limbs(
+        parts,
+        [
+          v3(side * 0.065, 0, 0.36),
+          v3(side * 0.07, -0.06, 0.47),
+          v3(side * 0.07, -0.15, 0.43),
+          v3(side * 0.07, -0.18, 0.35),
+        ],
+        0.032,
+        0.009,
+        edge,
+      )
+      for (let i = 0; i < 3; i++)
+        limbs(
+          parts,
+          [
+            v3(side * 0.07, -0.06 - i * 0.035, 0.46 - i * 0.015),
+            v3(side * 0.07, -0.075 - i * 0.035, 0.395 - i * 0.015),
+          ],
+          0.012,
+          0.002,
+          tip,
+        )
+    } else limbs(parts, [v3(0, -0.09, 0.45), v3(side * 0.035, -0.13, 0.49)], 0.013, 0.003, tip)
+  }
+  parts.push(...eyes(0.14, 0.09, head + 0.05, 0.042))
+  if (long) {
+    limbs(parts, [v3(0, 0, 0.24), v3(0, -0.025, 0.37), v3(0, -0.09, 0.45)], 0.029, 0.015, shell)
+    parts.push(...eyes(0.058, 0.1, head + 0.08, 0.033), ...eye(0, 0.105, head - 0.025, 0.031, 1))
   }
 }

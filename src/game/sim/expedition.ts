@@ -6,12 +6,13 @@ import type { Fish, World } from './world'
 import { PHENOMENON_INFO, type PhenomenonKind } from './phenomena'
 
 type Point = { x: number; y: number }
-export type Route = 'auto' | 'food' | 'legend' | 'giant' | 'off'
+export type Route = 'auto' | 'food' | 'legend' | 'giant' | 'fossil' | 'off'
 export const routes: Record<Route, string> = {
   auto: '推薦',
   food: '獵場',
   legend: '傳說',
   giant: '巨獸',
+  fossil: '化石',
   off: '收起',
 }
 const span: [number, number] = [0, 0]
@@ -46,6 +47,7 @@ export class Expedition {
     food: '',
     giant: '',
     legend: '',
+    fossil: '',
     off: '',
   }
   get text() {
@@ -173,6 +175,7 @@ export class Expedition {
     if (this.fall)
       follow =
         (this.fall.y > this.fall.bottom ? '跟隨下沉的鯨體 ' : '鯨落覓食 ') + bearing(f, this.fall)
+    const fossil = w.trail.hint(f)
     const auto =
       !openSea && !rule
         ? '洞窟內請循原路回到外海'
@@ -180,7 +183,13 @@ export class Expedition {
           ? follow
           : trawl ||
             event ||
-            (rule ? legend : f.size >= growthCapAt(f.x, -f.y) * 0.92 ? food : legend)
+            (f.size >= 8 && !w.trail.unlocked && !rule
+              ? fossil
+              : rule
+                ? legend
+                : f.size >= growthCapAt(f.x, -f.y) * 0.92
+                  ? food
+                  : legend)
     const prey = w.fish.find((g) => g.id === this.hunt?.id && g.alive)
     if (prey && this.hunt && w.time - this.hunt.last < 20)
       follow = SPECIES[prey.species]!.name + ' · 尾擊 ' + this.hunt.count + '/3 ' + bearing(f, prey)
@@ -188,7 +197,7 @@ export class Expedition {
       const target = w.fish.find((g) => this.canHunt(f, g) && distance(f, g) < 80)
       if (target) follow = '衝刺撞尾 · ' + SPECIES[target.species]!.name + ' ' + bearing(f, target)
     }
-    this.hints = { auto, food, legend, giant: follow, off: '' }
+    this.hints = { auto, food, legend, giant: follow, fossil, off: '' }
   }
   canHunt(f: Fish, g: Fish) {
     const sp = SPECIES[g.species]!

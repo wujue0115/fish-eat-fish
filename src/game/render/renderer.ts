@@ -1,3 +1,4 @@
+import { FossilView } from './fossils'
 import { WHALE_SIZE } from '../sim/placement'
 import { TrawlerView } from './trawler'
 import * as THREE from 'three'
@@ -206,6 +207,7 @@ export class GameRenderer {
   private readonly puffed = new Map<number, SpeciesMesh>()
   /** 玩家用的模型（外框顏色不同，和同種的魚分得出來），依形態的物種與是否鼓起來分開。 */
   private readonly playerMeshes = new Map<string, SpeciesMesh>()
+  private readonly fossils: FossilView
   private readonly relics: RelicView
   private readonly vitals: VitalView
   private readonly effects: Effects
@@ -288,6 +290,7 @@ export class GameRenderer {
     this.splashes = new Splashes(this.scene)
     this.effects = new Effects(this.scene)
     this.items = new ItemView(this.scene)
+    this.fossils = new FossilView(this.scene)
     this.relics = new RelicView(this.scene)
     this.vitals = new VitalView(this.scene)
   }
@@ -502,17 +505,18 @@ export class GameRenderer {
       itemScale(this.lastFocus.size) * PICKUP_VISUAL_SCALE,
     )
     this.vitals.update(
-      vitalsIn(this.view.x - halfW * 1.6, this.view.x + halfW * 1.6),
+      world.trail.passage ? [] : vitalsIn(this.view.x - halfW * 1.6, this.view.x + halfW * 1.6),
       world.vitalsTaken,
       this.uniforms.uTime.value,
       landmarkScale(this.lastFocus.size) * PICKUP_VISUAL_SCALE,
     )
     this.relics.update(
-      relicsIn(this.view.x - halfW * 1.6, this.view.x + halfW * 1.6),
+      world.trail.passage ? [] : relicsIn(this.view.x - halfW * 1.6, this.view.x + halfW * 1.6),
       world.relicsTaken,
       this.uniforms.uTime.value,
       landmarkScale(this.lastFocus.size),
     )
+    this.fossils.update(world.trail, focusFish, world.time, halfW)
     this.outline.render(this.renderer, this.scene, this.camera)
   }
 
@@ -690,6 +694,7 @@ export class GameRenderer {
       if (Array.isArray(mat)) mat.forEach((m) => m.dispose())
       else mat?.dispose()
     })
+    this.fossils.dispose()
     this.outline.dispose()
     this.renderer.dispose()
   }

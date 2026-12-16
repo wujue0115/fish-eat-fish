@@ -21,6 +21,10 @@ import {
  * 地圖種子：每一局換一個，海床起伏、生態域、海溝、洞窟、沉船、鯨落的位置都跟著不同。
  * 出生點附近的安排（淺海珊瑚礁）不看種子，每局都一樣安全。0 是原本的地圖。
  */
+// Normal runs use nonnegative seeds. Reserve a separate cache namespace for the ancient shelf.
+export function ancientSea() {
+  return mapSeed < 0
+}
 let mapSeed = 0
 
 export function getMapSeed(): number {
@@ -97,6 +101,13 @@ export function seabedY(x: number): number {
 
 /** 沒有沉船整平之前的海床（洞窟、沉船的位置都用它來決定，免得互相牽動）。 */
 function baseSeabed(x: number): number {
+  if (ancientSea())
+    return (
+      -67 +
+      19 * valueNoise2(x / 95, 0, 467) +
+      7 * valueNoise2(x / 25, 0, 468) +
+      2 * valueNoise2(x / 6, 0, 469)
+    )
   const base = regionalBed(x)
   const u = x / RELIEF_STEP
   const i = Math.floor(u)
@@ -327,6 +338,7 @@ function caveLength(c: number, x0: number): number {
 }
 
 function caveInCell(c: number): CaveDef | null {
+  if (ancientSea()) return null
   const hit = caveCache.get(c)
   if (hit !== undefined) return hit
   let def: CaveDef | null = null
@@ -899,6 +911,7 @@ export function bareSeabedY(x: number): number {
 }
 
 function biomeFor(x: number, depth: number): Biome {
+  if (ancientSea()) return depth > 70 ? 'rocky' : 'sand'
   if (inBlueHole(x)) return 'bluehole'
   if (isIcy(x) && depth < 900) return 'ice'
   if (depth < 150) {
@@ -1106,6 +1119,7 @@ function wreckChance(depth: number): number {
 }
 
 function wreckInCell(c: number): WreckDef | null {
+  if (ancientSea()) return null
   const hit = wreckCache.get(c)
   if (hit !== undefined) return hit
   let def: WreckDef | null = null
