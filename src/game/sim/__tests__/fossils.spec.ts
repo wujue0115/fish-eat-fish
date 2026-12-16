@@ -5,7 +5,7 @@ import { World, canEat } from '../world'
 import { getMapSeed, setMapSeed, seabedY } from '../terrain'
 import { FossilTrail } from '../fossils'
 import { SPECIES } from '../species'
-import { CAMBRIAN } from '../fauna/cambrian'
+import { bankFauna } from '../fauna/lostSea'
 
 afterEach(() => {
   setMapSeed(0)
@@ -46,8 +46,7 @@ it.each([0, 37, 456789])(
     expect(w.crossRift(f, true)).toBe(false)
     for (let i = 0; i < 40; i++) w.step(0.016)
     expect(w.fish.length).toBeGreaterThan(1)
-    for (const g of w.fish)
-      if (g !== f) expect(CAMBRIAN.some((d) => d.key === SPECIES[g.species]!.key)).toBe(true)
+    for (const g of w.fish) if (g !== f) expect(indices[0]!.includes(g.species)).toBe(true)
     w.crossRift(f, false)
     expect(w.crossRift(f, true)).toBe(true)
     expect(getMapSeed()).toBe(seed)
@@ -96,6 +95,10 @@ it('tracks the same animal, interrupts on sprint, distance or return, and awards
   expect(s.completed.size).toBe(1)
   expect(s.update(f, animals, 3)?.pearls).toBe(2)
   expect(s.update(f, animals, 3)?.pearls).toBe(6)
+  expect(s.update(f, animals, 3)?.pearls).toBe(2)
+  expect(s.update(f, animals, 3)).toBeUndefined() // fifth is still 14 units away
+  f.x += 2
+  expect(s.update(f, animals, 3)?.pearls).toBe(4)
   expect(s.update(f, animals, 3)).toBeUndefined()
   expect(s.hint(f, 'home')).toContain('泥盆紀')
 })
@@ -212,7 +215,7 @@ it('keeps identity and passage through a swimming boundary crossing and pays onc
   expect(events.filter((e) => e.type === 'expedition')).toHaveLength(2)
   expect(getMapSeed()).toBe(-9)
 })
-it('awards all twelve observations once in arbitrary order', () => {
+it('awards all twenty observations once in arbitrary order', () => {
   const w = new World(88),
     f = w.addPlayer('p')
   w.restorePassage({ seed: 13, x: 0, y: -8 })
@@ -227,7 +230,7 @@ it('awards all twelve observations once in arbitrary order', () => {
       expect(w.survey.update(f, [g], 3)).toBeUndefined()
     }
   }
-  expect(pearls).toBe(40)
+  expect(pearls).toBe(64)
   expect(w.survey.complete).toBe(true)
   expect(w.survey.hint(f, 'home')).toBe('home')
 })
@@ -264,4 +267,54 @@ it('starts a Titanichthys migration with a full Devonian population', () => {
   expect(w.step(0.016)).toContainEqual(
     expect.objectContaining({ type: 'ancientEvent', kind: 'migration', species: indices[1]![1] }),
   )
+})
+
+it('keeps original catalogue IDs and pays only outstanding rewards on a twelve-species save', () => {
+  const w = new World(3),
+    f = w.addPlayer('p')
+  w.restorePassage({ seed: 7, x: 0, y: -8 })
+  const s = w.survey
+  expect(SPECIES[829]!.key).toBe('mosasaurus')
+  s.restore(indices.flatMap((ids) => ids.slice(0, 3).map((id) => SPECIES[id]!.key)))
+  expect(s.completed.size).toBe(12)
+  expect(s.journal).toContain('12/20')
+  for (const ids of indices) {
+    const animals = ids.map((id) => w.spawnFish(id, f.x + 8, f.y))
+    expect(s.update(f, animals, 3)?.pearls).toBe(2)
+    expect(s.update(f, animals, 3)?.pearls).toBe(4)
+  }
+  expect(s.complete).toBe(true)
+})
+it.each([0, 1, 2, 3])('seeds local prey schools in bank %i within population limits', (region) => {
+  const w = new World(19),
+    f = w.addPlayer('p')
+  w.restorePassage({ seed: 38, x: 0, y: -8 })
+  f.size = 14
+  f.x = f.px = legacyOffsets[region]!
+  f.y = f.py = -24
+  f.shield = 100
+  const keys = bankFauna[region]!.map((d) => d.key)
+  const seen = new Set<string>()
+  let school = false
+  for (let i = 0; i < 240; i++) {
+    w.step(1 / 60)
+    const locals = w.fish.filter((g) => g !== f)
+    expect(locals.length).toBeLessThanOrEqual(region >= 2 ? 12 : 20)
+    for (const g of locals) {
+      const sp = SPECIES[g.species]!
+      if (!keys.includes(sp.key)) continue
+      expect(sp.spawnWeight).toBe(0)
+      seen.add(sp.key)
+      if (
+        sp.school &&
+        locals.some(
+          (h) =>
+            g !== h && h.species === g.species && Math.hypot(h.x - g.x, h.y - g.y) < 4 + 5 * g.size,
+        )
+      )
+        school = true
+    }
+  }
+  expect(seen).toEqual(new Set(keys))
+  expect(school).toBe(true)
 })

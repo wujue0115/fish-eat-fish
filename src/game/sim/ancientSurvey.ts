@@ -1,3 +1,4 @@
+import { bankFauna } from './fauna/lostSea'
 import { regions, regionAt, nearestRegion } from './lostSea'
 import { JURASSIC, CRETACEOUS } from './fauna/mesozoic'
 import { DEVONIAN } from './fauna/devonian'
@@ -12,7 +13,10 @@ const duration = 3
 const idsOf = (defs: typeof CAMBRIAN) =>
   defs.map((d) => SPECIES.findIndex((sp) => sp.key === d.key))
 
-const rosters = [CAMBRIAN, DEVONIAN, JURASSIC, CRETACEOUS]
+const rosters = [CAMBRIAN, DEVONIAN, JURASSIC, CRETACEOUS].map((defs, i) => [
+  ...defs,
+  ...bankFauna[i]!,
+])
 export const indices = rosters.map(idsOf)
 export const ancientIds = indices.flat()
 export class AncientSurvey {
@@ -44,8 +48,10 @@ export class AncientSurvey {
     return (
       '失落之海 · ' +
       this.completed.size +
-      '/12 · ' +
-      regions.map((name, i) => name + ' ' + this.countIn(i) + '/3').join('　') +
+      '/' +
+      ancientIds.length +
+      ' · ' +
+      regions.map((name, i) => name + ' ' + this.countIn(i) + '/' + rosters[i]!.length).join('　') +
       '　' +
       rosters[this.region]!.map((d) => (this.completed.has(d.key) ? '✓' : '○') + d.name).join(' ')
     )
@@ -71,11 +77,11 @@ export class AncientSurvey {
     if (this.complete) return home
     const g = this.target
     if (!g?.alive) {
-      if (this.count < 3) return '搜尋古生物…'
+      if (this.count < this.ids.length) return '搜尋古生物…'
       let best = Infinity,
         label = ''
       for (let i = 0; i < 4; i++) {
-        if (this.countIn(i) === 3) continue
+        if (this.countIn(i) === indices[i]!.length) continue
         const x = nearestRegion(f.x, i)
         if (Math.abs(x - f.x) < best) {
           best = Math.abs(x - f.x)
@@ -127,10 +133,11 @@ export class AncientSurvey {
     const sp = SPECIES[g.species]!
     const origin = indices.findIndex((ids) => ids.includes(g.species))
     this.completed.add(sp.key)
-    const done = this.countIn(origin) === 3
+    const count = this.countIn(origin)
+    const done = count === indices[origin]!.length
     this.resetTarget()
     return {
-      pearls: done ? 6 : 2,
+      pearls: count === 3 ? 6 : done ? 4 : 2,
       label: this.complete
         ? '失落之海全觀察 · ' + sp.name
         : done

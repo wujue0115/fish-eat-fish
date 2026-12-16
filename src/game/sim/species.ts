@@ -1,3 +1,4 @@
+import { bankFauna } from './fauna/lostSea'
 import { JURASSIC, CRETACEOUS } from './fauna/mesozoic'
 import { DEVONIAN } from './fauna/devonian'
 import { CAMBRIAN } from './fauna/cambrian'
@@ -472,6 +473,7 @@ export const SPECIES: readonly Species[] = [
   ...DEVONIAN,
   ...JURASSIC,
   ...CRETACEOUS,
+  ...bankFauna.flat(),
 ].map(define)
 
 export function hasTrait(sp: Species, t: Trait): boolean {

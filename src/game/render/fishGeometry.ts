@@ -67,7 +67,7 @@ export function buildFishGeometry(sp: Species, opts: FishBuildOptions = {}): THR
     else if (!eel) lineRings.push(gillT)
   }
   const ringSet = new Set<number>()
-  const N = 30
+  const N = sp.key === 'pikaia' ? 84 : 30
   for (let i = 0; i <= N; i++) ringSet.add(Number(Math.cos((i / N) * Math.PI).toFixed(4)))
   for (const r of lineRings) {
     ringSet.add(r)
@@ -92,7 +92,8 @@ export function buildFishGeometry(sp: Species, opts: FishBuildOptions = {}): THR
     mouthAngles.map((a) => Number(((a + Math.PI * 2) % (Math.PI * 2)).toFixed(4))),
   )
 
-  const armored = sp.key === 'dunkleosteus' || sp.key === 'titanichthys'
+  const armored =
+    sp.key === 'dunkleosteus' || sp.key === 'titanichthys' || sp.key === 'bothriolepis'
   const R = rings.length
   const C = angles.length
   const pos = new Float32Array(R * C * 3)
@@ -122,6 +123,12 @@ export function buildFishGeometry(sp: Species, opts: FishBuildOptions = {}): THR
       const uz = t * 0.5
       c.lerpColors(belly, back3, smoothstep(-0.5, 0.4, uy / 0.5))
       if (patternAt(sp, ux, uy, uz)) c.lerp(patternColor, 0.85)
+      if (sp.key === 'pikaia' && t < 0.8) {
+        // Chevron-shaped muscle segments along the flanks.
+        const arc = Math.acos(t) + 0.068 * Math.abs(sa)
+        c.lerp(belly, 0.23 + 0.22 * Math.cos(arc * 42))
+        if (sa > 0.33 && sa < 0.58) c.multiplyScalar(0.6)
+      }
       if (armored && t > 0.08) {
         // 以環帶與斜向接縫切出頭盾和胸甲，保留原來的外輪廓。
         const seam = t - 0.12 * Math.abs(sa)
@@ -152,6 +159,17 @@ export function buildFishGeometry(sp: Species, opts: FishBuildOptions = {}): THR
   body.setIndex(idx)
   body.computeVertexNormals()
   parts.push(finalize(body, null, 0, 1))
+  if (sp.key === 'pikaia') {
+    for (const side of [-1, 1]) {
+      const root = new THREE.Vector3(side * 0.009, 0.018, 0.435)
+      const joint = new THREE.Vector3(side * 0.04, 0.06, 0.493)
+      const end = new THREE.Vector3(side * 0.06, 0.062, 0.556)
+      parts.push(
+        finalize(rod(root, joint, 0.009, 0.005), back3, 0, 1),
+        finalize(rod(joint, end, 0.005, 0.001), back3, 0, 1),
+      )
+    }
+  }
 
   /**
    * 沿著身體中線的一片鰭（在 x = 0 的平面上）。points 是 [z, 鰭高] 由前往後，

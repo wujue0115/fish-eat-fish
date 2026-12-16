@@ -383,6 +383,12 @@ export function shrimp(sp: Species, parts: Parts) {
   const base = color(american ? 0x515337 : krill ? 0xdca4a1 : sp.color),
     accent = color(american ? 0x677e87 : cleaner ? 0xf3ad42 : sp.fin),
     belly = color(cleaner ? 0xffc257 : sp.belly)
+  if (key === 'waptia') {
+    for (const side of [-1, 1]) {
+      const valve = ellipsoid(W * 0.56, H * 1.12, 0.192, side * W * 0.65, H * 0.13, 0.142)
+      parts.push(finalize(valve, mix(base, belly, 0.32), 0, 1))
+    }
+  }
   const blind = key === 'blind-white-crab'
   const squat = blind || key === 'squat-lobster' || key === 'yeti-crab'
   const paint = speciesPaint(sp, base.getHex(), belly.getHex())

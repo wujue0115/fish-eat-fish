@@ -1064,7 +1064,9 @@ export class World {
       const missing = ids.find(
         (id) => !(hasGiant && id === ids[2]) && !this.fish.some((g) => g.species === id),
       )
-      const id = missing ?? ids[Math.floor(this.rng() * (origin >= 2 ? 2 : 3))]!
+      // Fill each niche before adding shoals. Never roll an extra apex predator.
+      const pick = Math.floor(this.rng() * (ids.length - (origin >= 2 ? 1 : 0)))
+      const id = missing ?? ids[origin >= 2 && pick >= 2 ? pick + 1 : pick]!
       const sp = SPECIES[id]!
       const apex = origin >= 2 && id === ids[2]
       const floor = waterSpan(x, 0, span)[0]
@@ -1073,14 +1075,25 @@ export class World {
       if (low >= high) continue
       const y = sp.bottom
         ? floor + 1
-        : sp.key === 'opabinia'
+        : sp.key === 'opabinia' || sp.key === 'waptia'
           ? floor + 2 + this.rng() * 6
           : low + this.rng() * (high - low)
       const clearance = Math.max(
         f.size * 0.8 + sp.maxSize * 0.65,
         apex ? 42 : origin >= 2 ? 20 : 12,
       )
-      if (Math.hypot(x - f.x, y - f.y) > clearance) this.spawnWild(id, x, y, sizeAt(sp, this.rng()))
+      if (Math.hypot(x - f.x, y - f.y) <= clearance) continue
+      const dir = x > f.x ? -1 : 1
+      const leader = this.spawnWild(id, x, y, sizeAt(sp, this.rng()), dir)
+      if (!leader || !sp.school) continue
+      // Stagger the followers within schooling range. Charge them to both spawn budgets.
+      const gap = Math.max(0.55, sp.maxSize * 1.25)
+      for (let k = 1; k <= 2 && this.fish.length <= limit && i < 4; k++) {
+        const px = x - dir * k * gap,
+          py = y + (k === 1 ? 1 : -1) * gap * 0.52
+        if (regionAt(px) !== origin || Math.hypot(px - f.x, py - f.y) <= clearance) continue
+        if (this.spawnWild(id, px, py, sizeAt(sp, this.rng()), dir)) i++
+      }
     }
   }
   rewardExplorer(f: Fish, pearls: number, label: string) {

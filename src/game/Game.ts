@@ -1188,7 +1188,7 @@ export class Game {
         this.hooks.onNotice?.('獲得徽章 · 遷徙目擊者')
         if (!t.save()) this.hooks.onTip?.('無法儲存徽章')
       }
-      if (!t.naturalist && this.world.survey.complete) {
+      if (!t.naturalist && this.world.survey.completed.size >= 12) {
         t.naturalist = true
         this.hooks.onNotice?.('獲得徽章 · 失落之海博物家')
         if (!t.save()) this.hooks.onTip?.('無法儲存徽章')
