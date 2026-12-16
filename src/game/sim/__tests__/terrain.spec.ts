@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { biomeAt, BIOME_NAMES, seabedY, setMapSeed, waterBiomeAt, type Biome } from '../terrain'
+import {
+  column,
+  biomeAt,
+  BIOME_NAMES,
+  seabedY,
+  setMapSeed,
+  waterBiomeAt,
+  type Biome,
+} from '../terrain'
 
 describe('生態域', () => {
   it('出生點附近是一整片珊瑚礁', () => {
@@ -66,4 +74,14 @@ describe('地圖種子', () => {
       setMapSeed(0)
     }
   })
+})
+
+it('超深淵陡坡的洞道與外壁之間保留橫向岩層', () => {
+  setMapSeed(0)
+  for (const x of [15220, 15226, 15238]) {
+    const { cave, floor, ceil } = column(x)
+    expect(cave).toBe(true)
+    expect(ceil).toBeLessThan(seabedY(x - 8))
+    expect(ceil - floor).toBeGreaterThan(9)
+  }
 })

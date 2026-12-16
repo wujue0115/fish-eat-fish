@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { fbm2, hash2, lerp, valueNoise2 } from '../sim/math'
+import { fbm2, hash2, lerp, smoothstep, valueNoise2 } from '../sim/math'
 import { biomeAt, seabedY } from '../sim/terrain'
 import { clipUnderwater, silhouetteMaterial, type StyleUniforms } from './style'
 
@@ -61,8 +61,8 @@ interface Layer {
 function fillStrip(
   g: THREE.BufferGeometry,
   center: number,
-  top: (x: number) => number,
-  bottom: (x: number, topY: number) => number,
+  top: (x: number, index: number) => number,
+  bottom: (x: number, topY: number, index: number) => number,
 ): void {
   const n = Math.ceil((HALF_SPAN * 2) / STEP)
   let attr = g.getAttribute('position') as THREE.BufferAttribute | undefined
@@ -79,8 +79,8 @@ function fillStrip(
   const pos = attr.array as Float32Array
   for (let i = 0; i <= n; i++) {
     const x = center - HALF_SPAN + i * STEP
-    const t = top(x)
-    pos.set([x, t, 0, x, bottom(x, t), 0], i * 6)
+    const t = top(x, i * 2)
+    pos.set([x, t, 0, x, bottom(x, t, i * 2), 0], i * 6)
   }
   attr.needsUpdate = true
 }
@@ -263,11 +263,21 @@ export class Backdrop {
         (x) => layerProfile(x, L.def),
         (_x, y) => y - 1450,
       )
+      // 遠景沿用山脊頂點。峭壁的亮邊逐漸收細，避免投影成數條平行光線。
+      const ridge = L.body.geometry.getAttribute('position')
+      const last = ridge.count - 2
       fillStrip(
         L.rim.geometry,
         this.center,
-        (x) => layerProfile(x, L.def) + thick * 0.3,
-        (_x, t) => t - thick,
+        (_x, i) => ridge.getY(i),
+        (_x, t, i) => {
+          const left = Math.max(0, i - 4)
+          const right = Math.min(last, i + 4)
+          const slope = Math.abs(
+            (ridge.getY(right) - ridge.getY(left)) / (ridge.getX(right) - ridge.getX(left)),
+          )
+          return t - thick * (1 - smoothstep(0.7, 2, slope))
+        },
       )
     }
   }

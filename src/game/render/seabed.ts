@@ -477,7 +477,7 @@ function buildRoof(x0: number): THREE.BufferGeometry | null {
   // 頂面：接外側海床，從岩面上緣延伸到背壁後方
   grid(
     1,
-    (i, r) => [x(i), top[i]! + 0.15, r === 0 ? faceZ(x(i), top[i]!) : B],
+    (i, r) => [x(i), top[i]!, r === 0 ? faceZ(x(i), top[i]!) : B],
     (_px, py) => groundColor(-py, c),
     false,
   )

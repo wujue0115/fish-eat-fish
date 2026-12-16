@@ -275,6 +275,7 @@ interface CaveDef {
   theme: CaveTheme
   /** 洞頂岩層的基本厚度。 */
   roof: number
+  cover: Float32Array
   /** 洞窟半高。 */
   half: number
   /** 洞壁起伏的程度（熔岩管幾乎是平滑的）。 */
@@ -408,7 +409,16 @@ function makeCave(c: number, x0: number, x1: number): CaveDef {
   const half = theme === 'sea' ? 6 + h(6) * 4 : theme === 'lava' ? 3.5 + h(6) * 2.5 : 4 + h(6) * 5
   const forks: { u: number; w: number; thick: number; low: number }[] = []
   const bells: { u: number; w: number; h: number }[] = []
+  // 預先取樣坡度，避免每次查碰撞都重算兩側的海床。
+  const cover = new Float32Array(Math.ceil(len / 12) + 2)
+  let prevBed = baseSeabed(x0 - 12)
+  for (let i = 0; i < cover.length; i++) {
+    const bed = baseSeabed(x0 + i * 12)
+    cover[i] = Math.abs(bed - prevBed) * smoothstep(12, 30, Math.abs(bed - prevBed))
+    prevBed = bed
+  }
   const def: CaveDef = {
+    cover,
     x0,
     x1,
     theme,
@@ -492,7 +502,11 @@ function caveCeil(cave: CaveDef, x: number): number {
   const roofBase = cave.roof + (valueNoise2(x * 0.011, cave.seed * 0.71, 612) + 1) * 7
   const shaftCeil = shaftDrop(cave, u, 1 - ue * 2)[0]
   const pathTop = lerp(cave.s0, cave.s1, u) - roofBase - dive - shaftCeil
-  const thick = Math.max(cave.roof * 0.5, seabed - pathTop)
+  // 在陡壁上保留橫向岩層厚度。洞底跟著洞頂移動，洞口仍由 roofT 收回地表。
+  const sample = (x - cave.x0) / 12 + 0.5
+  const i = Math.floor(sample)
+  const cover = lerp(cave.cover[i]!, cave.cover[i + 1]!, sample - i)
+  const thick = Math.max(cave.roof * 0.5, seabed - pathTop, cover)
   return seabed - roofT * thick
 }
 
