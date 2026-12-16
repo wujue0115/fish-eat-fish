@@ -1,5 +1,6 @@
+import { moundFloor } from './mounds'
 import { hull } from './contact'
-import { getMapSeed, waterSpan } from './terrain'
+import { ancientSea, getMapSeed, waterSpan } from './terrain'
 import type { Fish } from './world'
 
 const water: [number, number] = [0, 0]
@@ -63,6 +64,15 @@ export function bodySpan(f: Fish, x: number, y: number, scale: number, out: [num
     const [floor, roof] = waterSpan(x + dx * scale, y + (low + high) * scale * 0.5, water)
     bottom = Math.max(bottom, floor - low * scale)
     if (roof < 0) top = Math.min(top, roof - high * scale)
+  }
+  // Narrow reef crowns can fall between columns. Probe the lowest point
+  // of each body circle too, without sampling the full terrain a second time.
+  if (player && ancientSea()) {
+    for (let j = 0; j < h.points.length; j += 3) {
+      const low = (h.points[j + 1]! - h.points[j + 2]!) * scale
+      const floor = moundFloor(x + h.points[j]! * scale, -Infinity)
+      bottom = Math.max(bottom, floor - low)
+    }
   }
   out[0] = bottom
   out[1] = top

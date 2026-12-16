@@ -1,3 +1,4 @@
+import { surveyRoutes } from './sim/ancientSurvey'
 import { regionAt, legacyOffsets, regions } from './sim/lostSea'
 import { fossils, type Passage } from './sim/fossils'
 import { coverLevel } from './sim/kelp'
@@ -257,9 +258,10 @@ export interface RunSave {
   home?: { x: number; y: number }
   /** 舊存檔：只記了水平方向探索過的格子，存成 [起, 迄, 起, 迄……] 的區段。 */
   explored?: number[]
-  /** 探索過的格子（含深度，見 explore.ts 的 cellKey），一樣存成區段。 */
+  surveyRoute?: keyof typeof surveyRoutes
   observations?: string[]
   ancientChallenges?: number[]
+  /** 探索過的格子（含深度，見 explore.ts 的 cellKey），一樣存成區段。 */
   lostSeaCells?: number[]
   visitedRegions?: number[]
   jurassicCells?: number[]
@@ -298,9 +300,13 @@ function packCells(cells: ReadonlySet<number>): number[] {
 }
 
 function unpackCells(ranges: readonly number[] | undefined, into: Set<number>): void {
-  if (!ranges) return
-  for (let i = 0; i + 1 < ranges.length; i += 2)
-    for (let c = ranges[i]!; c <= ranges[i + 1]! && c - ranges[i]! < 100000; c++) into.add(c)
+  if (!Array.isArray(ranges)) return
+  for (let i = 0; i + 1 < ranges.length; i += 2) {
+    const start = ranges[i]!,
+      end = ranges[i + 1]!
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || end < start) continue
+    for (let c = start; c <= end && c - start < 100000; c++) into.add(c)
+  }
 }
 
 /** 新的一局用的地圖種子。 */
@@ -625,11 +631,15 @@ export class Game {
     this.ancientExplored.clear()
     this.explored.clear()
     this.revealedAt.x = this.revealedAt.y = Infinity
-    this.world.survey.challenges.restore(save.ancientChallenges ?? [])
-    this.world.survey.restore(save.observations ?? [])
+    this.world.survey.challenges.restore(
+      Array.isArray(save.ancientChallenges) ? save.ancientChallenges : [],
+    )
+    this.world.survey.restore(Array.isArray(save.observations) ? save.observations : [])
     this.world.survey.visited.clear()
-    for (const id of save.visitedRegions ?? []) if (regions[id]) this.world.survey.visited.add(id)
-    if (save.lostSeaCells) unpackCells(save.lostSeaCells, this.ancientExplored)
+    if (Array.isArray(save.visitedRegions))
+      for (const id of save.visitedRegions)
+        if (Number.isInteger(id) && regions[id]) this.world.survey.visited.add(id)
+    if (Array.isArray(save.lostSeaCells)) unpackCells(save.lostSeaCells, this.ancientExplored)
     else {
       // Legacy maps all used x=0. Shift each set of cells to its new centre.
       const old = [save.ancientCells, save.devonianCells, save.jurassicCells, save.cretaceousCells]
@@ -658,11 +668,13 @@ export class Game {
       Number.isFinite(save.passage.x) &&
       Number.isFinite(save.passage.y)
     ) {
-      if (!save.lostSeaCells) {
+      if (!Array.isArray(save.lostSeaCells)) {
         const oldRegion = save.passage.stage ?? (save.passage.devonian ? 1 : 0)
         legacyShift = legacyOffsets[oldRegion] ?? 0
       }
       this.world.restorePassage(save.passage)
+      if (typeof save.surveyRoute === 'string' && Object.hasOwn(surveyRoutes, save.surveyRoute))
+        this.world.survey.route = save.surveyRoute
       this.renderer.resetWorld()
     }
     for (const id of save.relicsTaken ?? []) this.world.relicsTaken.add(id)
@@ -720,6 +732,7 @@ export class Game {
       perkStage: this.perkStage - (this.offer && this.offerLength > 0 ? 1 : 0),
       rerolls: this.rerolls,
       home: { x: SPAWN_POINT.x, y: SPAWN_POINT.y },
+      surveyRoute: this.world.trail.passage ? this.world.survey.route : undefined,
       observations: [...this.world.survey.completed],
       ancientChallenges: [...this.world.survey.challenges.cleared],
       lostSeaCells: packCells(this.ancientExplored),

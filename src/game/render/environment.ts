@@ -257,7 +257,16 @@ const ROCK_GAP = 1
 const weatherTmp = new THREE.Color()
 const FLASH_WATER = new THREE.Color(0xb8d4ff)
 
+interface LostProp {
+  kind: PropKind
+  transform: THREE.Matrix4
+  tint: THREE.Color
+  shadow: number
+}
+
 export class Environment {
+  private readonly lostCells = new Map<number, LostProp[]>()
+
   private readonly hemi = new THREE.HemisphereLight(0xdff6ff, 0x24405a, 1.3)
   private readonly sun = new THREE.DirectionalLight(0xffffff, 1.6)
   private readonly lamp = new THREE.PointLight(0xcfeeff, 0, 40, 0)
@@ -547,6 +556,7 @@ export class Environment {
    */
   /** 換了地圖：海床、造景、遠景都依新的地形重建。 */
   resetTerrain(): void {
+    this.lostCells.clear()
     this.giant.reset()
     this.opening = null
     this.sampleX = Infinity
@@ -738,18 +748,26 @@ export class Environment {
         k[patch.kind === 'branch' ? 'colony' : patch.kind]!.add(m, col.setHex(patch.color))
       }
     }
+    for (const id of this.lostCells.keys())
+      if (Math.abs(id - cell) > span) this.lostCells.delete(id)
     // Fill finite instance pools outwards from the camera.
     for (let offset = 0; offset <= span * 2; offset++) {
       const cx = cell + (offset % 2 === 0 ? offset / 2 : -(offset + 1) / 2)
       const r = (i: number) => hash2(cx, i, 500 + mapSalt())
       const x0 = (cx + 0.5) * CLUSTER
-      const c0 = column(x0, this.col)
-      const depth = -c0.seabed
-      const caveHere = c0.cave
-      const jitter = (i: number, w = 18) => x0 + (r(i) - 0.5) * w
-      const biome = biomeAt(x0)
-
       if (ancientSea()) {
+        // Replay only the visible window. Positions, normals and tint depend
+        // solely on the map and cell, but shadows use the current camera origin.
+        const cached = this.lostCells.get(cx)
+        if (cached) {
+          for (const { kind, transform, tint, shadow } of cached) {
+            kind.add(transform, tint)
+            shadows.stamp(transform.elements[12], transform.elements[14], shadow)
+          }
+          continue
+        }
+        const props: LostProp[] = []
+        this.lostCells.set(cx, props)
         lostGarden(x0, r, (piece, x, z, size, tint, rot) => {
           const model = k[piece]!
           const stone = piece === 'ledge' || piece === 'gravel'
@@ -758,18 +776,32 @@ export class Environment {
           if (y === null || y + model.mesh.geometry.boundingBox!.max.y * size > -1) return
           // Only sparse stone remains in the deep channel.
           if (!stone && y < -280 && piece !== 'fan') return
-          place(
-            model,
-            x,
-            back,
-            s.set(size, stone ? size * 0.54 : size, size * 0.74),
-            col.setHex(tint),
-            size * (stone ? 0.13 : 0.08),
-            rot,
+          if (
+            place(
+              model,
+              x,
+              back,
+              s.set(size, stone ? size * 0.54 : size, size * 0.74),
+              col.setHex(tint),
+              size * (stone ? 0.13 : 0.08),
+              rot,
+            )
           )
+            props.push({
+              kind: model,
+              transform: m.clone(),
+              tint: col.clone(),
+              shadow: size * (piece === 'ledge' ? 1.9 : 1.32),
+            })
         })
         continue
       }
+      const c0 = column(x0, this.col)
+      const depth = -c0.seabed
+      const caveHere = c0.cave
+      const jitter = (i: number, w = 18) => x0 + (r(i) - 0.5) * w
+      const biome = biomeAt(x0)
+
       garden(biome, x0, CLUSTER, r, (piece, x, z, size, color, rot) => {
         const stone = piece === 'ledge' || piece === 'gravel' || piece === 'rockMossy'
         const grass = piece === 'broadGrass' || piece === 'eelgrass' || piece === 'seagrass'
