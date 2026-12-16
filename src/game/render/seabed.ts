@@ -140,6 +140,7 @@ function floorMaterial(u: StyleUniforms, shadows: BedShadows): THREE.MeshToonMat
   const mat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: softGradient() })
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = u.uTime
+    shader.uniforms.uSun = u.uSun
     shader.uniforms.uBedShadow = { value: shadows.map }
     shader.uniforms.uBedLeft = shadows.left
     shader.vertexShader = shader.vertexShader
@@ -161,16 +162,17 @@ function floorMaterial(u: StyleUniforms, shadows: BedShadows): THREE.MeshToonMat
         '#include <common>',
         `#include <common>
         uniform float uTime;
+        uniform float uSun;
         uniform float uBedLeft;
         uniform sampler2D uBedShadow;
         varying float vLit;
         varying vec3 vWPos;
-        // 兩層慢慢漂移的柔和光斑，只留下亮的部分，沒有銳利的線條
-        float dapple(vec2 p) {
-          float t = uTime * 0.25;
-          float a = sin(p.x * 0.21 + t) * sin(p.y * 0.27 - t * 0.8);
-          float b = sin(p.x * 0.13 - p.y * 0.09 - t * 0.6) * sin(p.y * 0.17 + t * 0.5);
-          return smoothstep(0.15, 0.9, a * 0.6 + b * 0.6 + 0.2);
+        // 只取兩組緩慢波動重疊的亮區，避免等高線連成網格。
+        float dapple(vec2 p, float warp) {
+          float t = uTime * 0.24;
+          float a = sin(p.x * 0.83 + p.y * 0.42 + warp * 0.65 + t);
+          float b = sin(p.y * 1.17 - p.x * 0.36 - warp * 0.51 - t * 0.73);
+          return smoothstep(0.34, 1.0, 0.52 * a + 0.48 * b);
         }`,
       )
       .replace(
@@ -185,13 +187,11 @@ function floorMaterial(u: StyleUniforms, shadows: BedShadows): THREE.MeshToonMat
         diffuseColor.rgb *= 1.0+vLit*shoal*(0.043*ripples+0.058*drift-0.14-0.29*smoothstep(0.,9.,vWPos.z));
         diffuseColor.rgb *= mix(vec3(1.),vec3(0.22,0.55,0.61),farBed*shoal);
         diffuseColor.rgb *= mix(vec3(1.),vec3(0.23,0.38,0.44),contact);
-        `,
-      )
-      .replace(
-        '#include <emissivemap_fragment>',
-        `#include <emissivemap_fragment>
-        float cFade = vLit * (1.0 - smoothstep(5.0, 70.0, -vWPos.y));
-        if (cFade > 0.01) totalEmissiveRadiance += vec3(0.75, 0.92, 1.0) * dapple(vWPos.xz) * cFade * 0.12;`,
+        float cFade = uSun * vLit * (1.0-contact) * (1.0-farBed) * (1.0 - smoothstep(5.0, 70.0, -vWPos.y));
+        if (cFade > 0.01) {
+          float patchLight = dapple(vWPos.xz, drift) * cFade;
+          diffuseColor.rgb *= 1.0 + vec3(0.23, 0.22, 0.16) * patchLight;
+        }`,
       )
       .replace(
         '#include <fog_fragment>',

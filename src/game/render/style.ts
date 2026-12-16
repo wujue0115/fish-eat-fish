@@ -7,6 +7,7 @@ import * as THREE from 'three'
 export interface StyleUniforms {
   uTime: { value: number }
   uDeep: { value: number }
+  uSun: { value: number }
 }
 
 let gradient: THREE.DataTexture | null = null
@@ -52,13 +53,21 @@ export function haloTexture(): THREE.Texture {
 
 /** 從海面斜射下來的光束：左右柔邊、往下漸淡。 */
 export function rayTexture(): THREE.Texture {
-  return canvasTexture(32, 128, (ctx) => {
-    const img = ctx.createImageData(32, 128)
+  return canvasTexture(128, 128, (ctx) => {
+    const img = ctx.createImageData(128, 128)
     for (let y = 0; y < 128; y++) {
-      for (let x = 0; x < 32; x++) {
-        const u = (x - 15.5) / 16
-        const a = Math.exp(-u * u * 5) * Math.pow(1 - y / 128, 1.5) * Math.min(1, y / 10)
-        const i = (y * 32 + x) * 4
+      for (let x = 0; x < 128; x++) {
+        const v = y / 128
+        const u = (x - 63.5) / (42 + 26 * v)
+        // 將細光絲預烘在同一張透明貼圖，遠端逐漸散開。
+        const strand = (center: number, k: number) => Math.exp(-k * (u - center) ** 2)
+        const light =
+          0.36 * strand(0, 3) +
+          0.64 * strand(-0.32, 95) +
+          0.84 * strand(0.06, 48) +
+          0.48 * strand(0.46, 185)
+        const a = Math.min(1, light) * (1 - v) ** 1.45 * Math.min(1, y / 4)
+        const i = (y * 128 + x) * 4
         img.data[i] = img.data[i + 1] = img.data[i + 2] = 255
         img.data[i + 3] = Math.round(a * 255)
       }
@@ -466,7 +475,7 @@ export function softPlantMaterial(
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), vTip*0.72);`,
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0,0.94,0.73), vTip*0.46);`,
       )
       .replace(
         '#include <emissivemap_fragment>',

@@ -123,7 +123,7 @@ const RAY_COUNT = 7
 const CLUSTER = 28
 const PROP_RANGE = 230
 
-const CORAL_COLORS = [0xe56a51, 0xf18e58, 0xc36956, 0xe7a369, 0x639b94, 0xcb5740].map(
+const CORAL_COLORS = [0xf65e59, 0xff9743, 0xd886af, 0xffbf51, 0x53b8ad, 0xca604a].map(
   (h) => new THREE.Color(h),
 )
 const MUTED_CORAL = [0xc98b6b, 0x8c7aa8, 0x9a6f7f].map((h) => new THREE.Color(h))
@@ -483,7 +483,7 @@ export class Environment {
     const strength = (1 - smoothstep(20, 130 * Math.min(1.6, boost), depth)) * (1 - cave) * boost
     this.rays.visible = strength > 0.01
     if (!this.rays.visible) return
-    ;(this.rays.material as THREE.MeshBasicMaterial).opacity = 0.052 * strength
+    ;(this.rays.material as THREE.MeshBasicMaterial).opacity = 0.115 * strength
     const m = new THREE.Matrix4()
     const q = new THREE.Quaternion()
     const e = new THREE.Euler()
@@ -499,7 +499,7 @@ export class Environment {
       const x = (cell + hash2(cell, 0, 301)) * spacing
       const z = lerp(-22, -6, hash2(cell, 0, 302))
       const w = (5 + hash2(cell, 0, 303) * 10) * (1 + Math.sin(t * 0.4 + cell) * 0.25)
-      q.setFromEuler(e.set(0, 0, 0.32 + Math.sin(t * 0.15 + cell * 1.7) * 0.05))
+      q.setFromEuler(e.set(0, 0, -0.28 + Math.sin(t * 0.15 + cell * 1.7) * 0.05))
       m.compose(p.set(x, 0, z), q, sc.set(w, 80 + hash2(cell, 0, 304) * 60, 1))
       this.rays.setMatrixAt(i, m)
     }
@@ -685,7 +685,7 @@ export class Environment {
           const cold = biome === 'coldcoral'
           const h = size * (biome === 'rocky' ? 1.15 : 0.69 + r(2005) * 0.54)
           shadows.stamp(x, z, size * 2.35)
-          placeAt(k.ledge!, x, y - 0.25, z, s.set(size, h, size * 0.68), col.setHex(0x8cb3bf))
+          placeAt(k.ledge!, x, y - 0.25, z, s.set(size, h, size * 0.68), col.setHex(0x668fa2))
           // 大岩座兩側以不同高度的階地收尾，枝珊瑚和海扇長在受光的岩肩。
           for (let step = 0; step < 3; step++) {
             const side = step === 1 ? 1 : -1
@@ -702,7 +702,7 @@ export class Environment {
               base - rise * 0.12,
               sz,
               s.set(width, rise, width * 0.78),
-              col.setHex(step === 2 ? 0x94bac4 : 0xadc9cd),
+              col.setHex(step === 2 ? 0x7099a4 : 0x92bfc1),
               r(2230 + step) * 6,
             )
             shadows.stamp(sx, sz, width * 2)
@@ -1000,11 +1000,18 @@ export class Environment {
                   : 0
                 : 0
         for (let i = 0; i < coralN; i++) {
-          const x = jitter(60 + i, 22)
-          const z = lerp(-14, -2, r(70 + i))
+          // 每三株共用礁叢中心，主株靠後，兩側小株各自取地面高度。
+          const slot = i % 3
+          const group = i - slot
+          const reef = biome === 'reef'
+          const side = slot === 0 ? 0 : slot === 1 ? -1 : 1
+          const x = jitter(60 + group, 22) + side * (1.35 + r(3150 + i) * 0.85)
+          const z = reef
+            ? lerp(-10, -4, r(70 + group)) + Math.abs(side) * (0.8 + r(3170 + i))
+            : lerp(-14, -2, r(70 + i))
           const t = r(80 + i)
-          const color = pick(CORAL_COLORS, r(90 + i))
-          const sc = 0.9 + r(100 + i) * 1.2
+          const color = pick(CORAL_COLORS, r(90 + (slot === 1 ? group : i)))
+          const sc = reef ? (slot === 0 ? 1.7 : 0.84) + r(100 + i) * 0.88 : 0.9 + r(100 + i) * 1.2
           const kind = t < 0.3 ? k.branch! : t < 0.5 ? k.table! : t < 0.75 ? k.brain! : k.pillar!
           place(kind, x, z, s.setScalar(sc), color, 0.05, r(110 + i) * 6.28)
         }
@@ -1926,6 +1933,7 @@ export class Environment {
     this.clams.update(focus.x, dt)
     this.springs.update(focus.x, dt, dist)
     this.hoards.update(focus.x, dt)
+    this.u.uSun.value = (1 - Math.max(cave, night)) * (1 - weather.cloud * 0.8)
     this.updateRays(
       focus,
       depth,

@@ -123,7 +123,10 @@ function rockMaterial(): THREE.MeshToonMaterial {
         vec3 rp = vRockPos;
         float rn = rockNoise(vec2(rp.x * 0.15 + rp.z * 0.1, rp.y * 0.2)) * 0.65
           + rockNoise(vec2(rp.x * 0.6, rp.y * 0.7 + rp.z * 0.3)) * 0.35;
-        diffuseColor.rgb *= 0.62 + clamp(rn, 0.0, 1.0) * 0.76;`,
+        float shelf = smoothstep(0.3,0.74,rn);
+        float shallow = 1.0 - smoothstep(55.,155.,-rp.y);
+        vec3 reef = mix(vec3(0.38,0.62,0.78),vec3(1.04,1.24,1.18),shelf);
+        diffuseColor.rgb *= mix(vec3(0.62 + rn * 0.76),reef,shallow);`,
       )
   }
   mat.customProgramCacheKey = () => 'geo-rock'

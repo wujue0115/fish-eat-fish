@@ -2,6 +2,7 @@ import { bonusSize, habitatFactor } from './sim/growth'
 import { Sfx, type EerieKind, type MoodName } from './audio'
 import type { ItemKind } from './sim/items'
 import { Controls } from './input/controls'
+import { MobileFrames } from './mobileFrames'
 import { GameRenderer } from './render/renderer'
 import { clamp } from './sim/math'
 import { PLAYER_SPECIES, realLength, SPECIES } from './sim/species'
@@ -429,6 +430,7 @@ export class Game {
 
   private active = false
   private raf = 0
+  private readonly mobile?: MobileFrames
   private last = 0
   private acc = 0
   /** 已經收進圖鑑（吃過）的魚種。 */
@@ -509,6 +511,7 @@ export class Game {
     mapSeed = randomMapSeed(),
   ) {
     setMapSeed(mapSeed)
+    if (lowPower) this.mobile = new MobileFrames()
     this.renderer = new GameRenderer(canvas, lowPower)
     this.controls = new Controls(canvas)
     this.world.addPlayer(LOCAL_ID)
@@ -841,6 +844,10 @@ export class Game {
 
   private readonly frame = (now: number): void => {
     this.raf = requestAnimationFrame(this.frame)
+    if (this.mobile) {
+      if (document.hidden || !this.mobile.due(now, this.active, this.paused)) return
+      if (this.mobile.sample(now)) this.renderer.setMobileRatio(this.mobile.pixelRatio)
+    }
     const dt = this.last ? Math.min(0.1, (now - this.last) / 1000) : STEP
     this.last = now
     if (dt > 0) this.fps += (1 / dt - this.fps) * 0.05

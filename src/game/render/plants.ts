@@ -213,8 +213,9 @@ function ribbon(len: number, width: number, bend: number, twist: number, phase: 
     const cx = Math.sin(t * 3 + phase) * 0.12 * len * t + bend * t * t * len
     const w = width * Math.pow(Math.sin(Math.PI * (0.06 + 0.94 * t)), 0.6) * (1 - t * 0.25)
     const tw = Math.sin(t * 4 + phase) * twist
-    const dx = w * Math.cos(tw)
-    const dz = w * Math.sin(tw)
+    const edge = w * (1 + 0.105 * Math.sin(17 * t + phase))
+    const dx = edge * Math.cos(tw)
+    const dz = edge * Math.sin(tw)
     pos.push(cx - dx, t * len, -dz, cx + dx, t * len, dz)
     if (i < seg) {
       const a = i * 2

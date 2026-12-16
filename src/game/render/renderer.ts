@@ -204,7 +204,11 @@ export class GameRenderer {
   private trawler = new TrawlerView(this.scene)
   private whale = SPECIES.findIndex((s) => s.key === 'blue-whale')
   readonly camera = new THREE.PerspectiveCamera(BASE_FOV, 1, 0.15, 700)
-  private readonly uniforms: StyleUniforms = { uTime: { value: 0 }, uDeep: { value: 0 } }
+  private readonly uniforms: StyleUniforms = {
+    uTime: { value: 0 },
+    uDeep: { value: 0 },
+    uSun: { value: 0 },
+  }
   private readonly env: Environment
   /** 每個物種的模型：第一次出現時才建立，三百多種不必一開始全部建好。 */
   private readonly meshes: (SpeciesMesh | undefined)[] = []
@@ -254,9 +258,9 @@ export class GameRenderer {
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: !lowPower,
-      powerPreference: 'high-performance',
+      powerPreference: lowPower ? 'low-power' : 'high-performance',
     })
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, lowPower ? 1.5 : 2))
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, lowPower ? 1.25 : 2))
     this.scene.background = new THREE.Color(0x1f6f9e)
     this.scene.fog = new THREE.Fog(0x1f6f9e, 30, 200)
     this.outline = new FishOutlinePass(lowPower)
@@ -387,10 +391,21 @@ export class GameRenderer {
     this.camReady = false
   }
 
-  resize(width: number, height: number): void {
-    this.renderer.setSize(width, height, false)
+  setMobileRatio(limit: number): void {
+    const ratio = Math.min(window.devicePixelRatio, limit)
+    if (ratio === this.renderer.getPixelRatio()) return
+    this.renderer.setPixelRatio(ratio)
+    this.syncOutline()
+  }
+
+  private syncOutline(): void {
     this.renderer.getDrawingBufferSize(this.drawSize)
     this.outline.setSize(this.drawSize.x, this.drawSize.y, 2.5 * this.renderer.getPixelRatio())
+  }
+
+  resize(width: number, height: number): void {
+    this.renderer.setSize(width, height, false)
+    this.syncOutline()
     this.camera.aspect = width / Math.max(1, height)
     this.camera.updateProjectionMatrix()
   }
