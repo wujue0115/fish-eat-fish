@@ -1,3 +1,4 @@
+import { Benthic } from './fauna/Benthic'
 import { PolarCaves } from './fauna/PolarCaves'
 import { Abyss } from './fauna/Abyss'
 import { REEF_HUNTERS } from './fauna/reefHunters'
@@ -461,6 +462,7 @@ export const SPECIES: readonly Species[] = [
   ...REEF_HUNTERS,
   ...Abyss,
   ...PolarCaves,
+  ...Benthic,
 ].map(define)
 
 export function hasTrait(sp: Species, t: Trait): boolean {
