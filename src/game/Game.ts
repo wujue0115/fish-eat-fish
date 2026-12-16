@@ -630,6 +630,7 @@ export class Game {
     f.x = f.px = save.x
     f.y = f.py = save.y
     f.size = save.size
+    this.world.fitSavedPosition(f)
     f.hp = Math.max(0.2, save.hp)
     f.shield = SPAWN_SHIELD
     const ps = this.world.players.get(LOCAL_ID)

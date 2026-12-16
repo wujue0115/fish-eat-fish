@@ -221,13 +221,13 @@ function buildFloor(x0: number): THREE.BufferGeometry {
   const caveFlag = new Uint8Array(count)
   const col: Column = newColumn()
   /** 這一欄是新洞窟的洞口（遊玩平面附近的海床降到洞底）。 */
-  const beds: (THREE.Color | undefined)[] = []
+  const beds: Biome[] = []
   const mouth: boolean[] = []
   for (let i = 0; i <= nx; i++) {
     const x = x0 + i * STEP
     column(x, col)
     if (wreckAt(x)) col.cave = false
-    beds.push(sediment[biomeAt(x)])
+    beds.push(biomeAt(x))
     mouth.push(geoMouthFloor(x) !== null)
     const roof = hasRoof(col)
     const wall = col.cave ? caveBackZ(x) : 0
@@ -280,8 +280,17 @@ function buildFloor(x0: number): THREE.BufferGeometry {
     const patch = fbm2(x * 0.035, z * 0.05, 3, 93)
     c.lerp(SAND_DARK, smoothstep(-0.1, 0.5, patch) * 0.45 * (1 - smoothstep(70, 200, d)))
     c.multiplyScalar(0.97 + Math.sin(x * 0.6 + fbm2(x * 0.05, z * 0.05, 2, 91) * 6) * 0.03)
-    const bed = beds[Math.floor(k / nz)]
+    const biome = beds[Math.floor(k / nz)]!
+    const bed = sediment[biome]
     if (bed) c.lerp(bed, 0.56 + patch * 0.2)
+    // 頂點色隨坡面露出基岩，礁間平坦處仍看得到淺砂。只在建立區塊時計算。
+    if (biome === 'reef' || biome === 'kelp' || biome === 'rocky') {
+      const exposure = smoothstep(0.99, 0.82, ny) * 0.68 + smoothstep(0.03, 0.55, patch) * 0.28
+      c.lerp(
+        r.setHex(biome === 'kelp' ? 0x475f4d : biome === 'reef' ? 0x597f80 : 0x385669),
+        exposure,
+      )
+    }
     // 紅樹林是深色的泥灘
     c.lerp(MANGROVE_MUD, smoothstep(0.1, 0.6, mangroveAt(x)) * (1 - smoothstep(40, 90, d)))
     // 陡坡露出岩石

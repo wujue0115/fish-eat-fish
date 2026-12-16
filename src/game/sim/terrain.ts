@@ -1,3 +1,4 @@
+import { bedRelief, caveDepth } from './relief'
 import {
   geoCaveBiome,
   geoCaveDarkness,
@@ -28,6 +29,7 @@ export function getMapSeed(): number {
 export function setMapSeed(seed: number): void {
   if (seed === mapSeed) return
   mapSeed = seed
+  reliefKeys.fill(NaN)
   caveCache.clear()
   wreckCache.clear()
 }
@@ -86,11 +88,40 @@ export function seabedY(x: number): number {
   const len = w.x1 - w.x0
   const line = lerp(w.k0, w.k1, clamp01((x - w.x0) / len)) + 1
   const out = Math.max(w.x0 - x, x - w.x1, 0)
-  return lerp(base, line, smoothstep(WRECK_BED, 0, out))
+  // 船身外側沖刷，龍骨支撐線維持平直。
+  const edge = out / WRECK_BED
+  const scour = 1.15 * smoothstep(0, 0.35, edge) * (1 - smoothstep(0.35, 1, edge))
+  return lerp(base, line, smoothstep(WRECK_BED, 0, out)) - scour
 }
 
 /** 沒有沉船整平之前的海床（洞窟、沉船的位置都用它來決定，免得互相牽動）。 */
 function baseSeabed(x: number): number {
+  const base = regionalBed(x)
+  const u = x / RELIEF_STEP
+  const i = Math.floor(u)
+  const relief = lerp(reliefAt(i), reliefAt(i + 1), u - i)
+  return base + relief * smoothstep(12, 50, Math.abs(x)) * smoothstep(6, 14, -base)
+}
+
+// 用原始深度選剖面，避免生態域與修形後的高度互相呼叫。
+// 線性內插讓交界連續，碰撞與模型共用取樣。快取只儲存地圖種子決定的數值。
+const RELIEF_STEP = 5
+// 固定大小，長距離游動時逐格覆寫，不整批清空。
+const reliefKeys = new Float64Array(4096).fill(NaN)
+const reliefValues = new Float32Array(reliefKeys.length)
+function reliefAt(i: number): number {
+  const slot = i & (reliefKeys.length - 1)
+  if (reliefKeys[slot] === i) return reliefValues[slot]!
+  const x = i * RELIEF_STEP
+  const biome = biomeFor(x, -regionalBed(x))
+  const span = biome === 'slope' || biome === 'hadal' ? 68 : 26
+  const offset = bedRelief(biome, valueNoise2(x / span, 0, 931), valueNoise2(x / 8, 0, 932))
+  reliefKeys[slot] = i
+  reliefValues[slot] = offset
+  return reliefValues[slot]!
+}
+
+function regionalBed(x: number): number {
   const t = deepness(x)
   // 離出生點越遠，深海平原越深
   const far = smoothstep(3500, 14000, Math.abs(x))
@@ -102,7 +133,15 @@ function baseSeabed(x: number): number {
   const hills =
     fbm2(x * 0.006, 1.7, 4, 23) * lerp(shelf * 0.3, 60 + far * 90, t) * (1 - mangrove * 0.6)
   const ripples = valueNoise2(x * 0.08, 2.3, 37) * 0.8
-  return base + hills + ripples - trench(x, far) * smoothstep(0.55, 0.85, t) - blueHoleHere(x)
+  // 沉積覆蓋深海盆底的小丘，保留陸坡、海溝與局部火山岩起伏。
+  const sediment = smoothstep(0.82, 1, t)
+  return (
+    base +
+    hills * (1 - sediment * 0.9) +
+    ripples * (1 - sediment * 0.75) -
+    trench(x, far) * smoothstep(0.55, 0.85, t) -
+    blueHoleHere(x)
+  )
 }
 
 /** 0 是淺海陸棚、1 是深海：斜坡要拉得夠長（坡度約 15°），太陡的話鏡頭前方整片都是坡面。 */
@@ -138,7 +177,10 @@ function blueHoleIn(c: number): { x: number; floor: number; r: number; depth: nu
 function blueHole(x: number): number {
   const h = blueHoleIn(Math.floor(x / BLUE_HOLE_CELL))
   if (!h) return 0
-  return (1 - smoothstep(h.floor, h.r, Math.abs(x - h.x))) * h.depth
+  const wall = smoothstep(h.floor, h.r, Math.abs(x - h.x))
+  // 井壁溶蝕平台，井底與外緣維持原高度。
+  const ledge = smoothstep(0.28, 0.5, wall) * (1 - smoothstep(0.5, 0.9, wall))
+  return (1 - wall) * h.depth - ledge * 3
 }
 
 /** x 是不是在藍洞裡。 */
@@ -174,7 +216,11 @@ function trench(x: number, far: number): number {
   const center = (c + 0.25 + hash2(c, 0, 702) * 0.5) * TRENCH_CELL
   const depth = (250 + hash2(c, 0, 703) * 150) * (1 + far * 9)
   const width = 220 + far * 700
-  return (1 - smoothstep(0, width, Math.abs(x - center))) * depth
+  // 海溝兩端在格子內收平，避免隔壁沒有海溝時出現數百公尺斷面。
+  const room = x < center ? center - c * TRENCH_CELL : (c + 1) * TRENCH_CELL - center
+  const d = (x - center) / Math.min(room, width)
+  // 谷底沉積帶與不對稱的兩側坡面
+  return (1 - smoothstep(0.045, d < 0 ? 0.92 : 1, Math.abs(d))) * depth
 }
 
 /** 某個 x 的地形剖面：外側海床，以及（若有洞窟）洞窟的地板與天花板。 */
@@ -557,7 +603,8 @@ export function column(x: number, out: Column = sharedColumn): Column {
     (shaftFloor - shaftCeil) * roofT -
     // 分岔處洞道往下加深：岩島本身，再加上底下那條窄縫
     fk.k * (fk.thick + fk.low) +
-    valueNoise2(x * 0.12, cave.seed, 613) * 0.5 * open * (cave.theme === 'lava' ? 0.2 : 1)
+    valueNoise2(x * 0.12, cave.seed, 613) * 0.5 * open * (cave.theme === 'lava' ? 0.2 : 1) -
+    caveDepth(cave.theme, wob) * roofT * (1 - fk.k)
   // 岩島：上面還是原本的隧道，下面是一條只有幾公尺高的窄縫（大魚鑽不進去），
   // 窄縫入口比較寬，像漏斗一樣慢慢收窄
   out.isle = fk.t > 0.4

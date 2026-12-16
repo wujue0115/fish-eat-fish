@@ -2472,6 +2472,17 @@ export class World {
     this.relocate(f, Math.PI / 2, 80)
   }
 
+  /** 舊存檔的位置可能已被新礁體覆蓋。優先沿原位置垂直調整，保留水面跳躍。 */
+  fitSavedPosition(f: Fish): void {
+    if (f.y >= 0) return
+    const where = this.fits(f.size, f.x, f.y)
+    if (where === 0) {
+      this.relocate(f, Math.PI / 2, 80)
+      return
+    }
+    f.y = f.py = where === 1 ? Math.max(span[0], f.y) : clamp(f.y, span[0], span[1])
+  }
+
   /** 由近而遠一圈一圈找放得下又游得動的水，同一圈從 angle 方向開始找；找到就搬過去。 */
   private relocate(f: Fish, angle: number, maxR: number): boolean {
     for (let r = 1; r <= maxR; r += 1) {

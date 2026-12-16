@@ -72,12 +72,12 @@ const OUTCROP_CHANCE: Partial<Record<Biome, number>> = {
   kelp: 0.6,
   wreck: 0.3,
   meadow: 0.25,
-  sand: 0.2,
+  sand: 0.06,
   ice: 0.5,
   slope: 0.35,
   sponge: 0.4,
   coldcoral: 0.5,
-  plain: 0.2,
+  plain: 0.04,
   vents: 0.35,
   seep: 0.25,
   hadal: 0.1,
@@ -109,6 +109,33 @@ export function outcropInCell(c: number): Outcrop | null {
   return out
 }
 
+function outcropShape(biome: Biome, r: number, shallow: boolean): OutcropKind {
+  switch (biome) {
+    case 'reef':
+      return r < 0.74 ? 'bommie' : 'ridge'
+    case 'rocky':
+      return r < 0.68 ? 'ridge' : 'pinnacle'
+    case 'ice':
+      return r < 0.8 ? 'ridge' : 'pinnacle'
+    case 'kelp':
+      return r < 0.62 ? 'ridge' : 'bommie'
+    case 'sand':
+    case 'meadow':
+    case 'seep':
+    case 'plain':
+      return 'ridge'
+    case 'coldcoral':
+      return r < 0.82 ? 'knoll' : 'ridge'
+    case 'vents':
+      return r < 0.8 ? 'pinnacle' : 'knoll'
+    case 'sponge':
+    case 'slope':
+      return r < 0.65 ? 'ridge' : 'knoll'
+    default:
+      return shallow ? (r < 0.6 ? 'bommie' : 'ridge') : r < 0.65 ? 'knoll' : 'pinnacle'
+  }
+}
+
 function makeOutcrop(c: number): Outcrop | null {
   const h = (k: number) => terrainHash(c, k, 910)
   const x = (c + 0.25 + h(0) * 0.5) * OUTCROP_CELL
@@ -118,15 +145,7 @@ function makeOutcrop(c: number): Outcrop | null {
   const depth = -bareSeabedY(x)
   const shallow = depth < 150
   const r = h(2)
-  const kind: OutcropKind = shallow
-    ? r < 0.6
-      ? 'bommie'
-      : r < 0.9
-        ? 'ridge'
-        : 'pinnacle'
-    : r < 0.65
-      ? 'knoll'
-      : 'pinnacle'
+  const kind = outcropShape(biome, r, shallow)
   let w: number
   let tall: number
   switch (kind) {
@@ -136,7 +155,10 @@ function makeOutcrop(c: number): Outcrop | null {
       break
     case 'ridge':
       w = 15 + h(3) * 15
-      tall = 3 + h(4) * 6
+      tall =
+        biome === 'meadow' || biome === 'sand' || biome === 'plain'
+          ? 2.6 + h(4) * 1.3
+          : 3 + h(4) * 6
       break
     case 'pinnacle':
       w = 5 + h(3) * 5
@@ -600,9 +622,7 @@ function forks(
   add: (n: Omit<CaveNode, 'id'>) => CaveNode,
 ): void {
   // 從洞窟之間、洞口進來的通道分岔（死路那幾條太短，不分）
-  const between = sys.edges.filter(
-    (e) => sys.nodes[e.b]!.kind === 'room' && e.to - e.from > 12,
-  )
+  const between = sys.edges.filter((e) => sys.nodes[e.b]!.kind === 'room' && e.to - e.from > 12)
   const doors = sys.nodes.filter((n) => n.kind === 'entrance')
   if (!between.length) return
   const nForks = 4 + Math.floor(h(240) * 5)
@@ -612,7 +632,8 @@ function forks(
     // 分岔點在通道中間那一段，要在洞窟外面（在洞窟裡分岔就不算岔路了）
     let seg: Seg | null = null
     for (let t = 0; t < 6 && !seg; t++) {
-      const cand = sys.segs[Math.floor(lerp(edge.from, edge.to, 0.25 + ((hk(1) + t * 0.29) % 1) * 0.5))]!
+      const cand =
+        sys.segs[Math.floor(lerp(edge.from, edge.to, 0.25 + ((hk(1) + t * 0.29) % 1) * 0.5))]!
       const inRoom = rooms.some(
         (r) => ((cand.bx - r.x) / r.room!.rx) ** 2 + ((cand.by - r.y) / r.room!.ry) ** 2 < 1.7,
       )
@@ -1199,11 +1220,7 @@ export function geoSpan(x: number, y: number, out: [number, number]): boolean {
     pickSpan(i, y, spanA)
     pickSpan(i + 1, y, spanB)
     const same = spanA[0] < spanB[1] && spanB[0] < spanA[1]
-    if (
-      same &&
-      Math.abs(spanA[0] - spanB[0]) <= 1.5 &&
-      Math.abs(spanA[1] - spanB[1]) <= 1.5
-    ) {
+    if (same && Math.abs(spanA[0] - spanB[0]) <= 1.5 && Math.abs(spanA[1] - spanB[1]) <= 1.5) {
       out[0] = lerp(spanA[0], spanB[0], w)
       out[1] = lerp(spanA[1], spanB[1], w)
       return true

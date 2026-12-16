@@ -902,11 +902,21 @@ export class Environment {
               : biome === 'rocky'
                 ? 2
                 : 0
+        // 前排大型海帶與林下岩石共用錨點，遠排錯開留下水道。
+        const bankX = (j: number, count: number) =>
+          x0 + (j - (count - 1) / 2) * 8 + (r(2400 + j) - 0.5) * 5
+        const bankScale = (j: number) => 0.72 + r(2410 + j) * (biome === 'kelp' ? 2 : 1.3)
         // 海草林：依可用水深挑高度
         for (let i = 0; i < kelpN; i++) {
           if (biome !== 'kelp' && r(1) > 0.5) break
-          const x = jitter(10 + i, 24)
-          const z = i % 4 === 0 ? -5 - r(20 + i) * 2 : lerp(-32, -12, r(20 + i))
+          const nearRock = biome === 'kelp' && i % 4 === 0 && i < 12
+          const j = i / 4
+          const x = nearRock ? bankX(j, 3) : jitter(10 + i, 24)
+          const z = nearRock
+            ? Math.min(-5, -3.4 - bankScale(j))
+            : i % 4 === 0
+              ? -5 - r(20 + i) * 2
+              : lerp(-32, -12, r(20 + i))
           const room = -backdropFloorY(x, z) - 2
           const sc = 0.76 + r(30 + i) * 0.49
           const t = r(40 + i)
@@ -933,8 +943,8 @@ export class Environment {
         if (biome === 'kelp' || biome === 'meadow' || biome === 'reef' || biome === 'mangrove') {
           const count = biome === 'kelp' ? 3 : biome === 'reef' ? 2 : 1
           for (let j = 0; j < count; j++) {
-            const ax = x0 + (j - (count - 1) / 2) * 8 + (r(2400 + j) - 0.5) * 5
-            const sc = 0.72 + r(2410 + j) * (biome === 'kelp' ? 2 : 1.3)
+            const ax = bankX(j, count)
+            const sc = bankScale(j)
             const z = -2.7 - sc
             if (biome === 'mangrove') {
               for (let n = 0; n < 4; n++) {
