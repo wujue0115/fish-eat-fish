@@ -42,3 +42,21 @@ describe('物種資料', () => {
     expect(broken).toEqual([])
   })
 })
+
+it('擴充物種保留既有圖鑑編號，冰洞與海溝都有可生成的居民', () => {
+  expect(SPECIES[618]?.key).toBe('berardius-bairdii')
+  expect(SPECIES[678]?.key).toBe('pagothenia-borchgrevinki')
+  expect(SPECIES[723]?.key).toBe('bythograea-thermydron')
+  expect(SPECIES[768]?.key).toBe('sebastes-atrovirens')
+  const additions = SPECIES.slice(618, 818)
+  expect(additions).toHaveLength(200)
+  expect(additions.every((sp) => sp.spawnWeight > 0 && sp.biomes?.length)).toBe(true)
+  expect(
+    additions.filter((sp) => sp.habitat === 'cave' && sp.biomes?.includes('icecave')).length,
+  ).toBeGreaterThanOrEqual(10)
+  expect(
+    additions.filter(
+      (sp) => sp.biomes?.includes('hadal') && sp.minDepth <= 3500 && sp.maxDepth >= 3500,
+    ).length,
+  ).toBeGreaterThanOrEqual(10)
+})
