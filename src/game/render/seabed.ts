@@ -1,9 +1,11 @@
+import { regionBlend, regionWidth } from '../sim/lostSea'
 import { moundFloor } from '../sim/mounds'
 import { ROCK_POSITION, STONE_LAYERS } from './caveStone'
 import * as THREE from 'three'
 import { SOLID_LAYER } from './outlinePass'
 import { mulberry32, fbm2, smoothstep, valueNoise2 } from '../sim/math'
 import {
+  ancientSea,
   backdropFloorY,
   biomeAt,
   type Biome,
@@ -69,6 +71,7 @@ const sediment: Partial<Record<Biome, THREE.Color>> = {
   bluehole: new THREE.Color(0x214461),
 }
 
+const lostBeds = [0xf0d69b, 0x738979, 0x719eb1, 0x414f73].map((c) => new THREE.Color(c))
 const SAND = new THREE.Color(0xe9d6a6)
 const SAND_DARK = new THREE.Color(0xc9b383)
 const MUD = new THREE.Color(0x6f8a96)
@@ -272,6 +275,7 @@ function buildFloor(x0: number): THREE.BufferGeometry {
   const caveFlag = new Uint8Array(count)
   const col: Column = newColumn()
   /** 這一欄是新洞窟的洞口（遊玩平面附近的海床降到洞底）。 */
+  const lost = ancientSea()
   const beds: Biome[] = []
   const mouth: boolean[] = []
   for (let i = 0; i <= nx; i++) {
@@ -332,18 +336,26 @@ function buildFloor(x0: number): THREE.BufferGeometry {
     c.lerp(SAND_DARK, smoothstep(-0.1, 0.5, patch) * 0.45 * (1 - smoothstep(70, 200, d)))
     c.multiplyScalar(0.97 + Math.sin(x * 0.6 + fbm2(x * 0.05, z * 0.05, 2, 91) * 6) * 0.03)
     const biome = beds[Math.floor(k / nz)]!
-    const bed = sediment[biome]
-    if (bed) c.lerp(bed, 0.56 + patch * 0.2)
-    // 頂點色隨坡面露出基岩，礁間平坦處仍看得到淺砂。只在建立區塊時計算。
-    if (biome === 'reef' || biome === 'kelp' || biome === 'rocky') {
-      const exposure = smoothstep(0.99, 0.82, ny) * 0.68 + smoothstep(0.03, 0.55, patch) * 0.28
-      c.lerp(
-        r.setHex(biome === 'kelp' ? 0x475f4d : biome === 'reef' ? 0x597f80 : 0x385669),
-        exposure,
-      )
+    if (lost) {
+      const bank = Math.floor(x / regionWidth)
+      const t = regionBlend(x)
+      r.lerpColors(lostBeds[bank & 3]!, lostBeds[(bank + 1) & 3]!, t)
+      c.lerp(r, (0.68 + patch * 0.18) * (1 - smoothstep(210, 520, d)))
+      c.lerp(rockColor(d, r), smoothstep(0.97, 0.78, ny) * 0.55)
+    } else {
+      const bed = sediment[biome]
+      if (bed) c.lerp(bed, 0.56 + patch * 0.2)
+      // 頂點色隨坡面露出基岩，礁間平坦處仍看得到淺砂。只在建立區塊時計算。
+      if (biome === 'reef' || biome === 'kelp' || biome === 'rocky') {
+        const exposure = smoothstep(0.99, 0.82, ny) * 0.68 + smoothstep(0.03, 0.55, patch) * 0.28
+        c.lerp(
+          r.setHex(biome === 'kelp' ? 0x475f4d : biome === 'reef' ? 0x597f80 : 0x385669),
+          exposure,
+        )
+      }
+      // 紅樹林是深色的泥灘
+      c.lerp(MANGROVE_MUD, smoothstep(0.1, 0.6, mangroveAt(x)) * (1 - smoothstep(40, 90, d)))
     }
-    // 紅樹林是深色的泥灘
-    c.lerp(MANGROVE_MUD, smoothstep(0.1, 0.6, mangroveAt(x)) * (1 - smoothstep(40, 90, d)))
     // 陡坡露出岩石
     c.lerp(rockColor(d, r), smoothstep(0.8, 0.45, ny))
     if (caveFlag[k] === 2) c.copy(caveRock(x, y, z, r)).multiplyScalar(0.85)

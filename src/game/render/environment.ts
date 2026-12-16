@@ -1,3 +1,4 @@
+import { fossilGeometry, lostGarden } from './lostGardens'
 import { regionBlend, regionWidth } from '../sim/lostSea'
 import { PropKind } from './propKind'
 import { garden, apron } from './gardens'
@@ -127,7 +128,8 @@ function waterColor(depth: number, out: THREE.Color): THREE.Color {
 
 /** 夜裡的淺海：深藍近黑；黃昏時水面附近帶一點橘光。 */
 const lostWater = [0x29c9ae, 0x226966, 0x167ec3, 0x152a62].map((c) => new THREE.Color(c))
-const lostSun = [1, 0.81, 0.94, 0.58]
+const lostSun = [1.03, 0.76, 1.12, 0.54]
+const lostLight = [0xffedbc, 0xc4e5bd, 0xaff7ff, 0x98b5ff].map((c) => new THREE.Color(c))
 const NIGHT_WATER = new THREE.Color(0x0a1838)
 const DUSK_WATER = new THREE.Color(0xd9885a)
 const SUN_DAY = new THREE.Color(0xffffff)
@@ -138,6 +140,7 @@ const SNOW_COUNT = 1400
 const RAY_COUNT = 7
 
 const PROP_RANGE = 230
+const FOSSIL_CAP = (2 * Math.ceil(PROP_RANGE / CLUSTER) + 1) * 18
 
 const CORAL_COLORS = [0xf65e59, 0xff9743, 0xd886af, 0xffbf51, 0x53b8ad, 0xca604a].map(
   (h) => new THREE.Color(h),
@@ -360,6 +363,10 @@ export class Environment {
     const tree = (geo: THREE.BufferGeometry, tip: number) =>
       new PropKind(scene, withTip(geo, tip), softPlantMaterial(u, 0, true), 80, null)
     this.kinds = {
+      archaeocyath: plant(fossilGeometry(0), FOSSIL_CAP),
+      layerReef: plant(fossilGeometry(1), FOSSIL_CAP),
+      saucer: plant(fossilGeometry(2), FOSSIL_CAP),
+      rudist: plant(fossilGeometry(3), FOSSIL_CAP),
       colony: plant(softCoralGeometry(39, { colony: true }), 180),
       mound: plant(moundGeometry(), 64),
       kelpS: plant(ribbonKelpGeometry(7, 11), 360, 0.05),
@@ -625,6 +632,10 @@ export class Environment {
         z > 1.9 ||
         kind === k.shell ||
         kind === k.starfish ||
+        kind === k.archaeocyath ||
+        kind === k.layerReef ||
+        kind === k.saucer ||
+        kind === k.rudist ||
         kind === k.urchin ||
         kind === k.leafLitter ||
         kind === k.gravel
@@ -738,6 +749,27 @@ export class Environment {
       const jitter = (i: number, w = 18) => x0 + (r(i) - 0.5) * w
       const biome = biomeAt(x0)
 
+      if (ancientSea()) {
+        lostGarden(x0, r, (piece, x, z, size, tint, rot) => {
+          const model = k[piece]!
+          const stone = piece === 'ledge' || piece === 'gravel'
+          const back = z < 0 ? Math.min(z, -1 - size) : z
+          const y = this.groundY(x, back)
+          if (y === null || y + model.mesh.geometry.boundingBox!.max.y * size > -1) return
+          // Only sparse stone remains in the deep channel.
+          if (!stone && y < -280 && piece !== 'fan') return
+          place(
+            model,
+            x,
+            back,
+            s.set(size, stone ? size * 0.54 : size, size * 0.74),
+            col.setHex(tint),
+            size * (stone ? 0.13 : 0.08),
+            rot,
+          )
+        })
+        continue
+      }
       garden(biome, x0, CLUSTER, r, (piece, x, z, size, color, rot) => {
         const stone = piece === 'ledge' || piece === 'gravel' || piece === 'rockMossy'
         const grass = piece === 'broadGrass' || piece === 'eelgrass' || piece === 'seagrass'
@@ -814,10 +846,7 @@ export class Environment {
             const key = id + 5 + i * 4
             const anchor = this.anchors[i]!
             if (!Number.isFinite(anchor.y)) continue
-            const scale =
-              (ancientSea() && biome === 'sponge' ? 2.5 : 1) *
-              (0.85 + r(key) * 0.75) *
-              (i % 2 ? 1.35 : 0.93)
+            const scale = (0.85 + r(key) * 0.75) * (i % 2 ? 1.35 : 0.93)
             const kind =
               biome === 'sponge'
                 ? i % 2
@@ -2077,14 +2106,17 @@ export class Environment {
       .lerp(DUSK_WATER, dusk * 0.18)
       .lerp(CAVE_WATER, cave * 0.85)
       .lerp(L.water, cave * L.tint * 0.46)
+    const beam = (this.rays.material as THREE.MeshBasicMaterial).color
+    beam.setHex(0xbff4ff)
     let sunScale = 1
     if (ancientSea()) {
       const tile = Math.floor(focus.x / regionWidth)
       const a = tile & 3,
         b = (tile + 1) & 3,
         t = regionBlend(focus.x)
+      beam.lerpColors(lostLight[a]!, lostLight[b]!, t)
       weatherTmp.lerpColors(lostWater[a]!, lostWater[b]!, t)
-      this.fogColor.lerp(weatherTmp, 0.43 * (1 - night * 0.8) * (1 - smoothstep(40, 350, depth)))
+      this.fogColor.lerp(weatherTmp, 0.54 * (1 - night * 0.8) * (1 - smoothstep(40, 350, depth)))
       sunScale = lerp(lostSun[a]!, lostSun[b]!, t)
     }
     // 陰天、下雨時淺海的水褪成暗一點的灰藍；閃電時亮一下
@@ -2114,7 +2146,9 @@ export class Environment {
       .copy(SUN_DAY)
       .lerp(SUN_DUSK, dusk)
       .lerp(MOON, smoothstep(0.4, 0.9, night))
+    if (ancientSea()) this.sun.color.lerp(beam, 0.46 * (1 - night))
     this.sun.intensity =
+      sunScale *
       lerp(1.7, 0, smoothstep(0, 320, depth)) *
       (1 - cave * 0.9) *
       lerp(0.1, 1, light) *
@@ -2159,6 +2193,7 @@ export class Environment {
     // 微粒：預設是淺海白、深海發光；有些生態域有自己的顏色（泥沙、藻屑、礦物、細菌）
     this.particleTmp.lerpColors(this.snowShallow, this.snowDeep, deep)
     this.snowMat.color.lerpColors(this.particleTmp, L.particle, L.custom)
+    if (ancientSea()) this.snowMat.color.lerp(beam, 0.44 * (1 - deep))
     this.snowMat.size = lerp(0.16, 0.26, deep) * L.particleSize
     this.snowMat.opacity = Math.min(1, lerp(0.55, 0.85, deep) * L.particleAmount)
 
