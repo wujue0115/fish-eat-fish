@@ -63,3 +63,53 @@ it.each([0, 37, 456789])(
     expect(next.canEnter(8)).toBe(false)
   },
 )
+
+it('tracks the same animal, interrupts on sprint, distance or return, and awards once per species', () => {
+  const w = new World(17),
+    f = w.addPlayer('p'),
+    s = w.survey
+  f.size = 14
+  const animals = s.ids.map((id, i) => w.spawnFish(id, f.x + 10 + i, f.y))
+  const first = animals[0]!
+  s.update(f, animals, 1)
+  animals[1]!.x = f.x + 9
+  s.update(f, animals, 1)
+  expect(s.target).toBe(first)
+  f.boosting = true
+  expect(s.update(f, animals, 1)).toBeUndefined()
+  expect(s.progress).toBe(0)
+  f.boosting = false
+  s.update(f, animals, 2)
+  first.x += 50
+  expect(s.update(f, animals, 1)).toBeUndefined()
+  expect(s.target).toBe(animals[1])
+  s.route = 'fossil'
+  expect(s.update(f, animals, 2)).toBeUndefined()
+  expect(s.hint(f, 'home')).toBe('home')
+  s.route = 'auto'
+  first.x -= 50
+  expect(s.update(f, animals, 3)?.pearls).toBe(2)
+  const saved = [...s.completed]
+  s.restore([...saved, ...saved, 'unknown'])
+  expect(s.completed.size).toBe(1)
+  expect(s.update(f, animals, 3)?.pearls).toBe(2)
+  expect(s.update(f, animals, 3)?.pearls).toBe(6)
+  expect(s.update(f, animals, 3)).toBeUndefined()
+  expect(s.hint(f, 'home')).toBe('home')
+})
+
+it('pays through the expedition event without leaving modern items in the ancient sea', () => {
+  const w = new World(42, { targetPopulation: 0 }),
+    f = w.addPlayer('p')
+  w.restorePassage({ seed: 0, x: 0, y: -8 })
+  f.x = 0
+  f.y = -24
+  f.size = 14
+  const g = w.spawnFish(w.survey.ids[0]!, 10, -24)
+  w.survey.update(f, [g], 2.999)
+  const events = w.step(0.016)
+  expect(events).toContainEqual(
+    expect.objectContaining({ type: 'expedition', playerId: 'p', pearls: 2 }),
+  )
+  expect(w.items).toHaveLength(0)
+})

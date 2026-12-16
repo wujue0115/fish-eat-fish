@@ -1,6 +1,6 @@
 import { FossilTrail, type Passage } from './fossils'
 import { getMapSeed, setMapSeed } from './terrain'
-import { CAMBRIAN } from './fauna/cambrian'
+import { AncientSurvey } from './ancientSurvey'
 import { bodySpan } from './terrainContact'
 import { shelterAt } from './habitats'
 import { inKelp, screened } from './kelp'
@@ -925,7 +925,7 @@ export class World {
   }
   readonly expedition = new Expedition()
   readonly trail = new FossilTrail()
-  private readonly ancientIds = CAMBRIAN.map((d) => SPECIES.findIndex((sp) => sp.key === d.key))
+  readonly survey = new AncientSurvey()
   private passageReady = true
   restorePassage(p: Passage) {
     this.trail.passage = p
@@ -941,6 +941,8 @@ export class World {
     this.expedition.event = undefined
     this.expedition.fall = undefined
     this.populationTimer = 0
+    this.survey.resetTarget()
+    this.survey.route = 'auto'
     this.passageReady = false
     this.rebuildGrid()
   }
@@ -971,7 +973,12 @@ export class World {
     for (const g of this.fish) if (g.playerId === null && Math.abs(g.x - f.x) > 78) g.alive = false
     this.removeDead()
     for (let i = 0; i < 5 && this.fish.length <= this.config.targetPopulation; i++) {
-      const id = this.ancientIds[Math.floor(this.rng() * this.ancientIds.length)]!
+      const ids = this.survey.ids
+      const missing = ids.find(
+        (id) =>
+          !this.survey.completed.has(SPECIES[id]!.key) && !this.fish.some((g) => g.species === id),
+      )
+      const id = missing ?? ids[Math.floor(this.rng() * ids.length)]!
       const sp = SPECIES[id]!
       const x = f.x + (this.rng() * 2 - 1) * 52
       const floor = waterSpan(x, 0, span)[0]
@@ -988,7 +995,7 @@ export class World {
     if (f.playerId === null) return
     const ps = this.players.get(f.playerId)
     if (ps) ps.score += 250 * pearls
-    this.scatterItems('nutrient', 3, f.x, f.y, 8)
+    if (!this.trail.passage) this.scatterItems('nutrient', 3, f.x, f.y, 8)
     this.events.push({ type: 'expedition', playerId: f.playerId, pearls, label, x: f.x, y: f.y })
   }
 
@@ -1362,6 +1369,13 @@ export class World {
     this.breathe(dt, events)
     this.removeDead()
 
+    if (this.trail.passage) {
+      const player = this.wonderAnchor()?.fish
+      if (player) {
+        const reward = this.survey.update(player, this.fish, dt)
+        if (reward) this.rewardExplorer(player, reward.pearls, reward.label)
+      } else this.survey.resetTarget()
+    }
     this.populationTimer -= dt
     if (this.populationTimer <= 0) {
       this.populationTimer = 0.25
@@ -3236,7 +3250,7 @@ export class World {
     SPECIES.forEach((sp, i) => {
       if (
         i === PLAYER_SPECIES ||
-        this.ancientIds.includes(i) ||
+        this.survey.ids.includes(i) ||
         sp.legend ||
         sp.habitat === 'air' ||
         sp.habitat === 'cave'

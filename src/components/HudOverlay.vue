@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { lengthDisplay } from '@/game/sim/growth'
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
+import { surveyRoutes } from '@/game/sim/ancientSurvey'
 import { routes, type Route } from '@/game/sim/expedition'
 import type { Game } from '@/game/Game'
 import { ZONES } from '@/game/sim/terrain'
@@ -15,6 +16,9 @@ const props = defineProps<{ game: Game; isTouch: boolean }>()
 const store = useGameStore()
 const part = (id: HudPart) => partStyle(store.settings.layout, id)
 const sonar = useTemplateRef<HTMLCanvasElement>('sonar')
+const menuRoutes = computed<Partial<Record<Route, string>>>(() =>
+  store.hud.surveyJournal ? surveyRoutes : routes,
+)
 const guideOpen = ref(false)
 function chooseRoute(route: Route) {
   props.game.trackRoute(route)
@@ -303,21 +307,31 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
           aria-label="探索手冊"
           @click.stop="guideOpen = !guideOpen"
         >
-          <b>◇ {{ store.hud.route === 'off' ? '探索' : routes[store.hud.route ?? 'auto'] }}</b>
+          <b>◇ {{ store.hud.route === 'off' ? '探索' : menuRoutes[store.hud.route ?? 'auto'] }}</b>
           {{ store.hud.guide }} ▾
         </button>
         <div v-if="guideOpen" class="routes">
-          <strong>本局探索</strong><small>{{ store.hud.journal }}</small>
-          <small
-            >追蹤三處相隔 25 m 的線索，留在棲地等候傳說。伴游可獲珍珠。選「巨獸」後，體長 3 m
-            起可衝刺撞擊大型掠食者尾部三次。</small
-          >
-          <small>{{ store.hud.fossilJournal }}</small>
-          <small
-            >4 m 起收集化石，6 m 可看見裂谷。達到 7 m 並集滿 5 種，靠近裂谷衝刺即可往返古海。</small
-          >
+          <template v-if="store.hud.surveyJournal">
+            <strong>{{ store.hud.surveyJournal }}</strong>
+            <small
+              >跟著金色標記，靠近同一隻生物並停止衝刺 3 秒。每種每局可獲 2 顆珍珠，集齊三種再獲 4
+              顆。選「返程」可導航回裂谷。</small
+            >
+          </template>
+          <template v-else>
+            <strong>本局探索</strong><small>{{ store.hud.journal }}</small>
+            <small
+              >追蹤三處相隔 25 m 的線索，留在棲地等候傳說。伴游可獲珍珠。選「巨獸」後，體長 3 m
+              起可衝刺撞擊大型掠食者尾部三次。</small
+            >
+            <small>{{ store.hud.fossilJournal }}</small>
+            <small
+              >4 m 起收集化石，6 m 可看見裂谷。達到 7 m 並集滿 5
+              種，靠近裂谷衝刺即可往返古海。</small
+            >
+          </template>
           <button
-            v-for="(label, id) in routes"
+            v-for="(label, id) in menuRoutes"
             :key="id"
             :aria-pressed="store.hud.route === id"
             @click.stop="chooseRoute(id)"

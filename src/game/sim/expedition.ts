@@ -17,7 +17,7 @@ export const routes: Record<Route, string> = {
 }
 const span: [number, number] = [0, 0]
 const distance = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y)
-function bearing(a: Point, b: Point) {
+export function bearing(a: Point, b: Point) {
   const angle = Math.round((Math.atan2(b.y - a.y, b.x - a.x) * 4) / Math.PI)
   return distance(a, b) < 4
     ? '就在附近'

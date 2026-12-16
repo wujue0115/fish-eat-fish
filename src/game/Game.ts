@@ -90,6 +90,7 @@ export interface HudState {
   growthRate: number
   recentGain: number
   journal?: string
+  surveyJournal?: string
   fossilJournal?: string
   guide?: string
   route?: Route
@@ -255,6 +256,7 @@ export interface RunSave {
   /** 舊存檔：只記了水平方向探索過的格子，存成 [起, 迄, 起, 迄……] 的區段。 */
   explored?: number[]
   /** 探索過的格子（含深度，見 explore.ts 的 cellKey），一樣存成區段。 */
+  observations?: string[]
   ancientCells?: number[]
   exploredCells?: number[]
   /** 這一局碰過的遺跡、看過的遺跡、出現過的傳說生物。 */
@@ -611,6 +613,7 @@ export class Game {
     this.ancientExplored.clear()
     this.explored.clear()
     this.revealedAt.x = this.revealedAt.y = Infinity
+    this.world.survey.restore(save.observations ?? [])
     if (save.ancientCells) unpackCells(save.ancientCells, this.ancientExplored)
     if (save.exploredCells) unpackCells(save.exploredCells, this.explored)
     else if (save.explored) {
@@ -685,6 +688,7 @@ export class Game {
       perkStage: this.perkStage - (this.offer && this.offerLength > 0 ? 1 : 0),
       rerolls: this.rerolls,
       home: { x: SPAWN_POINT.x, y: SPAWN_POINT.y },
+      observations: [...this.world.survey.completed],
       ancientCells: packCells(this.ancientExplored),
       exploredCells: packCells(this.explored),
       relicsTaken: [...this.world.relicsTaken],
@@ -855,6 +859,10 @@ export class Game {
   }
 
   trackRoute(route: Route): void {
+    if (this.world.trail.passage) {
+      if (route === 'auto' || route === 'off' || route === 'fossil') this.world.survey.route = route
+      return
+    }
     this.world.expedition.route = route
   }
 
@@ -924,6 +932,7 @@ export class Game {
           this.renderer.pickup(ev.x, ev.y, 'relic')
           this.sfx.unlock()
           this.hooks.onExpedition?.(ev.pearls, ev.label)
+          if (this.world.trail.passage) this.saveNow()
         } else if (ev.type === 'vital' && ev.playerId === LOCAL_ID) {
           this.renderer.pickup(ev.x, ev.y, 'relic')
           this.sfx.unlock()
@@ -1433,11 +1442,11 @@ export class Game {
         this.world.expedition.studied.size,
       fossilJournal:
         this.world.trail.journal + (me.size >= 12 ? ' · ' + this.world.trail.hint(me, true) : ''),
-      guide:
-        this.world.trail.passage && this.world.expedition.route !== 'off'
-          ? this.world.trail.hint(me)
-          : this.world.expedition.text,
-      route: this.world.expedition.route,
+      surveyJournal: this.world.trail.passage ? this.world.survey.journal : undefined,
+      guide: this.world.trail.passage
+        ? this.world.survey.hint(me, this.world.trail.hint(me))
+        : this.world.expedition.text,
+      route: this.world.trail.passage ? this.world.survey.route : this.world.expedition.route,
       mastery: this.world.players.get(LOCAL_ID)?.mastery ?? false,
       skill: form.skill ? SKILL_INFO[form.skill].name : '',
       skillCd: form.skill && cd > 0 ? clamp(me.cooldown / cd, 0, 1) : 0,

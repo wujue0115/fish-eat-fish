@@ -66,6 +66,35 @@ export class FossilView {
   private textures = new Map<number, THREE.CanvasTexture>()
   private pool: THREE.Sprite[] = []
   constructor(private scene: THREE.Scene) {}
+  private ring?: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>
+  private progressRing?: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>
+  marker(f: Fish | undefined, progress: number, time: number) {
+    if (!f) {
+      if (this.ring) this.ring.visible = false
+      return
+    }
+    if (!this.ring) {
+      const ring = (inner: number, color: number, opacity: number) =>
+        new THREE.Mesh(
+          new THREE.RingGeometry(inner, 1, 64, 1, Math.PI / 2),
+          new THREE.MeshBasicMaterial({
+            color,
+            transparent: true,
+            opacity,
+            depthWrite: false,
+            fog: false,
+          }),
+        )
+      this.ring = ring(0.94, 0xffbf4d, 0.78)
+      this.progressRing = ring(0.82, 0xfff4aa, 1)
+      this.ring.add(this.progressRing)
+      this.scene.add(this.ring)
+    }
+    this.ring.visible = true
+    this.ring.position.set(f.x, f.y, 0.28)
+    this.ring.scale.setScalar(Math.max(1.25, f.size * 0.85) + 0.06 * Math.sin(time * 4))
+    this.progressRing!.geometry.setDrawRange(0, Math.floor(progress * 64) * 6)
+  }
   update(t: FossilTrail, f: Fish | undefined, time: number, range: number) {
     let count = 0
     const show = (s: Site) => {
