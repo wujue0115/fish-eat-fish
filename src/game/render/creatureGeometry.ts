@@ -1,3 +1,4 @@
+import { crab, shrimp } from './crustaceans'
 import { gelColors, medusa } from './jelly'
 import * as THREE from 'three'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -70,10 +71,8 @@ export function buildCreatureGeometry(sp: Species): THREE.BufferGeometry {
       scale = b.variant === 'horseshoe' ? horseshoe(sp, parts) : crab(sp, parts)
       break
     case 'lobster':
-      lobster(sp, parts)
-      break
     case 'shrimp':
-      if (b.variant === 'isopod') isopod(sp, parts)
+      if (b.variant === 'isopod' && sp.key !== 'ice-amphipod') isopod(sp, parts)
       else shrimp(sp, parts)
       break
     case 'seahorse':
@@ -243,7 +242,7 @@ function skinFins(skin: THREE.BufferGeometry, color: THREE.Color) {
   const segments = 20
   const positions = Array.from(skin.getAttribute('position').array)
   const colors = Array.from(skin.getAttribute('color').array)
-  const weights = new Array(positions.length / 3).fill(0)
+  const weights = Array.from({ length: positions.length / 3 }, () => 0)
   const removed = new Set<number>()
   const faces: number[] = []
   function extend(
@@ -298,7 +297,7 @@ function skinFins(skin: THREE.BufferGeometry, color: THREE.Color) {
     skin.computeVertexNormals()
     const mesh = finalize(skin, null, 0, 1)
     const limb = mesh.getAttribute('aLimb')
-    faces.forEach((vertex, i) => limb.setX(i, weights[vertex]))
+    faces.forEach((vertex, i) => limb.setX(i, weights[vertex]!))
     return mesh
   }
   return { extend, finish }
@@ -440,7 +439,7 @@ function cetacean(sp: Species, parts: Parts): void {
   const [ew, eh] = profile(eu)
   const ey = v === 'sperm' ? -eh * 0.2 : -eh * 0.05
   const ex = ew * Math.sqrt(Math.max(0, 1 - (ey / eh) ** 2))
-  parts.push(...eyes(ex * 0.92, ey, ez, 0.012 + H * 0.06, 0x1a1a1e))
+  parts.push(...eyes(ex * 0.92, ey, ez, 0.016 + H * 0.075))
   if (b.eyePatch !== undefined) {
     for (const s of [1, -1])
       parts.push(
@@ -502,7 +501,7 @@ function seal(sp: Species, parts: Parts): void {
   parts.push(finalize(sphere(0.012 + H * 0.07, 0, hy + H * 0.02, z1 - 0.012), col(BLACK), 0))
   const eu = 0.9
   const [ew, eh] = profile(eu)
-  parts.push(...eyes(ew * 0.72, headY(eu) + eh * 0.35, zAt(eu), H * 0.18, BLACK))
+  parts.push(...eyes(ew * 0.72, headY(eu) + eh * 0.35, zAt(eu), H * 0.18))
   // 海象的長牙與鬍鬚墊
   if (b.bill) {
     for (const s of [1, -1]) {
@@ -676,7 +675,7 @@ function swimmer(sp: Species, parts: Parts) {
   const eu = 0.88,
     ew = W * radius(eu),
     ey = lift(eu) + H * 0.13
-  parts.push(...eyes(ew * 0.94, ey, z(eu), bird ? 0.027 : 0.029, 0xfff6df))
+  parts.push(...eyes(ew * 0.94, ey, z(eu), bird ? 0.027 : 0.029))
   if (bird && b.crest) {
     for (const side of [-1, 1])
       for (let k = 0; k < 3; k++)
@@ -757,7 +756,7 @@ function mammal(sp: Species, parts: Parts): void {
   parts.push(
     finalize(sphere(hr * 0.16, 0, hy - hr * 0.05, sz + hr * 0.4 + snout * 0.55), col(BLACK), 0),
   )
-  parts.push(...eyes(hr * 0.45, hy + hr * 0.3, hz + hr * 0.75, hr * 0.13, BLACK))
+  parts.push(...eyes(hr * 0.45, hy + hr * 0.3, hz + hr * 0.75, hr * 0.18))
   for (const s of [1, -1])
     parts.push(
       finalize(sphere(hr * 0.22, s * hr * 0.6, hy + hr * 0.85, hz - hr * 0.1), headColor, 0, 1),
@@ -850,7 +849,7 @@ function turtle(sp: Species, parts: Parts): void {
   const hz = L + H * 0.55
   parts.push(finalize(ellipsoid(H * 0.42, H * 0.38, H * 0.5, 0, -H * 0.05, L - 0.02), skin, 0, 1))
   parts.push(finalize(ellipsoid(H * 0.55, H * 0.5, H * 0.7 + (b.snout ?? 0), 0, 0, hz), skin, 0, 1))
-  parts.push(...eyes(H * 0.42, H * 0.12, hz + H * 0.2, 0.015 + H * 0.06, 0x1a1a1a))
+  parts.push(...eyes(H * 0.42, H * 0.12, hz + H * 0.2, 0.015 + H * 0.06))
   // 鰭狀肢：前肢又長又大，像翅膀一樣往後掠；後肢小、像舵。
   // 每片鰭都是一整片漸細的槳，根部埋在甲殼裡，看不到接縫
   const limb = b.limb ?? 0.3
@@ -955,8 +954,8 @@ function reptile(sp: Species, parts: Parts): void {
   if (croc) {
     for (const s of [1, -1])
       parts.push(finalize(sphere(H * 0.28, s * ew * 0.45, eh * 0.85, zAt(eu)), skin, 0, 1))
-    parts.push(...eyes(ew * 0.5, eh * 1.05, zAt(eu) + 0.01, H * 0.16, 0xd8c040))
-  } else parts.push(...eyes(ew * 0.75, eh * 0.35, zAt(eu), H * 0.2, 0x8a2a1a))
+    parts.push(...eyes(ew * 0.5, eh * 1.05, zAt(eu) + 0.01, H * 0.16))
+  } else parts.push(...eyes(ew * 0.75, eh * 0.35, zAt(eu), H * 0.2))
   // 牙齒
   if (b.fangs) {
     for (let i = 0; i < 6; i++) {
@@ -1090,8 +1089,10 @@ function ray(sp: Species, parts: Parts): void {
       )
   }
   // 眼睛：魟在背上，鬼蝠魟在頭的兩側
-  if (v === 'manta') parts.push(...eyes(Wk * 0.19, 0, front - 0.04, 0.012 + Hk * 0.1, 0x1a1a1a))
-  else parts.push(...eyes(Wk * 0.1, thick(0.7, 0.3) * 0.95, Lh * 0.8, 0.014 + Hk * 0.12, 0x2a2a20))
+  if (v === 'manta') {
+    const t = 1 - 4 / NZ
+    parts.push(...eyes(halfW(t) * 0.9, thick(t, 0.9), (t + 0.1) * Lh, 0.019 + Hk * 0.12))
+  } else parts.push(...eyes(Wk * 0.1, thick(0.7, 0.3) * 0.95, Lh * 0.8, 0.014 + Hk * 0.12))
   // 粗尾巴（電鰩、扁鯊）或鞭狀尾
   if (b.tail > 0.1 && (b.whip ?? 0) < 0.2) {
     const end = back - b.tail * k * 1.6
@@ -1207,7 +1208,7 @@ function squid(sp: Species, parts: Parts): void {
   const hz = -0.07
   parts.push(finalize(ellipsoid(W * 0.72, H * 0.68, 0.08, 0, 0, hz), skin, 0, 1))
   const eyeR = Math.min(0.07, (0.02 + H * 0.16) * (b.eyeScale ?? 1))
-  parts.push(...eyes(W * 0.66, H * 0.08, hz + 0.01, eyeR, 0xf2f2e8))
+  parts.push(...eyes(W * 0.66, H * 0.08, hz + 0.01, eyeR))
   // 鰭
   const finCol = skin.clone().lerp(col(sp.fin), 0.4)
   if (v === 'cuttlefish') {
@@ -1356,7 +1357,7 @@ function octopus(sp: Species, parts: Parts) {
       )
     parts.push(fins.finish())
   } else parts.push(finalize(mantle, null, 0, 1))
-  parts.push(...eyes(W * 0.7, H * 0.19, -0.055, 0.039, 0xffedca))
+  parts.push(...eyes(W * 0.7, H * 0.19, -0.055, 0.039))
   if (key === 'two-spot-octopus' || key === 'blue-ringed') {
     const spots =
       key === 'blue-ringed'
@@ -1486,7 +1487,7 @@ function nautilus(sp: Species, parts: Parts): void {
   // 殼口：頭巾與眼睛
   const hood = col(sp.fin)
   parts.push(finalize(ellipsoid(W * 0.8, 0.12, 0.14, 0, -0.08, -0.3), hood, 0, 1))
-  parts.push(...eyes(W * 0.72, -0.08, -0.3, 0.03, 0x1a1a1a))
+  parts.push(...eyes(W * 0.72, -0.08, -0.3, 0.03))
   // 一叢沒有吸盤的觸手
   const n = Math.min(16, b.arms ?? 16)
   const limb = b.limb ?? 0.35
@@ -1657,130 +1658,6 @@ function siphonophore(sp: Species, parts: Parts): void {
   }
 }
 
-// ───────────────────────── 螃蟹 ─────────────────────────
-
-/** 螃蟹：正面朝 -x（對著鏡頭），腳往左右（±z）張開，橫著走。回傳讓腳展寬度變成 1 的縮放。 */
-function crab(sp: Species, parts: Parts): number {
-  const b = sp.body
-  const H = b.height
-  const W = b.width
-  const v = b.variant
-  const limb = b.limb ?? 0.5
-  const claw = b.claw ?? 0
-  const shellC = col(sp.color)
-  const legC = shellC.clone().lerp(col(sp.belly), 0.15)
-  const clawC = col(sp.fin)
-  const hermit = v === 'hermit'
-  const spider = v === 'seaspider'
-  // 背甲：前後（x）短、左右（z）寬
-  const cw = spider ? W * 0.5 : hermit ? W * 0.5 : W
-  const cd = spider ? W * 0.55 : cw * 0.68
-  const carapace = new THREE.SphereGeometry(1, 18, 12)
-  carapace.scale(cd, H * 0.55, cw)
-  const cp = carapace.getAttribute('position')
-  const cc = new Float32Array(cp.count * 3)
-  const c = new THREE.Color()
-  const paint = grad(sp, speciesPattern(sp))
-  for (let i = 0; i < cp.count; i++) {
-    paint(cp.getZ(i) / cw / 2, cp.getY(i) / (H * 0.55) / 2, cp.getX(i) / cd / 2, c)
-    cc.set([c.r, c.g, c.b], i * 3)
-  }
-  carapace.setAttribute('color', new THREE.Float32BufferAttribute(cc, 3))
-  parts.push(finalize(carapace, null, 0, 1))
-  // 梭子蟹兩側的長刺
-  if (!spider && !hermit && W > 0.35)
-    for (const s of [1, -1])
-      parts.push(
-        finalize(
-          rod(v3(-cd * 0.2, 0, s * cw * 0.9), v3(-cd * 0.3, H * 0.05, s * (cw + 0.08)), 0.02, 0, 5),
-          shellC,
-          0,
-          1,
-        ),
-      )
-  // 寄居蟹背的螺殼
-  if (hermit) {
-    const shellCol = col(sp.fin)
-    parts.push(finalize(sphere(W * 0.75, W * 0.6, H * 0.35, 0, 14), shellCol, 0, 1))
-    parts.push(
-      finalize(
-        rod(v3(W * 0.6, H * 0.35, 0), v3(W * 1.3, H * 1.3 + W * 0.4, W * 0.1), W * 0.62, 0.02, 12),
-        shellCol,
-        0,
-        1,
-      ),
-    )
-    parts.push(
-      finalize(sphere(W * 0.22, W * 1.25, H * 0.9 + W * 0.6, 0.02, 6), col(0xe87ab0), 0, 1),
-    )
-  }
-  // 眼柄
-  for (const s of [1, -1]) {
-    const from = v3(-cd * 0.8, H * 0.2, s * cw * 0.18)
-    const to = v3(-cd * 0.95, H * 0.45 + 0.02, s * cw * 0.22)
-    parts.push(finalize(rod(from, to, 0.012, 0.01, 5), shellC, 0))
-    parts.push(finalize(sphere(0.022, to.x, to.y, to.z, 6), col(BLACK), 0, 1))
-  }
-  // 腳：每側 arms 隻，關節往上拱再往下踩
-  const n = b.arms ?? 4
-  const ground = -H * 0.55 - limb * 0.3
-  for (let i = 0; i < n; i++) {
-    const f = n === 1 ? 0.5 : i / (n - 1)
-    const x = -cd * 0.35 + cd * 0.95 * f
-    for (const s of [1, -1]) {
-      const p0 = v3(x, -H * 0.1, s * cw * 0.85)
-      const p1 = v3(x + (f - 0.5) * limb * 0.2, H * 0.25 + limb * 0.15, s * (cw + limb * 0.35))
-      const p2 = v3(
-        x + (f - 0.5) * limb * 0.35,
-        ground,
-        s * (cw + limb * 0.55 + (spider ? limb * 0.1 : 0)),
-      )
-      limbs(parts, [p0, p1, p2], 0.012 + W * 0.045, 0.006, legC)
-    }
-  }
-  // 螯
-  if (claw > 0) {
-    for (const s of [1, -1]) {
-      const big = hermit && s < 0 ? 1.35 : 1
-      const k = claw * big
-      const p0 = v3(-cd * 0.6, -H * 0.15, s * cw * 0.55)
-      const p1 = v3(-cd - k * 0.25, -H * 0.05, s * (cw * 0.7 + k * 0.2))
-      limbs(parts, [p0, p1], 0.02 + k * 0.1, 0.018 + k * 0.08, legC)
-      const palm = v3(-cd - k * 0.45, 0, s * (cw * 0.55 + k * 0.1))
-      parts.push(
-        finalize(ellipsoid(k * 0.25, k * 0.2, k * 0.32, palm.x, palm.y, palm.z, 10), clawC, 0, 1),
-      )
-      for (const fy of [0.08, -0.06]) {
-        const from = v3(palm.x - k * 0.15, palm.y + fy * k, palm.z - s * k * 0.25)
-        parts.push(
-          finalize(
-            rod(from, v3(from.x - k * 0.08, from.y, from.z - s * k * 0.3), k * 0.07, 0.004, 5),
-            col(sp.fin).multiplyScalar(0.6),
-            0,
-          ),
-        )
-      }
-    }
-  }
-  if (b.spikes) {
-    bumps(
-      parts,
-      b.spikes,
-      seedOf(sp),
-      (r) => {
-        const a = r() * Math.PI * 2
-        const e = r() * 0.9
-        const n2 = v3(Math.cos(a) * Math.sqrt(1 - e * e), e, Math.sin(a) * Math.sqrt(1 - e * e))
-        return [v3(n2.x * cd, n2.y * H * 0.55, n2.z * cw), n2]
-      },
-      0.012,
-      shellC.clone().multiplyScalar(0.85),
-      true,
-    )
-  }
-  return 1 / Math.max(1, 2 * (cw + limb * 0.6))
-}
-
 /** 鱟：馬蹄形的頭胸甲、後面的腹甲和一根長長的劍尾；頭朝 +z，往前爬。 */
 function horseshoe(sp: Species, parts: Parts): number {
   const b = sp.body
@@ -1804,12 +1681,19 @@ function horseshoe(sp: Species, parts: Parts): number {
       const p = v3(s * W * 0.55, 0, -W * 0.3 - i * W * 0.12)
       parts.push(finalize(rod(p, v3(s * W * 0.72, -H * 0.1, p.z - 0.02), 0.01, 0, 4), shellC, 0))
     }
-    parts.push(finalize(sphere(0.02, s * W * 0.5, H * 0.75, W * 0.6), col(BLACK), 0))
+  }
+  parts.push(...eyes(W * 0.5, H * 0.75, W * 0.6, 0.024))
+  // 三棘鱟的腹甲末端有三支短棘。
+  for (const side of [-1, 0, 1]) {
+    const x = side * W * 0.22
+    parts.push(
+      finalize(rod(v3(x, H * 0.26, -W * 0.74), v3(x, H * 0.48, -W * 1.03), 0.018, 0), shellC, 0, 1),
+    )
   }
   const tail = b.tail
   parts.push(
     finalize(
-      rod(v3(0, 0, -W * 0.85), v3(0, H * 0.3, -W * 0.9 - tail), 0.03, 0.004, 5),
+      rod(v3(0, 0, -W * 0.85), v3(0, H * 0.3, -W * 0.9 - tail), 0.03, 0.004, 3),
       shellC,
       0,
       1,
@@ -1833,279 +1717,38 @@ function horseshoe(sp: Species, parts: Parts): number {
   return 1 / Math.max(1, total)
 }
 
-// ───────────────────────── 龍蝦、螳螂蝦 ─────────────────────────
-
-function lobster(sp: Species, parts: Parts): void {
-  const b = sp.body
-  const H = b.height
-  const W = b.width
-  const v = b.variant
-  const limb = b.limb ?? 0.3
-  const claw = b.claw ?? 0
-  const shellC = col(sp.color)
-  const legC = col(sp.fin)
-  const paint = grad(sp)
-  // 頭胸甲
-  const ceph = (u: number) => {
-    const s = Math.pow(Math.max(0, 1 - (2 * u - 1) ** 2), v === 'slipper' ? 0.3 : 0.45)
-    return [W * s * (v === 'slipper' ? 1.3 : 1), H * s, H * s * 0.75] as const
-  }
-  parts.push(finalize(body(0, 0.44, 14, ceph, paint, 14), null, 0, 1))
-  // 腹部一節一節，往尾巴變細
-  const pat = col(b.patternColor ?? sp.color)
-  const segs = 6
-  for (let i = 0; i < segs; i++) {
-    const f = 1 - i * 0.08
-    const zc = 0.0 - (i + 0.5) * 0.068
-    const c2 = b.pattern === 'bands' && i % 2 === 1 ? shellC.clone().lerp(pat, 0.55) : shellC
-    parts.push(
-      finalize(
-        ellipsoid(
-          W * 0.82 * f * (v === 'slipper' ? 1.2 : 1),
-          H * 0.78 * f,
-          0.048,
-          0,
-          -H * 0.05 * i * 0.3,
-          zc,
-          12,
-        ),
-        c2,
-        0,
-        1,
-      ),
-    )
-  }
-  // 尾扇
-  const tz = -segs * 0.068 - 0.02
-  const tc = v === 'mantis' ? col(sp.fin) : shellC
-  parts.push(
-    fan(
-      v3(0, -H * 0.15, tz),
-      v3(-W * 1.1, -H * 0.35, tz - 0.1),
-      v3(W * 1.1, -H * 0.35, tz - 0.1),
-      5,
-      tc,
-    ),
-  )
-  // 腳
-  const n = b.arms ?? 4
-  for (let i = 0; i < n; i++) {
-    const z = 0.32 - i * (0.26 / Math.max(1, n - 1))
-    for (const s of [1, -1]) {
-      const p0 = v3(s * W * 0.55, -H * 0.5, z)
-      const p1 = v3(s * (W + limb * 0.4), -H * 0.35, z + 0.01)
-      const p2 = v3(s * (W * 0.9 + limb * 0.5), -H * 0.6 - limb * 0.55, z - 0.02)
-      limbs(parts, [p0, p1, p2], 0.012, 0.005, legC)
-    }
-  }
-  // 大螯；螳螂蝦是摺在頭下的一對捕肢
-  if (v === 'mantis') {
-    for (const s of [1, -1]) {
-      parts.push(
-        finalize(
-          ellipsoid(0.03, H * 0.35, 0.06, s * W * 0.45, -H * 0.75, 0.42),
-          legC,
-          0,
-          1,
-          LIMB.limb,
-        ),
-      )
-      parts.push(finalize(sphere(0.035, s * W * 0.45, -H * 0.9, 0.48), col(0xff6a3a), 0, 1))
-    }
-  } else if (claw > 0) {
-    for (const s of [1, -1]) {
-      const p0 = v3(s * W * 0.7, -H * 0.2, 0.36)
-      const p1 = v3(s * (W + claw * 0.2), -H * 0.15, 0.44 + claw * 0.35)
-      limbs(parts, [p0, p1], 0.02 + claw * 0.08, 0.015 + claw * 0.06, shellC)
-      const palm = v3(s * (W + claw * 0.22), -H * 0.05, 0.44 + claw * 0.85)
-      parts.push(
-        finalize(
-          ellipsoid(claw * 0.22, claw * 0.17, claw * 0.42, palm.x, palm.y, palm.z, 10),
-          shellC,
-          0,
-          1,
-        ),
-      )
-      for (const fy of [0.07, -0.06]) {
-        const from = v3(palm.x, palm.y + fy * claw, palm.z + claw * 0.35)
-        parts.push(
-          finalize(
-            rod(from, v3(from.x - s * 0.01, from.y, from.z + claw * 0.35), claw * 0.07, 0.004, 5),
-            shellC.clone().multiplyScalar(0.8),
-            0,
-          ),
-        )
-      }
-    }
-  }
-  // 觸角；蟬蝦是頭前兩片鏟子
-  const ant = b.antenna ?? 0.6
-  if (v === 'slipper') {
-    for (const s of [1, -1])
-      parts.push(
-        finalize(ellipsoid(W * 0.55, 0.015, 0.08, s * W * 0.5, 0, 0.5), shellC, 0, 1, LIMB.fin),
-      )
-  } else if (ant > 0) {
-    const thick = v === 'spiny' ? 0.03 : 0.01
-    for (const s of [1, -1]) {
-      const p0 = v3(s * W * 0.25, H * 0.25, 0.43)
-      const pts = [
-        p0,
-        v3(s * (W * 0.4 + ant * 0.1), H * 0.3 + ant * 0.2, 0.43 + ant * 0.45),
-        v3(s * (W * 0.5 + ant * 0.2), H * 0.3 + ant * 0.25, 0.43 + ant * 0.9),
-      ]
-      limbs(parts, pts, thick, 0.004, v === 'spiny' ? legC : shellC, LIMB.fin)
-    }
-  }
-  // 眼柄與額角
-  const eyeC = v === 'mantis' ? col(0x3ad8b8) : col(BLACK)
-  for (const s of [1, -1]) {
-    const from = v3(s * W * 0.25, H * 0.45, 0.4)
-    const to = v3(s * W * 0.42, H * 0.7, 0.45)
-    parts.push(finalize(rod(from, to, 0.012, 0.01, 5), shellC, 0))
-    parts.push(finalize(sphere(v === 'mantis' ? 0.035 : 0.022, to.x, to.y, to.z, 6), eyeC, 0, 1))
-  }
-  parts.push(finalize(rod(v3(0, H * 0.4, 0.4), v3(0, H * 0.5, 0.5), 0.015, 0, 4), shellC, 0))
-  if (b.spikes) {
-    bumps(
-      parts,
-      b.spikes,
-      seedOf(sp),
-      (r) => {
-        const u = r()
-        const a = r() * Math.PI
-        const [hw, hu] = ceph(u)
-        const n2 = v3(Math.cos(a), Math.sin(a), 0)
-        return [v3(n2.x * hw, n2.y * hu, 0.44 * u), n2]
-      },
-      0.01,
-      v === 'spiny' ? col(sp.belly) : col(0xe8d8a0),
-      true,
-    )
-  }
-}
-
-// ───────────────────────── 蝦、磷蝦、端足類 ─────────────────────────
-
-function shrimp(sp: Species, parts: Parts): void {
-  const b = sp.body
-  const H = b.height
-  const W = b.width
-  const amph = b.variant === 'amphipod'
-  const limb = b.limb ?? 0.3
-  const shellC = col(sp.color)
-  const legC = col(sp.fin)
-  // 弓起的身體：尾巴往下彎
-  const rings: [number, number, number, number, number][] = []
-  const n = 22
-  for (let i = 0; i <= n; i++) {
-    const u = i / n
-    const y = amph ? H * 1.6 * Math.sin(Math.PI * u) - H * 0.8 : H * 0.3 - H * 1.6 * (1 - u) ** 2
-    const z = -0.45 + 0.88 * u
-    let r = u < 0.55 ? 0.3 + 0.7 * (u / 0.55) : 1 - 0.35 * ((u - 0.55) / 0.45) ** 2
-    if (u > 0.96) r *= (1 - u) / 0.04 + 0.05
-    if (u < 0.03) r *= u / 0.03
-    rings.push([y, z, W * r, H * r, H * r * 0.85])
-  }
-  parts.push(finalize(tube(rings, grad(sp, speciesPattern(sp)), 14), null, sp.glow * 0.1, 1))
-  // 尾扇
-  const [ty, tz] = [rings[1]![0], rings[1]![1]]
-  parts.push(
-    fan(
-      v3(0, ty, tz + 0.02),
-      v3(-W * 1.2, ty - 0.12, tz - 0.06),
-      v3(W * 1.2, ty - 0.12, tz - 0.06),
-      5,
-      shellC.clone().lerp(legC, 0.3),
-    ),
-  )
-  // 頭端
-  const [hy, hz] = [rings[n - 2]![0], rings[n - 2]![1]]
-  if (!amph)
-    parts.push(
-      finalize(
-        rod(v3(0, hy + H * 0.4, hz), v3(0, hy + H * 0.7, hz + 0.12), 0.014, 0, 4),
-        shellC,
-        0,
-      ),
-    )
-  for (const s of [1, -1]) {
-    const e = v3(s * W * 0.7, hy + H * 0.35, hz + 0.02)
-    parts.push(finalize(sphere(0.02 + H * 0.06, e.x, e.y, e.z, 6), col(BLACK), 0, 1))
-  }
-  // 觸角
-  const ant = b.antenna ?? 0.5
-  for (const s of [1, -1]) {
-    const p0 = v3(s * W * 0.3, hy + H * 0.2, hz + 0.03)
-    limbs(
-      parts,
-      [
-        p0,
-        v3(s * W * 0.6, hy + H * 0.6 + ant * 0.15, hz + ant * 0.5),
-        v3(s * W * 0.9, hy + ant * 0.1, hz + ant),
-      ],
-      0.01,
-      0.003,
-      legC,
-      LIMB.fin,
-    )
-  }
-  // 腳與游泳足
-  const legs = b.arms ?? 5
-  for (let i = 0; i < legs; i++) {
-    const ri = Math.round(n * (0.55 + (i / legs) * 0.4))
-    const [y, z, hw, , hl] = rings[ri]!
-    for (const s of [1, -1]) {
-      limbs(
-        parts,
-        [
-          v3(s * hw * 0.5, y - hl * 0.8, z),
-          v3(s * (hw + limb * 0.2), y - hl - limb * 0.4, z + 0.02),
-          v3(s * (hw + limb * 0.15), y - hl - limb * 0.75, z - 0.01),
-        ],
-        0.008,
-        0.004,
-        legC,
-      )
-    }
-  }
-  for (let i = 0; i < 4; i++) {
-    const ri = Math.round(n * (0.2 + i * 0.08))
-    const [y, z, hw, , hl] = rings[ri]!
-    for (const s of [1, -1])
-      limbs(
-        parts,
-        [v3(s * hw * 0.4, y - hl * 0.8, z), v3(s * hw * 0.6, y - hl - limb * 0.25, z - 0.02)],
-        0.007,
-        0.003,
-        legC,
-      )
-  }
-  for (let i = 0; i < (b.photophores ?? 0); i++) {
-    const [y, z, , , hl] = rings[Math.round(n * (0.25 + i * 0.2))]!
-    parts.push(finalize(sphere(0.02, 0, y - hl, z, 5), col(sp.fin), 1.6))
-  }
-}
-
 /** 等足類（大王具足蟲）與槳足蟲：一片片重疊的扁平背甲。 */
 function isopod(sp: Species, parts: Parts): void {
   const b = sp.body
   const H = b.height
   const W = b.width
   const n = Math.min(16, Math.max(7, b.arms ?? 7))
-  const slender = n > 8
+  const slender = sp.key === 'remipede'
   const shellC = col(sp.color)
-  const pat = shellC.clone().multiplyScalar(0.85)
   const legC = col(sp.belly)
   const len = 0.82
+  // 背板前緣搭在上一節上，腹側平坦，從側面也能看出整片連續的甲殼。
+  const sections = Array.from({ length: n * 4 + 1 }, (_, i) => {
+    const t = i / (2 * n) - 1
+    const f = Math.sqrt(Math.max(0.1, 1 - Math.abs(t) ** (slender ? 6 : 2.5)))
+    const r = f * [0.91, 1.03, 1, 0.97][i % 4]!
+    return [0, (t * len) / 2, W * r, H * r, H * r * 0.43] as const
+  })
+  const edge = col(IVORY)
+  const armor = tube(
+    sections,
+    (_x, y, z, c) => {
+      const band = Math.round((z + 0.5) * n * 4) % 4
+      c.lerpColors(legC, shellC, smoothstep(-0.28, 0.15, y))
+      if (band === 0) c.multiplyScalar(0.5)
+      if (band === 1) c.lerp(edge, 0.32)
+    },
+    16,
+  )
+  parts.push(finalize(armor, null, 0, 1))
   for (let i = 0; i < n; i++) {
-    const t = -1 + (2 * (i + 0.5)) / n
-    const z = (t * len) / 2
-    const f = Math.sqrt(Math.max(0.1, 1 - Math.pow(Math.abs(t), slender ? 6 : 2.5)))
-    const seg = (len / n) * 0.75
-    parts.push(
-      finalize(ellipsoid(W * f, H * f * 0.8, seg, 0, 0, z, 12), i % 2 ? pat : shellC, 0, 1),
-    )
+    const [, z, w] = sections[i * 4 + 2]!
+    const f = w / W
     // 每節一對腳
     for (const s of [1, -1]) {
       if (slender)
@@ -2119,7 +1762,12 @@ function isopod(sp: Species, parts: Parts): void {
       else
         limbs(
           parts,
-          [v3(s * W * f * 0.6, -H * 0.4, z), v3(s * W * f * 0.95, -H * 0.85, z - 0.01)],
+          [
+            v3(s * w * 0.55, -H * 0.2, z),
+            v3(s * w * 0.96, -H * 0.38, z + 0.024),
+            v3(s * w * 0.91, -H * 0.85, z - 0.018),
+            v3(s * w * 0.85, -H * 0.94, z - 0.046),
+          ],
           0.012,
           0.006,
           legC,
@@ -2129,11 +1777,7 @@ function isopod(sp: Species, parts: Parts): void {
   // 頭、眼睛、觸角
   const hz = len / 2 + 0.04
   parts.push(finalize(ellipsoid(W * 0.55, H * 0.55, 0.06, 0, -H * 0.05, hz), shellC, 0, 1))
-  if (!b.eyeless)
-    for (const s of [1, -1])
-      parts.push(
-        finalize(ellipsoid(0.012, H * 0.3, 0.035, s * W * 0.5, H * 0.05, hz), col(0x2a2a30), 0, 1),
-      )
+  if (!b.eyeless) parts.push(...eyes(W * 0.5, H * 0.05, hz, 0.028))
   const ant = b.antenna ?? 0.2
   for (const s of [1, -1])
     limbs(
@@ -2198,7 +1842,7 @@ function seahorse(sp: Species, parts: Parts): void {
   )
   // 頭冠與眼睛
   parts.push(finalize(rod(v3(0, 0.48, 0.02), v3(0, 0.55, -0.01), 0.02 * k, 0.006, 5), skin, 0, 1))
-  parts.push(...eyes(0.042 * k, 0.455, 0.05, 0.018 * k, 0xf8f0d0))
+  parts.push(...eyes(0.042 * k, 0.455, 0.05, 0.018 * k))
   // 背鰭會快速地搧動
   parts.push(
     fan(

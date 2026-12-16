@@ -166,7 +166,14 @@ export const DEFORMS = {
   float isLeg = step(0.5, aLimb) * (1.0 - step(1.5, aLimb));
   transformed.y += isLeg * max(0.0, sin(legA)) * 0.035;
   transformed.x += isLeg * cos(legA) * 0.02;
-  transformed.y += step(1.5, aLimb) * sin(aPhase * 0.6 + position.z * 3.0) * 0.03 * max(position.z, 0.0);
+  if (aLimb > 2.5) {
+    float phase = aPhase * 1.3 + (aLimb - 3.0) * 3.14159;
+    float stride = smoothstep(0.0, 0.18, -position.y);
+    transformed.z += stride * cos(phase) * 0.033;
+    transformed.y += stride * max(0.0, sin(phase)) * 0.027;
+  } else if (aLimb > 1.5) {
+    transformed.y += sin(aPhase * 0.6 + position.z * 3.0) * 0.045 * max(position.z - 0.38, 0.0);
+  }
   float tailC = clamp(-position.z * 1.6 - 0.2, 0.0, 1.0);
   transformed.y += (1.0 - step(0.5, aLimb)) * sin(aPhase * 0.5) * 0.02 * tailC;`,
   /** 海馬：身體直立微微晃，背鰭快速搧動。 */

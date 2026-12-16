@@ -99,7 +99,11 @@ function paint(p: Painter, i: number): string {
   p.mat.forceSinglePass = translucent
   const mesh = new THREE.Mesh(geo, p.mat)
   // 模型的頭朝本地 +z；轉成朝右、稍微側向鏡頭的四分之三視角。魟和比目魚把背轉過來
-  mesh.rotation.y = Math.PI / 2 - 0.45
+  // 正面蟹類稍微俯視，讓兩側的步足和螯不會互相遮住。
+  if (poseOf(sp).front) {
+    mesh.rotation.x = 0.29
+    mesh.rotation.y = Math.PI / 2 - 0.07
+  } else mesh.rotation.y = Math.PI / 2 - 0.45
   mesh.rotation.z = poseOf(sp).roll > 0 ? 0.9 : 0.06
   p.scene.add(mesh)
   mesh.updateMatrixWorld()

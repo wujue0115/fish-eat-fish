@@ -76,10 +76,12 @@ export function ribbon(sp: Species) {
   skin.computeVertexNormals()
   const mesh = finalize(skin, null, 0, 1)
   skin.index!.array.forEach((n, i) => mesh.getAttribute('aLimb').setX(i, weights[n]!))
-  const parts = [
-    mesh,
-    ...eyes(W * (snake ? 0.87 : 0.96), H * 0.28, 0.444, oar ? 0.023 : Math.min(0.021, H * 0.48)),
-  ]
+  const parts = [mesh]
+  if (!b.eyeless) {
+    parts.push(
+      ...eyes(W * (snake ? 0.87 : 0.96), H * 0.28, 0.444, oar ? 0.023 : Math.min(0.021, H * 0.48)),
+    )
+  }
   for (const side of [-1, 1]) {
     const lip = v3(side * W * 0.73, -H * 0.19, 0.481)
     parts.push(

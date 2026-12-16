@@ -17,6 +17,9 @@ export const LIMB = {
   frontFlipper: 1.25,
   /** 沿著身體邊緣波動的鰭（烏賊的裙邊）、觸角。 */
   fin: 2,
+  /** 甲殼類交替踩地的兩組步足。 */
+  stepA: 3,
+  stepB: 4,
 } as const
 
 /**
@@ -224,22 +227,20 @@ export function body(
   return tube(rings, paint, segments)
 }
 
-/** 卡通眼睛：眼白（或深色眼球）加瞳孔，朝 dir（左右）看出去。 */
-export function eyes(
-  x: number,
-  y: number,
-  z: number,
-  r: number,
-  sclera = 0xffffff,
-  glow = 0,
-): THREE.BufferGeometry[] {
-  const out: THREE.BufferGeometry[] = []
-  const pupil = new THREE.Color(0x05060a)
-  for (const s of [1, -1]) {
-    out.push(finalize(sphere(r, s * x, y, z), new THREE.Color(sclera), glow, 1))
-    out.push(finalize(sphere(r * 0.55, s * (x + r * 0.6), y, z + r * 0.3), pupil, 0))
-  }
-  return out
+/** 模型前方為 +Z，瞳孔稍微朝前，反光留在瞳孔上緣。 */
+export function eye(x: number, y: number, z: number, r: number, side: number) {
+  const px = x + side * r * 0.68
+  const pz = z + r * 0.22
+  const white = new THREE.Color(0xffffff)
+  return [
+    finalize(sphere(r, x, y, z), white, 0, 1),
+    finalize(sphere(r * 0.55, px, y, pz), new THREE.Color(0x05060a), 0),
+    finalize(sphere(r * 0.14, px + side * r * 0.47, y + r * 0.18, pz - r * 0.12, 5), white, 0.18),
+  ]
+}
+
+export function eyes(x: number, y: number, z: number, r: number) {
+  return [...eye(x, y, z, r, 1), ...eye(-x, y, z, r, -1)]
 }
 
 /** 一片三角形（雙面），三個點加上顏色。 */

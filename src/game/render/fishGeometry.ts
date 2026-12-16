@@ -12,7 +12,7 @@ import {
 import { clamp, mulberry32, smoothstep } from '../sim/math'
 import type { BodyShape, Species } from '../sim/species'
 import { buildCreatureGeometry } from './creatureGeometry'
-import { finalize, merge, patternAt, rod, sphere, tris } from './geoParts'
+import { eyes, finalize, merge, patternAt, rod, sphere, tris } from './geoParts'
 
 const MOUTH = new THREE.Color(0x2a1418)
 const WHITE = new THREE.Color(0xfffaf0)
@@ -465,19 +465,10 @@ export function buildFishGeometry(sp: Species, opts: FishBuildOptions = {}): THR
   }
   // ── 眼睛 ──
   if (!b.eyeless) {
-    const eyeR = (0.045 + sp.body.height * 0.12) * (b.eyeScale ?? 1) * (shark ? 0.55 : 1)
-    const glowEye = sp.glow > 0.5
-    // 鯊魚的眼睛是深色的，沒有卡通眼白
-    const sclera = new THREE.Color(glowEye ? sp.fin : shark ? 0x23262b : 0xffffff)
-    const pupil = new THREE.Color(0x05060a)
+    const eyeR = (0.045 + sp.body.height * 0.12) * (b.eyeScale ?? 1) * (shark ? 0.7 : 1)
     const ey = b.hammer ? upper(ez) * 0.1 : upper(ez) * (eel ? 0.35 : shark ? 0.3 : 0.4)
     const ex = b.hammer ? hammerX / 0.92 : surfaceX(ez, ey)
-    for (const s of [1, -1]) {
-      parts.push(finalize(sphere(eyeR, s * ex * 0.92, ey, ez), sclera, glowEye ? 0.9 : 0, 1))
-      parts.push(
-        finalize(sphere(eyeR * 0.55, s * (ex * 0.92 + eyeR * 0.6), ey, ez + eyeR * 0.3), pupil, 0),
-      )
-    }
+    parts.push(...eyes(ex * 0.92, ey, ez, eyeR))
   }
 
   // ── 吻部的長劍 ──
@@ -631,15 +622,7 @@ export function buildBirdGeometry(sp: Species): THREE.BufferGeometry {
   const hz = 0.36
   const hy = h * 0.55
   parts.push(finalize(new THREE.SphereGeometry(hr, 14, 10).translate(0, hy, hz), back, 0, 1))
-  for (const s of [1, -1]) {
-    parts.push(
-      finalize(
-        sphere(hr * 0.22, s * hr * 0.78, hy + hr * 0.2, hz + hr * 0.35),
-        new THREE.Color(0x111111),
-        0,
-      ),
-    )
-  }
+  parts.push(...eyes(hr * 0.78, hy + hr * 0.2, hz + hr * 0.35, hr * 0.28))
   // 喙
   const beak = b.beak ?? 0.14
   const from = new THREE.Vector3(0, hy - hr * 0.1, hz + hr * 0.7)
