@@ -7,7 +7,6 @@ import { hasTrait, PLAYER_SPECIES, SPECIES, type Species } from '../sim/species'
 import { caveDarkness, inCave, waterSpan } from '../sim/terrain'
 import { threatOf } from '../sim/threat'
 import {
-  isAirborne,
   itemScale,
   landmarkScale,
   viewScale,
@@ -26,7 +25,8 @@ import type { ItemKind } from '../sim/items'
 import { Splashes } from './splash'
 import { buildSpeciesGeometry, type FishBuildOptions } from './fishGeometry'
 import { FishOutlinePass, fishMaskMaterial } from './outlinePass'
-import { deformOf, poseOf } from './kinds'
+import { deformOf } from './kinds'
+import { initialPose, poseOf } from '../sim/pose'
 import {
   BASE_FOV,
   CAMERA_TILT,
@@ -35,16 +35,6 @@ import {
   toonGradient,
   type StyleUniforms,
 } from './style'
-
-/** 鏡頭略微俯視，讓側視角也看得出立體感與魚尾擺動；太俯視的話沙地會佔掉大半個畫面。 */
-
-interface Pose {
-  yaw: number
-  pitch: number
-  /** 平滑過的實際移動速度（公尺／秒）。 */
-  mvx: number
-  mvy: number
-}
 
 /** 一般魚種一次最多畫幾隻；玩家另外算。 */
 const CAPACITY = 240
@@ -233,7 +223,6 @@ export class GameRenderer {
   private readonly drawSize = new THREE.Vector2()
   private readonly col = new THREE.Color()
   private readonly phases = new Map<number, number>()
-  private readonly poses = new Map<number, Pose>()
   private readonly camPos = new THREE.Vector3()
   private readonly camLook = new THREE.Vector3()
   private readonly lastFocus: Focus = { x: 0, y: -15, size: 1, vx: 0 }
@@ -386,7 +375,6 @@ export class GameRenderer {
   /** 換了一片新的海：地形、造景重建，舊的魚的姿勢清掉，鏡頭直接跳到新的位置。 */
   resetWorld(): void {
     this.env.resetTerrain()
-    this.poses.clear()
     this.phases.clear()
     this.camReady = false
   }
@@ -549,39 +537,7 @@ export class GameRenderer {
       const i = sm.count++
       const style = poseOf(SPECIES[f.species]!)
 
-      // 轉身時繞 y 軸轉半圈（先背對鏡頭再轉過來），看起來像真的掉頭；螃蟹永遠面向鏡頭橫著走
-      let pose = this.poses.get(f.id)
-      if (!pose) {
-        pose = { yaw: f.vx < 0 && !style.front ? Math.PI : 0, pitch: 0, mvx: f.vx, mvy: f.vy }
-        this.poses.set(f.id, pose)
-      }
-      // 掉頭要一點時間（小魚快一點，大魚慢慢轉）
-      const turnRate = 1.5 + 2.5 / Math.sqrt(f.size)
-      // 轉頭的門檻跟體型走：小魚在原地慢慢晃（每秒不到一個身長）也要看向游的方向，
-      // 不然會一直盯著同一邊、甚至倒著游；水平速度太小時維持原本的朝向，避免來回抖
-      const turnAt = Math.min(0.2, 0.01 + f.size * 0.15)
-      const targetYaw = style.front ? 0 : f.vx > turnAt ? 0 : f.vx < -turnAt ? Math.PI : pose.yaw
-      const dy = targetYaw - pose.yaw
-      pose.yaw += Math.sign(dy) * Math.min(Math.abs(dy), dt * turnRate)
-      // 在空中時身體完全順著拋物線轉，水裡則限制在比較平的角度
-      const air = f.playerId !== null && isAirborne(f)
-      const maxPitch = air ? 1.45 : style.maxPitch
-      // 抬頭低頭看的是這一步真的移動了多少：卡在岩壁的角落時，速度會在「往牆裡推」和
-      // 「被牆擋住歸零」之間每一步來回跳，用速度算的話魚會一直抖
-      // 沿著陡壁一步滑上去、一步被擋住時，實際的移動也是一頓一頓的：平滑大約 0.1 秒
-      const ks = 1 - Math.exp(-dt * 10)
-      pose.mvx += (clamp((f.x - f.px) / SIM_STEP, -40, 40) - pose.mvx) * ks
-      pose.mvy += (clamp((f.y - f.py) / SIM_STEP, -40, 40) - pose.mvy) * ks
-      const { mvx, mvy } = pose
-      // 游得慢的時候身體不會跟著速度方向大角度抬頭低頭
-      const spd = Math.hypot(mvx, mvy)
-      const settle = air ? 1 : Math.min(1, spd / (0.3 + f.size * 1.5))
-      const targetPitch =
-        clamp(Math.atan2(mvy, Math.max(Math.abs(mvx), 0.05)), -maxPitch, maxPitch) * settle
-      // 上下轉向有角速度上限：從朝上轉到朝下要將近一秒，不會一瞬間翻過去
-      const pitchRate = air ? 8 : 1.2 + 0.8 / Math.sqrt(f.size)
-      const dp = targetPitch - pose.pitch
-      pose.pitch += Math.sign(dp) * Math.min(Math.abs(dp), dt * pitchRate, Math.abs(dp) * dt * 6)
+      const pose = f.pose ?? initialPose(f, style)
       // 麻痺時全身抖動
       const pitch = pose.pitch + (f.stun > 0 ? Math.sin(time * 45 + f.id) * 0.3 : 0)
       const cp = Math.cos(pitch)
@@ -663,9 +619,8 @@ export class GameRenderer {
     this.cleanupTimer -= dt
     if (this.cleanupTimer <= 0) {
       this.cleanupTimer = 2
-      for (const id of this.poses.keys()) {
+      for (const id of this.phases.keys()) {
         if (!world.getFish(id)) {
-          this.poses.delete(id)
           this.phases.delete(id)
         }
       }

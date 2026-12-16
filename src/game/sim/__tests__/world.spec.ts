@@ -132,27 +132,33 @@ describe('World', () => {
     p.size = 0.6
     const hunter = w.spawnFish(key('barracuda'), p.x - 6, p.y, 1.1, 1)
     hunter.restTime = 0
-    let bitten = false
+    let firstBite: { alive: boolean; hp: number; shield: number } | undefined
     let died = false
     for (let i = 0; i < 1200 && !died; i++) {
       const ev = w.step(1 / 60)
-      if (!bitten && ev.some((e) => e.type === 'hurt' && e.kind === 'bite' && e.playerId === 'p1')) {
-        bitten = true
-        expect(p.alive).toBe(true)
-        expect(p.hp).toBeLessThan(1)
-        expect(p.shield).toBeGreaterThan(0)
+      if (
+        !firstBite &&
+        ev.some((e) => e.type === 'hurt' && e.kind === 'bite' && e.playerId === 'p1')
+      ) {
+        firstBite = { alive: p.alive, hp: p.hp, shield: p.shield }
         // 下一口就要命
         p.hp = 0.05
       }
       died = ev.some((e) => e.type === 'playerDied' && e.playerId === 'p1')
     }
-    expect(bitten).toBe(true)
+    expect(firstBite?.alive).toBe(true)
+    expect(firstBite?.hp).toBeLessThan(1)
+    expect(firstBite?.shield).toBeGreaterThan(0)
     expect(died).toBe(true)
   })
 
   it('細長的大型掠食者要真的用嘴碰到才吃得到', () => {
     // 30 公尺長的管水母、5 公尺長的鯙：獵物在吻端上方離頭兩公尺，看起來沒碰到
-    for (const [k, size] of [['siphonophore', 30], ['moray', 5], ['great-white', 5]] as const) {
+    for (const [k, size] of [
+      ['siphonophore', 30],
+      ['moray', 5],
+      ['great-white', 5],
+    ] as const) {
       const w = emptyWorld()
       const a = w.spawnFish(key(k), 0, -300, size, 1)
       a.vx = 1
@@ -702,8 +708,8 @@ describe('World', () => {
     const p = w.addPlayer('p1', { x: 2000, y: -30 })
     p.shield = 0
     p.vx = p.vy = 0
-    // 鯊魚頭朝右，玩家貼在牠的尾巴上
-    const shark = w.spawnFish(key('great-white'), p.x + 4, p.y, 5, 1)
+    // 大白鯊的歪尾上葉位於身體中心後方 0.68、上方 0.14 個體長。
+    const shark = w.spawnFish(key('great-white'), p.x + 3.4, p.y - 0.7, 5, 1)
     shark.vx = 0.01
     shark.restTime = 100
     const ev = w.step(1 / 60, new Map([['p1', { x: 0, y: 0, boost: false }]]))
@@ -731,16 +737,12 @@ describe('World', () => {
     // 要先盯上、追一下（BITE_NOTICE）才會咬
     for (let i = 0; i < 120 && !bitten; i++) {
       const ev = w.step(1 / 60, new Map([['p1', { x: 0, y: 0, boost: false }]]))
-      bitten = ev.some(
-        (e) => (e.type === 'hurt' && e.kind === 'bite') || e.type === 'playerDied',
-      )
+      bitten = ev.some((e) => (e.type === 'hurt' && e.kind === 'bite') || e.type === 'playerDied')
     }
     // 被咬之前可能先被身體撞到扣了一點血，這一口就可能要命：只看有沒有咬
     expect(bitten).toBe(rest === 0)
-    if (rest > 0) {
-      expect(shark.targetId).not.toBe(p.id)
-      expect(p.alive).toBe(true)
-    }
+    const attackedWhileResting = rest > 0 && (shark.targetId === p.id || !p.alive)
+    expect(attackedWhileResting).toBe(false)
   })
 
   it('大魚突然出現在嘴邊，也要先盯著一陣子才會衝刺、咬下去', () => {

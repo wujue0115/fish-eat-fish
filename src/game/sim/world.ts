@@ -3,6 +3,8 @@ import { growSize, habitatFactor, huntFactor, nutrientSize } from './growth'
 export { growSize } from './growth'
 import { Trawl, offshore, trawlLane } from './trawl'
 import { Expedition, eligible } from './expedition'
+import { advancePose, poseOf, type Pose } from './pose'
+import { contact, circleContact } from './contact'
 import { profileHalfHeight, snoutReach } from './bodyShape'
 import { dayPhase, daylight } from './daylight'
 import { lightningAt, STORM_DEPTH, weatherAt, type Weather } from './weather'
@@ -105,6 +107,7 @@ const SNOW_FLOORS: ReadonlySet<Biome> = new Set([
 
 /** 所有魚都在 x-y 垂直平面上（側視角），多人同步時每條魚只需要傳 x、y。 */
 export interface Fish {
+  pose?: Pose
   id: number
   species: number
   size: number
@@ -767,7 +770,7 @@ export function senseRange(sp: Species, size: number): number {
 }
 
 /**
- * 魚頭朝向的單位向量，和畫面上魚的姿勢一致：左右看水平速度，上下的傾角有上限。
+ * AI 移動朝向的單位向量：左右看水平速度，上下的傾角有上限。
  */
 export function heading(f: Fish): [number, number] {
   const pitch = clamp(Math.atan2(f.vy, Math.max(Math.abs(f.vx), 0.5)), -1.1, 1.1)
@@ -775,32 +778,8 @@ export function heading(f: Fish): [number, number] {
   return [side * Math.cos(pitch), Math.sin(pitch)]
 }
 
-/**
- * 半徑 r 的圓（中心在 (x, y)）是否碰到魚 f 的身體。身形照該魚種的模型：
- * 沿著頭尾方向逐段算體高，包含吻部和尾鰭，所以細長的鰻、高身的翻車魚都各自不同。
- */
-export function touchesBody(f: Fish, x: number, y: number, r: number): boolean {
-  const sp = SPECIES[f.species]!
-  // 膨脹中的河豚是一顆帶刺的球
-  if (f.puff > 0.05) {
-    const R = f.size * (0.3 + 0.25 * f.puff)
-    if ((x - f.x) ** 2 + (y - f.y) ** 2 < (R + r) ** 2) return true
-  }
-  const [hx, hy] = heading(f)
-  const dx = (x - f.x) / f.size
-  const dy = (y - f.y) / f.size
-  const rr = r / f.size
-  const z = dx * hx + dy * hy
-  const v = -dx * hy + dy * hx
-  // 圓碰到輪廓：在圓的前後幾個位置取樣輪廓高度
-  for (let i = -2; i <= 2; i++) {
-    const oz = (i / 2) * rr
-    const reach = Math.sqrt(Math.max(0, rr * rr - oz * oz))
-    const h = profileHalfHeight(sp, z + oz, v)
-    if (h > 0 && Math.abs(v) < h + reach) return true
-  }
-  return false
-}
+/** 道具也使用和生物接觸相同的輪廓。 */
+export const touchesBody = circleContact
 
 /** 不看河豚有沒有膨脹時，eater 吃不吃得下 prey。 */
 export function wouldEat(eater: Fish, prey: Fish): boolean {
@@ -851,28 +830,10 @@ export function biteRadius(sp: Species): number {
 /** a 的嘴（吻端附近）有沒有碰到 b 的身體。大魚要用嘴咬到才算吃掉。 */
 export function mouthTouches(a: Fish, b: Fish): boolean {
   const sp = SPECIES[a.species]!
-  const [hx, hy] = heading(a)
-  const tip = snoutReach(sp) * a.size
-  const r = a.size * biteRadius(sp)
-  return touchesBody(b, a.x + hx * (tip - r * 0.5), a.y + hy * (tip - r * 0.5), r)
+  return contact(a, b, biteRadius(sp))
 }
 
-/**
- * 兩條魚的身體有沒有碰在一起（任何部位都算）：把 a 的身體沿頭尾切成幾段圓，
- * 逐一檢查有沒有碰到 b 的輪廓。
- */
-export function bodiesTouch(a: Fish, b: Fish): boolean {
-  const sp = SPECIES[a.species]!
-  const [hx, hy] = heading(a)
-  const front = snoutReach(sp)
-  for (let i = 0; i <= 6; i++) {
-    const z = front - (i / 6) * (front + 0.45)
-    const r = Math.max(profileHalfHeight(sp, z, 1), profileHalfHeight(sp, z, -1)) * a.size
-    if (r <= 0) continue
-    if (touchesBody(b, a.x + hx * z * a.size, a.y + hy * z * a.size, r)) return true
-  }
-  return false
-}
+export const bodiesTouch = (a: Fish, b: Fish) => contact(a, b)
 
 export function canEat(eater: Fish, prey: Fish): boolean {
   return wouldEat(eater, prey) && prey.puff < PUFF_GUARD
@@ -1297,6 +1258,16 @@ export class World {
           this.feedScavengers(fall.x, fall.y, this.wonderAnchor()?.fish.size ?? 4)
         }
       } else if (this.time >= fall.until) this.expedition.fall = undefined
+    }
+    for (const f of this.fish) {
+      if (f.alive)
+        advancePose(
+          f,
+          poseOf(SPECIES[f.species]!),
+          dt,
+          f.playerId !== null && isAirborne(f),
+          f.targetId >= 0 ? this.getFish(f.targetId) : undefined,
+        )
     }
     this.rebuildGrid()
     this.huntGiants()
@@ -2772,7 +2743,7 @@ export class World {
       for (const o of near) {
         if (o === p || !o.alive || o.playerId !== null) continue
         if (wouldEat(p, o) || this.trawl?.separates(p, o)) continue
-        if (!bodiesTouch(p, o) && !bodiesTouch(o, p)) continue
+        if (!bodiesTouch(p, o)) continue
         if (hasTrait(SPECIES[o.species]!, 'venom') && p.shield <= 0 && p.hurtTimer <= 0) {
           this.prick(p, o, events, 'venom')
           break
