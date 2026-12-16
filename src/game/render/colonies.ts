@@ -41,60 +41,56 @@ class Rings {
 const white = new THREE.Color(0xffffff)
 const golden = 2.399963
 
-/** Broad overlapping shelves with scalloped, pale growth margins. */
+/** Thick, cupped lobes grow outwards around a smaller central crown. */
 export function scrollCoral(seed: number) {
   const g = new Rings(),
     rand = mulberry32(seed)
-  for (let i = 0; i < 9; i++) {
-    const a = i * golden + rand() * 0.35
-    const h = 0.24 + i * 0.104
-    const width = 0.48 + rand() * 0.29
-    const reach = i === 8 ? 0 : 0.34 + rand() * 0.23
-    const phase = rand() * 6.28
-    g.tube(22, 7, (j, t) => {
-      const edge = [0.08, 0.21, 0.75, 1, 0.98, 0.68, 0.01][j]!
-      const r = edge * width * (1 + 0.13 * Math.sin(5 * t + phase) + 0.065 * Math.cos(9 * t))
-      const tilt = Math.cos(t - a)
-      const y =
-        j === 0
-          ? -0.03
-          : h +
-            [0, -0.13, -0.06, 0.025, 0.064, 0.04, 0][j]! +
-            edge ** 2 * (0.096 * Math.sin(4 * t + phase) + 0.12 * tilt)
-      const offset = j === 0 ? 0 : reach
+  const radius = [0.16, 0.5, 0.93, 1, 0.93, 0.68, 0.32, 0]
+  const lift = [-0.1, 0.1, 0.24, 0.34, 0.4, 0.32, 0.28, 0.26]
+  for (let i = 0; i < 7; i++) {
+    const a = i * golden,
+      phase = rand() * 6.28
+    const size = 0.51 - i * 0.029 + rand() * 0.08
+    const reach = i === 6 ? 0 : 0.62 - i * 0.027
+    g.tube(24, radius.length, (j, t) => {
+      const edge = radius[j]!
+      const r = size * edge * (1 + 0.085 * Math.sin(4 * t + phase))
+      const d = reach * Math.min(1, j / 3)
+      const wave = 0.062 * Math.cos(t - a) + 0.036 * Math.sin(3 * t + phase)
       g.vertex(
-        offset * Math.cos(a) + r * Math.cos(t),
-        y,
-        offset * Math.sin(a) + r * Math.sin(t),
-        [0.25, 0.35, 0.55, 0.97, 1, 0.84, 0.55][j]!,
-        j === 3 || j === 4 ? 0.85 : 0.03,
+        d * Math.cos(a) + r * Math.cos(t),
+        lift[j]! + i * 0.076 * Math.min(1, j / 3) + edge * wave,
+        d * Math.sin(a) + r * Math.sin(t),
+        [0.23, 0.35, 0.57, 0.89, 1, 0.82, 0.64, 0.59][j]!,
+        j === 4 ? 0.58 : j === 3 ? 0.22 : 0,
       )
     })
   }
   return g.finish()
 }
 
-/** Lobes with meandering ridges and deep, narrow valleys. */
+/** Rounded boulder with winding bands of polyps following its surface. */
 export function mazeCoral(seed: number) {
   const g = new Rings(),
     rand = mulberry32(seed)
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 4; i++) {
     const a = i * golden,
-      r = i === 0 ? 0.68 : 0.28 + rand() * 0.18
-    const d = i === 0 ? 0 : 0.62
-    const n = i === 0 ? 18 : 10
+      d = i === 0 ? 0 : 0.57
+    const size = i === 0 ? 0.69 : 0.25 + rand() * 0.14
+    const n = i === 0 ? 23 : 11
     g.tube(n * 2, n + 1, (j, t) => {
-      const b = (j / n) * Math.PI * 0.58 - 0.25
+      const b = -0.22 + ((Math.PI / 2 + 0.22) * j) / n
       const x = Math.cos(t) * Math.cos(b),
         z = Math.sin(t) * Math.cos(b)
-      const ridge = 0.5 + 0.5 * Math.sin(16 * x + 3 * Math.cos(z * 5 + a) + b * 4)
-      const k = r * (0.94 + 0.07 * ridge)
+      const line =
+        0.5 + 0.5 * Math.cos(23 * x + 3.2 * Math.sin(6 * z + a) + 2 * Math.sin(7 * x + 4 * z))
+      const r = size * (1 + 0.013 * line)
       g.vertex(
-        d * Math.cos(a) + x * k,
-        (0.25 + Math.sin(b)) * k,
-        d * Math.sin(a) + z * k,
-        0.33 + 0.45 * ridge + (0.2 * j) / n,
-        ridge ** 3 * 0.39,
+        d * Math.cos(a) + x * r,
+        Math.sin(b) * r * 0.91,
+        d * Math.sin(a) + z * r,
+        (0.42 + 0.48 * Math.sin(b)) * (1 - 0.54 * line ** 3),
+        (1 - line) ** 3 * 0.32,
       )
     })
   }
@@ -109,21 +105,21 @@ export function bulbAnemone(seed: number) {
     const r = [0.21, 0.31, 0.27, 0.005][j]!
     g.vertex(r * Math.cos(t), [-0.09, 0.09, 0.17, 0.11][j]!, r * Math.sin(t), 0.29 + 0.15 * j)
   })
-  for (let i = 0; i < 55; i++) {
+  for (let i = 0; i < 32; i++) {
     const a = golden * i,
-      spread = Math.sqrt((i + 1) / 55)
+      spread = Math.sqrt((i + 1) / 32)
     const height = 0.38 + rand() * 0.2 - spread * 0.12
     const curl = rand() * 6
-    g.tube(5, 8, (j, t) => {
+    g.tube(7, 8, (j, t) => {
       const f = [0, 0.21, 0.46, 0.7, 0.82, 0.92, 0.985, 1][j]!
       const d = spread * (0.24 + 0.35 * f * f)
-      const r = [0.034, 0.031, 0.023, 0.019, 0.028, 0.037, 0.021, 0.003][j]!
+      const r = [0.044, 0.04, 0.034, 0.032, 0.05, 0.055, 0.036, 0][j]!
       g.vertex(
         d * Math.cos(a) + Math.sin(curl + f * 5) * 0.053 * f + r * Math.cos(t),
         0.116 + f * height,
         d * Math.sin(a) + r * Math.sin(t),
         0.36 + f * 0.6,
-        f ** 4 * 0.95,
+        f ** 5 * 0.72,
       )
     })
   }
@@ -286,15 +282,15 @@ export function buttons(seed: number) {
       d = 0.76 * Math.sqrt(i / 26)
     const h = 0.18 + 0.36 * (1 - d) + rand() * 0.11
     const size = 0.104 + rand() * 0.079
-    g.tube(8, 6, (j, t) => {
+    g.tube(10, 6, (j, t) => {
       const f = [-0.22, 0.48, 0.88, 1, 0.96, 0.87][j]!
-      const r = size * [0.7, 0.67, 1, 0.92, 0.63, 0.001][j]!
+      const r = size * [0.7, 0.67, 1, 0.83, 0.42, 0][j]!
       g.vertex(
         d * Math.cos(a) * (0.67 + 0.43 * f) + Math.cos(t) * r,
         f * h - 0.53 * r * Math.cos(t - a) * f,
         d * Math.sin(a) * (0.67 + 0.43 * f) + Math.sin(t) * r,
-        [0.25, 0.51, 0.87, 1, 0.62, 0.21][j]!,
-        j === 3 ? 0.82 : 0,
+        [0.25, 0.51, 0.87, 1, 0.84, 0.64][j]!,
+        j === 4 ? 0.84 : 0,
       )
     })
   }
