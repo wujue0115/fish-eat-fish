@@ -129,26 +129,6 @@ export function softCoralGeometry(
   ])
 }
 
-/** 一團由許多小圓球擠成的珊瑚（像花椰菜）：越靠頂端、外側越亮越淡。 */
-export function puffCoralGeometry(seed: number): THREE.BufferGeometry {
-  const rand = mulberry32(seed)
-  const parts: THREE.BufferGeometry[] = []
-  for (let i = 0; i < 48; i++) {
-    const a = rand() * Math.PI * 2
-    const r = Math.sqrt(rand()) * 0.9
-    const h = Math.cos((r / 0.9) * 1.35) * 0.6 + rand() * 0.1
-    const s = 0.13 + rand() * 0.1
-    parts.push(
-      soft(
-        new THREE.SphereGeometry(s, 8, 6).translate(Math.cos(a) * r, h, Math.sin(a) * r * 0.8),
-        (_x, y) => 0.6 + 0.4 * Math.min(1, (y + 0.1) / 0.8),
-        (x, y, z) => Math.min(1, (y + Math.hypot(x, z) * 0.3) / 0.9) * 0.6,
-      ),
-    )
-  }
-  return merge(parts)
-}
-
 /** 指狀珊瑚：一叢往上、偶爾分岔的粗短手指，頂端圓潤。 */
 export function fingerCoralGeometry(seed: number): THREE.BufferGeometry {
   const rand = mulberry32(seed)
@@ -183,36 +163,6 @@ export function fingerCoralGeometry(seed: number): THREE.BufferGeometry {
   )
 }
 
-/** 海葵：圓頂的底座，一大把細細的觸手往外彎，觸手末端淡成粉白。 */
-export function softAnemoneGeometry(seed: number): THREE.BufferGeometry {
-  const rand = mulberry32(seed)
-  const parts: THREE.BufferGeometry[] = [new THREE.SphereGeometry(0.35, 12, 8).scale(1, 0.6, 1)]
-  for (let i = 0; i < 34; i++) {
-    const a = rand() * Math.PI * 2
-    const r0 = Math.sqrt(rand()) * 0.28
-    let p = new THREE.Vector3(Math.cos(a) * r0, 0.14, Math.sin(a) * r0)
-    const out = 0.3 + rand() * 0.6
-    const dir = new THREE.Vector3(Math.cos(a) * out, 1, Math.sin(a) * out).normalize()
-    const step = 0.13 + rand() * 0.05
-    for (let k = 0; k < 3; k++) {
-      const q = p.clone().addScaledVector(dir, step)
-      const r = 0.035 - k * 0.007
-      parts.push(limb(p, q, r, r - 0.006, 5), joint(r - 0.006, q, 5, 3))
-      p = q
-      dir.add(new THREE.Vector3(Math.cos(a) * 0.35, -0.1, Math.sin(a) * 0.35)).normalize()
-    }
-  }
-  return merge(
-    parts.map((g) =>
-      soft(
-        g,
-        (_x, y) => 0.65 + 0.35 * Math.min(1, y / 0.5),
-        (_x, y) => Math.pow(Math.max(0, y - 0.15) / 0.4, 1.3) * 0.7,
-      ),
-    ),
-  )
-}
-
 /**
  * 一條飄動的海藻帶：葉基窄、中段寬、葉尖收圓，沿途微微扭轉和彎曲。
  * 兩面都有，從背面看也是完整的葉子。
@@ -241,46 +191,6 @@ function ribbon(len: number, width: number, bend: number, twist: number, phase: 
   front.computeVertexNormals()
   // softPlantMaterial 已雙面渲染，葉片共用單面網格。
   return [front]
-}
-
-/** 分層桌珊瑚，偏心生長的薄盤共用一根鈣質基部。 */
-export function plateCoralGeometry(seed: number) {
-  const rand = mulberry32(seed)
-  const parts = [
-    soft(
-      limb(new THREE.Vector3(), new THREE.Vector3(0, 1, 0), 0.19, 0.08, 7),
-      () => 0.58,
-      () => 0,
-    ),
-  ]
-  for (let i = 0; i < 4; i++) {
-    const a = i * 2.4 + rand() * 0.5
-    const h = 0.32 + i * 0.23
-    const radius = 0.54 + rand() * 0.32
-    const g = new THREE.SphereGeometry(1, 14, 5)
-    const pos = g.getAttribute('position')
-    for (let v = 0; v < pos.count; v++) {
-      const x = pos.getX(v),
-        z = pos.getZ(v)
-      const edge = x * x + z * z
-      const r = radius * (1 + 0.09 * Math.sin(5 * Math.atan2(z, x) + a))
-      pos.setXYZ(
-        v,
-        x * r + 0.35 * Math.cos(a),
-        h + 0.075 * pos.getY(v) + edge * (0.09 + 0.04 * x),
-        z * r + 0.35 * Math.sin(a),
-      )
-    }
-    g.computeVertexNormals()
-    parts.push(
-      soft(
-        g,
-        (_, y) => 0.74 + 0.22 * y,
-        (_, y) => Math.max(0, y - h) * 2,
-      ),
-    )
-  }
-  return merge(parts)
 }
 
 /** 巨藻的葉片和浮囊共用莖節；越接近水面，葉片越橫展。 */
@@ -332,13 +242,13 @@ export function ribbonKelpGeometry(height: number, seed: number) {
 export function ribbonGrassGeometry(seed: number, width = 1, lean = 0): THREE.BufferGeometry {
   const rand = mulberry32(seed)
   const parts: THREE.BufferGeometry[] = []
-  const n = 6 + Math.floor(rand() * 4)
+  const n = 12 + Math.floor(rand() * 5)
   for (let i = 0; i < n; i++) {
-    const len = 0.65 + rand() * 1.4
+    const len = 0.55 + rand() * 1.25
     for (const g of ribbon(
       len,
-      (0.095 + rand() * 0.055) * width,
-      lean + (i / (n - 1) - 0.5) * 1.68,
+      (0.045 + rand() * 0.047) * width,
+      lean + (i / (n - 1) - 0.5) * 1.29,
       0.6,
       rand() * 9,
     )) {
@@ -351,8 +261,8 @@ export function ribbonGrassGeometry(seed: number, width = 1, lean = 0): THREE.Bu
     parts.map((g) =>
       soft(
         g,
-        (_x, y) => 0.6 + 0.4 * Math.min(1, y / 1.4),
-        (_x, y) => Math.min(1, y / 1.6) * 0.12,
+        (_x, y) => 0.29 + 0.71 * Math.min(1, y / 1.4),
+        (_x, y) => Math.min(1, y / 1.6) * 0.23,
         0,
         GRASS,
       ),

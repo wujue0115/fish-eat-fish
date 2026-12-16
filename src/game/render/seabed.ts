@@ -2,7 +2,7 @@ import { moundFloor } from '../sim/mounds'
 import { ROCK_POSITION, STONE_LAYERS } from './caveStone'
 import * as THREE from 'three'
 import { SOLID_LAYER } from './outlinePass'
-import { fbm2, smoothstep, valueNoise2 } from '../sim/math'
+import { mulberry32, fbm2, smoothstep, valueNoise2 } from '../sim/math'
 import {
   backdropFloorY,
   biomeAt,
@@ -42,6 +42,13 @@ const ZS = [
 ]
 
 // 各海床的沉積物底色。只在每一欄採樣一次，斜面和洞壁另用岩色。
+/** Mesh-interpolated sand height under the foreground, away from cave mouths. */
+export function apronY(x: number, z: number) {
+  const left = Math.floor(x / STEP) * STEP
+  const t = (x - left) / STEP
+  return (1 - t) * seabedY(left) + t * seabedY(left + STEP) - 0.15 * z
+}
+
 const sediment: Partial<Record<Biome, THREE.Color>> = {
   reef: new THREE.Color(0xd4d6b7),
   mangrove: new THREE.Color(0x797c54),
@@ -136,15 +143,44 @@ export class BedShadows {
   }
 }
 
+// A small seamless grain tile with darker flakes in loose clusters. Mipmaps
+// keep the sediment stable when the player grows and the camera pulls back.
+export function sedimentTexture() {
+  const n = 256
+  const rand = mulberry32(917)
+  const data = new Uint8Array(n * n)
+  for (let i = 0; i < data.length; i++) data[i] = 112 + rand() * 32
+  for (let i = 0; i < 90; i++) {
+    const x = rand() * n,
+      z = rand() * n
+    for (let j = 0; j < 21; j++) {
+      const u = Math.floor(x + (rand() - 0.5) * 25) & 255
+      const v = Math.floor(z + (rand() - 0.5) * 14) & 255
+      data[u + n * v] = 55 + rand() * 48
+      data[u + n * ((v + 1) & 255)] = 143 + rand() * 47
+    }
+  }
+  const tex = new THREE.DataTexture(data, n, n, THREE.RedFormat)
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping
+  tex.magFilter = THREE.LinearFilter
+  tex.minFilter = THREE.LinearMipmapLinearFilter
+  tex.generateMipmaps = true
+  tex.needsUpdate = true
+  return tex
+}
+
 /**
  * 海床材質：柔和明暗＋淺海柔和、慢慢晃動的光斑。光斑只出現在朝上、沒有岩頂遮住的地面，
  * 越深越淡。
  */
 function floorMaterial(u: StyleUniforms, shadows: BedShadows): THREE.MeshToonMaterial {
   const mat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: softGradient() })
+  const grain = sedimentTexture()
+  mat.addEventListener('dispose', () => grain.dispose())
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = u.uTime
     shader.uniforms.uSun = u.uSun
+    shader.uniforms.uSediment = { value: grain }
     shader.uniforms.uBedShadow = { value: shadows.map }
     shader.uniforms.uBedLeft = shadows.left
     shader.vertexShader = shader.vertexShader
@@ -171,6 +207,7 @@ function floorMaterial(u: StyleUniforms, shadows: BedShadows): THREE.MeshToonMat
         uniform float uSun;
         uniform float uBedLeft;
         uniform sampler2D uBedShadow;
+        uniform sampler2D uSediment;
         varying float vLit;
         varying float vCave;
         varying vec3 vWPos;
@@ -194,6 +231,8 @@ function floorMaterial(u: StyleUniforms, shadows: BedShadows): THREE.MeshToonMat
         float contact = texture2D(uBedShadow,bedUV).r * vLit * step(bedUV.y,1.) * step(0.,bedUV.y);
         float farBed = smoothstep(3.0,32.0,-vWPos.z);
         float shoal = 1.0 - smoothstep(45.0,180.0,-vWPos.y);
+        float grain=texture2D(uSediment,vec2(vWPos.x*0.19+vWPos.z*0.04,vWPos.z*0.12)).r;
+        diffuseColor.rgb*=1.0+(grain-0.5)*0.78*vLit;
         float drift = sin(vWPos.x*0.47+vWPos.z*0.35)+0.45*sin(vWPos.x*1.23-vWPos.z*0.51);
         float ripples = sin(vWPos.z*2.1 + vWPos.x*0.68 + drift*1.9);
         diffuseColor.rgb *= 1.0+vLit*shoal*(0.043*ripples+0.058*drift-0.14-0.29*smoothstep(0.,9.,vWPos.z));

@@ -1,3 +1,19 @@
+import { PropKind } from './propKind'
+import { garden, apron } from './gardens'
+import {
+  glassVase,
+  shelfAnchors,
+  laceFan,
+  shingle,
+  buttons,
+  scrollCoral,
+  mazeCoral,
+  bulbAnemone,
+  shelfRock,
+  flutedSponge,
+  plumeWorms,
+  smokers,
+} from './colonies'
 import { patches } from '../sim/habitats'
 import { MOUND_CELL, moundIn } from '../sim/mounds'
 import { Leviathan } from './leviathan'
@@ -34,24 +50,17 @@ import {
 import { geoMouthFloor, systemAt, type CaveSystem } from '../sim/geo'
 import { Backdrop } from './backdrop'
 import {
-  barrelSpongeGeometry,
   caveCrystalGeometry,
   cavePillarGeometry,
   caveMushroomGeometry,
   caveTuftGeometry,
   speleothemGeometry,
-  rockGeometry,
   seaPenGeometry,
   shellGeometry,
   bellStoneGeometry,
   starfishGeometry,
-  tubeSpongeGeometry,
-  tubeWormGeometry,
   urchinGeometry,
-  chimneyGeometry,
   gardenEelGeometry,
-  glassSpongeGeometry,
-  icebergGeometry,
   bacterialMatGeometry,
   ROOT_DEPTH,
   mangroveCrown,
@@ -67,15 +76,12 @@ import { BIOME_LOOKS, LookBlend } from './biomeLook'
 import {
   moundGeometry,
   fingerCoralGeometry,
-  plateCoralGeometry,
-  puffCoralGeometry,
   ribbonGrassGeometry,
   ribbonKelpGeometry,
-  softAnemoneGeometry,
   softCoralGeometry,
   withTip,
 } from './plants'
-import { Seabed, faceZ } from './seabed'
+import { Seabed, faceZ, apronY } from './seabed'
 import { Clams } from './clam'
 import { Springs } from './springs'
 import { Hoards } from './hoard'
@@ -224,7 +230,6 @@ const CAVE_PROP_MIX: Readonly<Record<CaveBiome, (t: number) => CaveProp>> = {
 }
 /** 冷水珊瑚（如 Lophelia）：白色、奶油色與橘色。 */
 const COLD_CORAL = [0xf5f0e6, 0xffd9b8, 0xff8a5c, 0xffb38a].map((h) => new THREE.Color(h))
-const WHITE = new THREE.Color(1, 1, 1)
 /** 洞窟裡的水色：幾乎全黑，只剩一點藍。 */
 const CAVE_WATER = new THREE.Color(0x04060e)
 
@@ -235,53 +240,6 @@ export interface Focus {
   vx: number
   /** 沾上發光藻的亮度 0..1。 */
   glow?: number
-}
-
-/** 一種造景＝一個 InstancedMesh＋共用矩陣的外框。 */
-class PropKind {
-  readonly mesh: THREE.InstancedMesh
-  readonly outline: THREE.InstancedMesh | null
-  private n = 0
-
-  constructor(
-    scene: THREE.Scene,
-    geo: THREE.BufferGeometry,
-    material: THREE.Material,
-    readonly capacity: number,
-    outline: THREE.Material | null,
-  ) {
-    this.mesh = new THREE.InstancedMesh(geo, material, capacity)
-    this.mesh.frustumCulled = false
-    this.mesh.count = 0
-    scene.add(this.mesh)
-    if (outline) {
-      this.outline = new THREE.InstancedMesh(geo, outline, capacity)
-      this.outline.instanceMatrix = this.mesh.instanceMatrix
-      this.outline.frustumCulled = false
-      this.outline.count = 0
-      scene.add(this.outline)
-    } else {
-      this.outline = null
-    }
-  }
-
-  reset(): void {
-    this.n = 0
-  }
-
-  add(m: THREE.Matrix4, color: THREE.Color = WHITE): void {
-    if (this.n >= this.capacity) return
-    this.mesh.setMatrixAt(this.n, m)
-    this.mesh.setColorAt(this.n, color)
-    this.n++
-  }
-
-  commit(): void {
-    this.mesh.count = this.n
-    if (this.outline) this.outline.count = this.n
-    this.mesh.instanceMatrix.needsUpdate = true
-    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true
-  }
 }
 
 /** 石頭模型前後方向的半徑（每一單位縮放）。 */
@@ -321,6 +279,7 @@ export class Environment {
   private readonly backdrop: Backdrop
   private readonly surface: WaterSurface
   private readonly fogColor = new THREE.Color()
+  private readonly anchors: ReturnType<typeof shelfAnchors>
   private readonly kinds: Record<string, PropKind>
   private readonly seabed: Seabed
   private readonly geoRock: GeoRock
@@ -397,33 +356,34 @@ export class Environment {
     const tree = (geo: THREE.BufferGeometry, tip: number) =>
       new PropKind(scene, withTip(geo, tip), softPlantMaterial(u, 0, true), 80, null)
     this.kinds = {
-      colony: plant(softCoralGeometry(39, { colony: true }), 80),
+      colony: plant(softCoralGeometry(39, { colony: true }), 180),
       mound: plant(moundGeometry(), 64),
-      kelpS: plant(ribbonKelpGeometry(7, 11), 160, 0.05),
-      kelpM: plant(ribbonKelpGeometry(13, 23), 160, 0.05),
+      kelpS: plant(ribbonKelpGeometry(7, 11), 360, 0.05),
+      kelpM: plant(ribbonKelpGeometry(13, 23), 360, 0.05),
       kelpL: plant(ribbonKelpGeometry(20, 37), 120, 0.05),
-      seagrass: plant(ribbonGrassGeometry(5), 360, 0.12),
-      eelgrass: plant(ribbonGrassGeometry(47, 0.61, 0.27), 320, 0.14),
-      broadGrass: plant(ribbonGrassGeometry(71, 1.55, -0.18), 320, 0.09),
-      ledge: plant(withTip(rockGeometry(13, false), 0.06), 120),
-      ridge: plant(withTip(rockGeometry(8, false), 0.02), 48),
-      gravel: plant(withTip(rockGeometry(21, false), 0.04), 240),
-      branch: plant(softCoralGeometry(5, { depth: 5, flat: 0.6 }), 200),
+      seagrass: plant(ribbonGrassGeometry(5), 780, 0.12),
+      eelgrass: plant(ribbonGrassGeometry(47, 0.61, 0.27), 850, 0.14),
+      broadGrass: plant(ribbonGrassGeometry(71, 1.55, -0.18), 780, 0.09),
+      ledge: plant(shelfRock(13, false), 360),
+      ridge: plant(shelfRock(8, false), 48),
+      gravel: plant(shingle(21), 760),
+      buttons: plant(buttons(35), 270),
+      branch: plant(softCoralGeometry(5, { depth: 5, flat: 0.6 }), 360),
       branchGlow: plant(softCoralGeometry(9, { depth: 5, flat: 0.6, glowTips: true }), 160),
-      table: plant(plateCoralGeometry(3), 120),
-      brain: plant(puffCoralGeometry(7), 140),
-      pillar: plant(fingerCoralGeometry(4), 120),
-      fan: plant(softCoralGeometry(6, { depth: 6, flat: 0.15 }), 160, 0.02),
-      barrel: plant(withTip(barrelSpongeGeometry(2), 0.25), 120),
-      tubeSponge: plant(withTip(tubeSpongeGeometry(8), 0.25), 140),
-      rockMossy: plant(withTip(rockGeometry(2, true), 0.12), 200),
-      rockPlain: plant(withTip(rockGeometry(4, false), 0.12), 260),
-      tubeWorm: plant(withTip(tubeWormGeometry(6), 0.25), 120),
-      anemone: plant(softAnemoneGeometry(8), 160, 0.25),
+      table: plant(scrollCoral(3), 360),
+      brain: plant(mazeCoral(7), 360),
+      pillar: plant(fingerCoralGeometry(4), 360),
+      fan: plant(laceFan(6), 360, 0.02),
+      barrel: plant(flutedSponge(2, true), 360),
+      tubeSponge: plant(flutedSponge(8), 360),
+      rockMossy: plant(shelfRock(2, true), 360),
+      rockPlain: plant(shelfRock(4, false), 260),
+      tubeWorm: plant(plumeWorms(6), 360),
+      anemone: plant(bulbAnemone(8), 360, 0.25),
       starfish: plant(withTip(starfishGeometry(), 0.2), 200),
-      shell: plant(withTip(shellGeometry(), 0.2), 160),
-      urchin: plant(withTip(urchinGeometry(3), 0.15), 200),
-      seaPen: plant(withTip(seaPenGeometry(5), 0.25), 160, 0.03),
+      shell: plant(withTip(shellGeometry(), 0.2), 360),
+      urchin: plant(withTip(urchinGeometry(3), 0.15), 360),
+      seaPen: plant(withTip(seaPenGeometry(5), 0.25), 360, 0.03),
       crystal: plant(withTip(caveCrystalGeometry(7), 0.15), 400),
       crystal2: plant(withTip(caveCrystalGeometry(23), 0.15), 300),
       mushroom: plant(withTip(caveMushroomGeometry(3), 0.05), 300),
@@ -435,24 +395,25 @@ export class Environment {
       bell: plant(withTip(bellStoneGeometry(12), 0.1), 80),
       stalagmite: plant(withTip(speleothemGeometry(9, false), 0.04), 160),
       stalagmite2: plant(withTip(speleothemGeometry(21, false), 0.04), 160),
-      pneumatophores: plant(withTip(breathingRoots(), 0.025), 128),
+      pneumatophores: plant(withTip(breathingRoots(), 0.025), 360),
       bank: tree(mangroveBank(), 0),
       bankB: tree(mangroveBank(234), 0),
-      leafLitter: plant(withTip(mangroveLitter(), 0.025), 160),
+      leafLitter: plant(withTip(mangroveLitter(), 0.025), 360),
       crownA: tree(mangroveCrown(3), 0.045),
       crownB: tree(mangroveCrown(28), 0.045),
       mangroveA: tree(mangroveGeometry(3), 0.015),
       mangroveB: tree(mangroveGeometry(28), 0.015),
       sargassum: plant(withTip(sargassumGeometry(5), 0.25), 220, 0.06),
-      mussels: plant(withTip(musselBedGeometry(4), 0.15), 140),
+      mussels: plant(withTip(musselBedGeometry(4), 0.15), 360),
       bacterialMat: plant(withTip(bacterialMatGeometry(6), 0.15), 90),
       gardenEel: kind(gardenEelGeometry(3), 500, 0.12, [0.012, 0.016]),
-      iceberg: plant(withTip(icebergGeometry(5), 0.2), 40),
-      chimney: plant(withTip(chimneyGeometry(7), 0.15), 100),
+      iceberg: plant(shelfRock(5, false, true), 40),
+      chimney: plant(smokers(7), 100),
       whale: plant(withTip(whaleSkeletonGeometry(), 0.15), 4),
-      glassSponge: plant(withTip(glassSpongeGeometry(4), 0.25), 200, 0.01),
-      caveRock: plant(withTip(rockGeometry(6, false), 0.1), 220),
+      glassSponge: plant(glassVase(), 360, 0.01),
+      caveRock: plant(shelfRock(6, false), 220),
     }
+    this.anchors = shelfAnchors(this.kinds.ledge!.mesh.geometry)
   }
 
   /** 淺海從海面斜射下來的光束，加法混合，越深越淡、到暮光層就消失。 */
@@ -564,7 +525,7 @@ export class Environment {
       if (!hasRoof(c) || z > CAVE_ROOF_FRONT_Z - 0.4) return null
       return c.seabed
     }
-    return backdropFloorY(x, z)
+    return z > 0 ? apronY(x, z) : backdropFloorY(x, z)
   }
 
   /**
@@ -588,7 +549,34 @@ export class Environment {
     this.backdrop.reset()
   }
 
-  private refreshProps(focusX: number): void {
+  private readonly propView = new THREE.Frustum()
+  private readonly projection = new THREE.Matrix4()
+  private readonly eye = new THREE.Vector3(Infinity, Infinity, Infinity)
+  private viewWidth = 0
+  private viewHeight = 0
+
+  private refreshProps(focusX: number, camera: THREE.Camera, halfW: number, halfH: number): void {
+    const rebuild = Math.floor(focusX / CLUSTER) !== this.lastCell
+    if (
+      !rebuild &&
+      this.eye.distanceToSquared(camera.position) < 4 &&
+      Math.abs(halfW - this.viewWidth) < halfW * 0.025 &&
+      Math.abs(halfH - this.viewHeight) < halfH * 0.025
+    )
+      return
+    if (rebuild) this.populateProps(focusX)
+    this.eye.copy(camera.position)
+    this.viewWidth = halfW
+    this.viewHeight = halfH
+    camera.updateMatrixWorld()
+    this.propView.setFromProjectionMatrix(
+      this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+    )
+    for (const plane of this.propView.planes) plane.constant += 3 + Math.max(halfW, halfH) * 0.05
+    for (const kind of Object.values(this.kinds)) kind.commit(this.propView, rebuild)
+  }
+
+  private populateProps(focusX: number): void {
     const cell = Math.floor(focusX / CLUSTER)
     if (cell === this.lastCell) return
     this.lastCell = cell
@@ -630,6 +618,7 @@ export class Environment {
       if (y === null) return false
       // 貼底的小物沿著沙面的兩個方向傾斜。直立的海藻、樹幹保留生長方向。
       if (
+        z > 1.9 ||
         kind === k.shell ||
         kind === k.starfish ||
         kind === k.urchin ||
@@ -734,7 +723,9 @@ export class Environment {
         k[patch.kind === 'branch' ? 'colony' : patch.kind]!.add(m, col.setHex(patch.color))
       }
     }
-    for (let cx = cell - span; cx <= cell + span; cx++) {
+    // Fill finite instance pools outwards from the camera.
+    for (let offset = 0; offset <= span * 2; offset++) {
+      const cx = cell + (offset % 2 === 0 ? offset / 2 : -(offset + 1) / 2)
       const r = (i: number) => hash2(cx, i, 500 + mapSalt())
       const x0 = (cx + 0.5) * CLUSTER
       const c0 = column(x0, this.col)
@@ -742,6 +733,116 @@ export class Environment {
       const caveHere = c0.cave
       const jitter = (i: number, w = 18) => x0 + (r(i) - 0.5) * w
       const biome = biomeAt(x0)
+
+      garden(biome, x0, CLUSTER, r, (piece, x, z, size, color, rot) => {
+        const stone = piece === 'ledge' || piece === 'gravel' || piece === 'rockMossy'
+        const grass = piece === 'broadGrass' || piece === 'eelgrass' || piece === 'seagrass'
+        const ribbon = piece === 'kelpM' || piece === 'kelpS'
+        const ownColor =
+          stone ||
+          piece === 'tubeWorm' ||
+          piece === 'mussels' ||
+          piece === 'urchin' ||
+          piece === 'leafLitter' ||
+          piece === 'pneumatophores' ||
+          ribbon
+        const height = k[piece]!.mesh.geometry.boundingBox!.max.y
+        if (-backdropFloorY(x, z) < height * size + 1) return
+        const sz = stone ? 0.63 : grass ? 0.81 : 1
+        const width = stone ? 1.47 : grass ? 1.27 : 1
+        const sink = piece === 'shell' || piece === 'urchin' ? 0 : stone ? 0.14 : 0.069
+        place(
+          k[piece]!,
+          x,
+          Math.min(z, -0.8 - size * 0.66),
+          s.set(size * width, size * sz, size * 0.68),
+          ownColor ? undefined : col.setHex(color),
+          sink * size,
+          rot,
+        )
+      })
+
+      if (!caveHere && !wreckAt(x0)) {
+        apron(biome, x0, CLUSTER, r, (piece, x, z, size, tint, rot) => {
+          if (
+            column(x, this.col).cave ||
+            geoMouthFloor(x) !== null ||
+            wreckAt(x) ||
+            Math.abs(apronY(x + 1, z) - apronY(x - 1, z)) > 0.8
+          )
+            return
+          const model = k[piece]!
+          const pebble = piece === 'gravel' || piece === 'rockMossy'
+          const grass = piece === 'seagrass' || piece === 'eelgrass' || piece === 'broadGrass'
+          const ownColor =
+            pebble ||
+            piece === 'tubeWorm' ||
+            piece === 'urchin' ||
+            piece === 'mussels' ||
+            piece === 'leafLitter'
+          const h = Math.min(size, (z * 0.17) / (model.mesh.geometry.boundingBox!.max.y || 1))
+          place(
+            model,
+            x,
+            z,
+            s.set(size * (pebble ? 1.32 : 1), h, size * 0.63),
+            col.setHex(ownColor ? 0xffffff : tint).multiplyScalar(grass ? 0.94 : 0.77),
+            piece === 'shell' || piece === 'urchin' ? 0 : 0.044,
+            rot,
+          )
+        })
+      }
+      // Deeper banks form a broken backdrop behind the close colonies. Attach
+      // the fans to the terraces, with a lower ring of plates on the shoulders.
+      if (biome === 'reef' || biome === 'coldcoral' || biome === 'sponge' || biome === 'rocky') {
+        for (let j = 0; j < 3; j++) {
+          const id = 8500 + j * 40
+          const x = x0 + (j - 1) * 9.2 + (r(id) - 0.5) * 4
+          const z = -8 - r(id + 1) * 6
+          const y = this.groundY(x, z)
+          if (y === null || y > -5) continue
+          const w = 3.2 + r(id + 2) * 2.25
+          const h = Math.min(-y * 0.44, 2.5 + 4.6 * r(id + 3))
+          const base = y - h * 0.19
+          placeAt(k.ledge!, x, base, z, s.set(w, h, w * 0.67), col.setHex(0x8fc1bb))
+          shadows.stamp(x, z, w * 2)
+          for (let i = 0; i < 7; i++) {
+            const key = id + 5 + i * 4
+            const anchor = this.anchors[i]!
+            if (!Number.isFinite(anchor.y)) continue
+            const scale = (0.85 + r(key) * 0.75) * (i % 2 ? 1.35 : 0.93)
+            const kind =
+              biome === 'sponge'
+                ? i % 2
+                  ? k.glassSponge!
+                  : k.barrel!
+                : biome === 'rocky'
+                  ? i % 2
+                    ? k.fan!
+                    : k.tubeSponge!
+                  : i % 2
+                    ? i === 3
+                      ? k.colony!
+                      : k.pillar!
+                    : i === 0 || i === 6
+                      ? k.table!
+                      : k.brain!
+            const tint =
+              biome === 'coldcoral' ? COLD_CORAL : biome === 'sponge' ? SPONGE_COLORS : CORAL_COLORS
+            const py = base + h * anchor.y - 0.12 * scale
+            if (py + scale * 2.3 > -0.4) continue
+            placeAt(
+              kind,
+              x + anchor.x * w,
+              py,
+              z + w * 0.67 * anchor.z,
+              s.set(scale, scale, scale * 0.76),
+              pick(tint, r(key + 1)),
+              r(key + 2) - 0.5,
+            )
+          }
+        }
+      }
 
       // 礁冠與側生薄盤共用岩座座標，避免浮在坡面。大型造景留在游動平面後方。
       if (biome === 'reef' || biome === 'rocky' || biome === 'wreck' || biome === 'coldcoral') {
@@ -778,7 +879,7 @@ export class Environment {
             placeAt(
               step === 2 ? k.tubeSponge! : step === 1 ? k.fan! : k.pillar!,
               sx,
-              base + rise * 0.76,
+              base + rise * 0.86,
               sz,
               s.set(sc, sc * (0.67 + r(2240 + step) * 0.56), sc),
               pick(cold ? COLD_CORAL : CORAL_COLORS, r(2250 + step)),
@@ -1037,7 +1138,7 @@ export class Environment {
           biome === 'ice' || biome === 'sand'
             ? 0
             : biome === 'meadow'
-              ? 39
+              ? 22
               : biome === 'mangrove'
                 ? 4
                 : biome === 'kelp'
@@ -1457,8 +1558,6 @@ export class Environment {
       placeAt(k.whale!, wx, backdropFloorY(wx, -11) - 0.2, -11, s.setScalar(1.2), undefined, 0.15)
     }
     this.placedWhale.clear()
-
-    for (const kd of Object.values(k)) kd.commit()
   }
 
   /**
@@ -2084,6 +2183,6 @@ export class Environment {
       Math.max(shade, night),
       L.rays * (1 - weather.cloud * 0.8),
     )
-    this.refreshProps(focus.x)
+    this.refreshProps(focus.x, camera, halfW, halfH)
   }
 }

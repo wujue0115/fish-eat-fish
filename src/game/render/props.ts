@@ -83,92 +83,6 @@ function blob(detail: number, displace: (v: THREE.Vector3) => void): THREE.Buffe
 
 const c = (hex: number) => new THREE.Color(hex)
 
-/** 層理岩塊；mossy 時頂面長青苔。 */
-export function rockGeometry(seed: number, mossy: boolean): THREE.BufferGeometry {
-  const g = blob(1, (v) => {
-    const r =
-      1 +
-      0.16 * Math.sin(v.x * 3 + seed) +
-      0.12 * Math.sin(v.y * 5 + seed * 2) +
-      0.1 * Math.sin(v.z * 4 + seed * 3)
-    v.multiplyScalar(r)
-    if (v.y < -0.35) v.y = -0.35 + (v.y + 0.35) * 0.2
-    v.y = Math.min(v.y, 0.78 + 0.12 * v.x) + 0.35
-  })
-  const top = c(0x98b8b8)
-  const bottom = c(0x485f72)
-  const moss = c(0x70946a)
-  return merge([
-    part(g.toNonIndexed().deleteAttribute('normal'), (_x, y, _z, _nx, ny) => {
-      const col = bottom.clone().lerp(top, smoothstep(0, 1.4, y))
-      return mossy ? col.lerp(moss, smoothstep(0.45, 0.8, ny)) : col
-    }),
-  ])
-}
-
-/** 熱泉管蟲：一叢白色長管，頂端是會發光的紅色羽鰓。 */
-export function tubeWormGeometry(seed: number): THREE.BufferGeometry {
-  const rand = mulberry32(seed)
-  const tube = c(0xefe6d6)
-  const plume = c(0xff3b5c)
-  const parts: THREE.BufferGeometry[] = []
-  const n = 6 + Math.floor(rand() * 4)
-  for (let i = 0; i < n; i++) {
-    const a = new THREE.Vector3((rand() - 0.5) * 0.9, 0, (rand() - 0.5) * 0.9)
-    const h = 0.6 + rand() * 1.1
-    const b = a.clone().add(new THREE.Vector3((rand() - 0.5) * 0.3, h, (rand() - 0.5) * 0.3))
-    parts.push(part(cylinderBetween(a, b, 0.07, 0.06), tube))
-    const p = new THREE.SphereGeometry(1, 7, 5)
-    p.scale(0.11, 0.17, 0.11)
-    p.translate(b.x, b.y + 0.1, b.z)
-    parts.push(part(p, plume, 1))
-  }
-  return merge(parts)
-}
-
-/** 桶狀海綿：上寬下窄的厚壁桶子，頂端是深色的開口。 */
-export function barrelSpongeGeometry(seed: number): THREE.BufferGeometry {
-  const pts: THREE.Vector2[] = []
-  for (let i = 0; i <= 8; i++) {
-    const t = i / 8
-    pts.push(new THREE.Vector2(0.35 + t * 0.35 + Math.sin(t * 9 + seed) * 0.02, t * 1.3))
-  }
-  const outer = new THREE.LatheGeometry(pts, 12)
-  const light = c(0xffffff)
-  const dark = c(0xb5b5b5)
-  const hole = new THREE.CircleGeometry(0.66, 12).rotateX(-Math.PI / 2).translate(0, 1.22, 0)
-  return merge([
-    part(outer, (x, y, z) =>
-      dark.clone().lerp(light, 0.5 + 0.5 * Math.sin(Math.atan2(z, x) * 12 + y * 3)),
-    ),
-    part(hole, c(0x3a2a2a)),
-  ])
-}
-
-/** 管狀海綿：一叢高低不一的管子，管口是深色的洞。 */
-export function tubeSpongeGeometry(seed: number): THREE.BufferGeometry {
-  const rand = mulberry32(seed)
-  const parts: THREE.BufferGeometry[] = []
-  const n = 3 + Math.floor(rand() * 3)
-  for (let i = 0; i < n; i++) {
-    const a = new THREE.Vector3((rand() - 0.5) * 0.7, 0, (rand() - 0.5) * 0.7)
-    const h = 0.8 + rand() * 1.4
-    const r = 0.13 + rand() * 0.08
-    const b = a.clone().add(new THREE.Vector3((rand() - 0.5) * 0.4, h, (rand() - 0.5) * 0.4))
-    parts.push(part(cylinderBetween(a, b, r * 0.85, r, 8), c(0xffffff)))
-    const hole = new THREE.CircleGeometry(r * 0.75, 8)
-    hole.applyQuaternion(
-      new THREE.Quaternion().setFromUnitVectors(
-        new THREE.Vector3(0, 0, 1),
-        b.clone().sub(a).normalize(),
-      ),
-    )
-    hole.translate(b.x, b.y + 0.01, b.z)
-    parts.push(part(hole, c(0x2a1e24)))
-  }
-  return merge(parts)
-}
-
 /** 海星：扁平的五角星，中間微微隆起。 */
 export function starfishGeometry(): THREE.BufferGeometry {
   const shape = new THREE.Shape()
@@ -569,71 +483,6 @@ export function gardenEelGeometry(seed: number): THREE.BufferGeometry {
   ])
 }
 
-/**
- * 冰山：原點在水線上，露出水面的一小截、水面下是大得多的冰塊。
- * 用多面的稜角表現冰的切面，水上偏白、水下偏青。
- */
-export function icebergGeometry(seed: number): THREE.BufferGeometry {
-  const rand = mulberry32(seed)
-  const g = blob(1, (v) => {
-    const k = 0.75 + rand() * 0.5
-    v.multiplyScalar(k)
-    v.x *= 7
-    v.z *= 5
-    v.y = v.y > 0 ? v.y * (3 + rand() * 1.5) : v.y * 11
-  }).toNonIndexed()
-  g.computeVertexNormals()
-  return merge([
-    part(g, (_x, y) =>
-      y > 0
-        ? c(0xf6fcff).lerp(c(0xd2eef8), smoothstep(3, 0, y))
-        : c(0xa6e0ee).lerp(c(0x5fb7d0), smoothstep(0, -10, y)),
-    ),
-  ])
-}
-
-/** 熱泉煙囪：一節節歪斜的黑色礦物煙囪，頂端的開口發出橘紅色的光。 */
-export function chimneyGeometry(seed: number): THREE.BufferGeometry {
-  const rand = mulberry32(seed)
-  const parts: THREE.BufferGeometry[] = []
-  const n = 4 + Math.floor(rand() * 3)
-  let y = 0
-  let x = 0
-  let r = 0.9
-  const rock: ColorFn = (_x, yy) => c(0x2a2522).lerp(c(0x5a4334), smoothstep(0, 6, yy) * 0.5)
-  for (let i = 0; i < n; i++) {
-    const h = 0.9 + rand() * 0.8
-    const nr = r * (0.75 + rand() * 0.15)
-    const nx = x + (rand() - 0.5) * 0.3
-    parts.push(
-      part(
-        cylinderBetween(new THREE.Vector3(x, y, 0), new THREE.Vector3(nx, y + h, 0), r, nr, 8),
-        rock,
-      ),
-    )
-    // 側邊突出的礦物凸緣
-    if (rand() < 0.5) {
-      parts.push(
-        part(
-          new THREE.CylinderGeometry(nr * 1.5, nr * 1.3, 0.15, 8).translate(nx, y + h * 0.7, 0),
-          rock,
-        ),
-      )
-    }
-    x = nx
-    y += h
-    r = nr
-  }
-  parts.push(
-    part(
-      new THREE.CylinderGeometry(r * 0.75, r * 0.75, 0.08, 8).translate(x, y + 0.01, 0),
-      c(0xff7a2a),
-      1.5,
-    ),
-  )
-  return merge(parts)
-}
-
 /** 鯨落：鯨魚骨骸，一長串脊椎、兩排彎曲的肋骨、平躺的頭骨與下顎骨。 */
 export function whaleSkeletonGeometry(): THREE.BufferGeometry {
   const bone: ColorFn = (_x, y) => c(0xd9d0b8).lerp(c(0xf2ecd8), smoothstep(0, 2, y))
@@ -676,25 +525,6 @@ export function whaleSkeletonGeometry(): THREE.BufferGeometry {
     parts.push(part(new THREE.TubeGeometry(jaw, 10, 0.12, 5, false), bone))
   }
   return merge(parts)
-}
-
-/** 玻璃海綿：細長的花瓶形，網格狀的半透明白色，在暮光層的微光裡發出淡淡的光。 */
-export function glassSpongeGeometry(seed: number): THREE.BufferGeometry {
-  const rand = mulberry32(seed)
-  const h = 1.6 + rand() * 1.2
-  const pts: THREE.Vector2[] = []
-  for (let i = 0; i <= 10; i++) {
-    const t = i / 10
-    const r = 0.12 + Math.sin(t * Math.PI * 0.85) * 0.32 + t * t * 0.12
-    pts.push(new THREE.Vector2(r, t * h))
-  }
-  const g = new THREE.LatheGeometry(pts, 12)
-  const lattice: ColorFn = (x, y, z) => {
-    const a = Math.atan2(z, x)
-    const grid = Math.sin(a * 12) * Math.sin(y * 14) > 0.6
-    return grid ? c(0xffffff) : c(0xd8e6ec)
-  }
-  return merge([part(g, lattice, 0.25)])
 }
 
 /** 紅樹林的高度：從海床一路長出水面。 */

@@ -1,3 +1,21 @@
+import * as THREE from 'three'
+import { PropKind } from '../propKind'
+import { garden, apron } from '../gardens'
+import { hash2 } from '../../sim/math'
+import {
+  glassVase,
+  shelfAnchors,
+  laceFan,
+  shingle,
+  buttons,
+  scrollCoral,
+  mazeCoral,
+  bulbAnemone,
+  shelfRock,
+  flutedSponge,
+  plumeWorms,
+  smokers,
+} from '../colonies'
 import { expect, it } from 'vitest'
 import { BedShadows } from '../seabed'
 import { BIOME_NAMES } from '../../sim/terrain'
@@ -5,7 +23,6 @@ import { BIOME_LOOKS, LookBlend } from '../biomeLook'
 import {
   moundGeometry,
   softCoralGeometry,
-  plateCoralGeometry,
   ribbonGrassGeometry,
   ribbonKelpGeometry,
   withTip,
@@ -18,7 +35,6 @@ import {
   mangroveCrown,
   ROOT_DEPTH,
   mangroveGeometry,
-  rockGeometry,
   sargassumGeometry,
 } from '../props'
 
@@ -27,7 +43,18 @@ it('造景模型的頂點、法線、色彩和發光資訊完整', () => {
     withTip(cavePillarGeometry(), 0),
     moundGeometry(),
     softCoralGeometry(39, { colony: true }),
-    plateCoralGeometry(3),
+    glassVase(),
+    laceFan(6),
+    buttons(35),
+    shingle(21),
+    scrollCoral(3),
+    mazeCoral(7),
+    bulbAnemone(8),
+    flutedSponge(2, true),
+    flutedSponge(8),
+    plumeWorms(6),
+    smokers(7),
+    shelfRock(5, false, true),
     ribbonGrassGeometry(47, 0.61, 0.27),
     ribbonGrassGeometry(71, 1.55, -0.18),
     withTip(mangroveGeometry(28)),
@@ -36,7 +63,7 @@ it('造景模型的頂點、法線、色彩和發光資訊完整', () => {
     withTip(mangroveLitter()),
     withTip(mangroveCrown(28)),
     withTip(breathingRoots()),
-    withTip(rockGeometry(13, false)),
+    shelfRock(13, false),
     withTip(sargassumGeometry(5)),
     ...[7, 13, 20].map((h) => ribbonKelpGeometry(h, 11)),
   ]) {
@@ -119,4 +146,67 @@ it('遠岸變體保留不同的根系輪廓，換區後仍按種子重建', () =
   expect(vertices.every((v, i) => v === repeated[i])).toBe(true)
   expect(vertices.some((v, i) => v !== other[i])).toBe(true)
   for (const g of [a, b, again]) g.dispose()
+})
+
+it('礁肩的落點取自岩面，隨模型縮放仍有支撐', () => {
+  const rock = shelfRock(13)
+  const anchors = shelfAnchors(rock)
+  expect(anchors).toHaveLength(7)
+  expect(anchors.every((p) => p.y > 0 && p.y < 1.3)).toBe(true)
+  rock.dispose()
+})
+
+it('鏡頭往返後造景的顏色、位置和外框同步，靜止時不重送矩陣', () => {
+  const mat = new THREE.MeshBasicMaterial()
+  const props = new PropKind(new THREE.Scene(), new THREE.BoxGeometry(), mat, 3, mat)
+  const view = new THREE.Frustum()
+  const camera = new THREE.OrthographicCamera(-4, 4, 4, -4, 0.1, 50)
+  function move(x: number, force = false) {
+    camera.position.set(x, 0, 10)
+    camera.updateMatrixWorld()
+    view.setFromProjectionMatrix(
+      new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+    )
+    props.commit(view, force)
+  }
+  const a = new THREE.Color(0xcafa33),
+    b = new THREE.Color(0x3fe877)
+  props.add(new THREE.Matrix4(), a)
+  props.add(new THREE.Matrix4().makeTranslation(25, 0, 0), b)
+  move(0, true)
+  expect(props.mesh.count).toBe(1)
+  const ver = props.mesh.instanceMatrix.version
+  move(0)
+  expect(props.mesh.instanceMatrix.version).toBe(ver)
+  move(25)
+  const color = new THREE.Color()
+  props.mesh.getColorAt(0, color)
+  expect(color.getHex()).toBe(b.getHex())
+  expect(props.mesh.instanceMatrix.getX(0)).toBe(1)
+  expect(props.mesh.instanceMatrix.array[12]).toBe(25)
+  move(50)
+  expect(props.outline!.count).toBe(0)
+  move(0)
+  props.mesh.getColorAt(0, color)
+  expect(color.getHex()).toBe(a.getHex())
+  expect(props.outline!.count).toBe(1)
+  props.mesh.geometry.dispose()
+  mat.dispose()
+})
+
+it('造景依種子固定、前景與中景分開，沙地保留空白', () => {
+  const layout = (b: keyof typeof BIOME_NAMES, seed: number) => {
+    const rows: number[][] = []
+    const rand = (i: number) => hash2(17, i, seed)
+    garden(b, 0, 28, rand, (_, x, z, s) => rows.push([x, z, s]))
+    expect(rows.every(([, z]) => z! < 0)).toBe(true)
+    const n = rows.length
+    apron(b, 0, 28, rand, (_, x, z, s) => rows.push([x, z, s]))
+    expect(rows.slice(n).every(([, z]) => z! > 1.9)).toBe(true)
+    return rows
+  }
+  const reef = layout('reef', 42)
+  expect(layout('reef', 42)).toEqual(reef)
+  expect(layout('reef', 24)).not.toEqual(reef)
+  expect(layout('sand', 42).length).toBeLessThan(reef.length)
 })

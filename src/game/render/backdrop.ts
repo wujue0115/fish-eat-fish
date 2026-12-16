@@ -52,6 +52,7 @@ interface Layer {
   body: THREE.Mesh
   rim: THREE.Mesh
   kelp: THREE.InstancedMesh
+  reef: THREE.InstancedMesh
   bodyMat: THREE.MeshBasicMaterial
   rimMat: THREE.MeshBasicMaterial
   kelpMat: THREE.MeshBasicMaterial
@@ -126,6 +127,57 @@ function bladeGeometry(): THREE.BufferGeometry {
   return g
 }
 
+// A jagged rock shoulder and antler branches for the distant reef horizon.
+function reefSilhouette() {
+  const v: number[] = []
+  function line(x: number, y: number, u: number, w: number, r: number) {
+    v.push(
+      x - r,
+      y,
+      0,
+      x + r,
+      y,
+      0,
+      u + r * 0.72,
+      w,
+      0,
+      x - r,
+      y,
+      0,
+      u + r * 0.72,
+      w,
+      0,
+      u - r * 0.72,
+      w,
+      0,
+    )
+  }
+  for (let i = 0; i < 16; i++) {
+    const x = (i - 8) / 16
+
+    const next = x + 1 / 16
+    const height = (u: number) =>
+      0.03 + Math.cos(u * 3.1) * (0.43 + 0.08 * Math.sin(17 * u) + 0.05 * Math.cos(28 * u))
+    const y0 = height(x),
+      y1 = height(next)
+    v.push(x, -0.4, 0, x, y0, 0, next, y1, 0, next, y1, 0, next, -0.4, 0, x, -0.4, 0)
+    if (i % 3 !== 1 || i === 1 || i === 13) continue
+    const dx = x * 0.28 + 0.044 * Math.cos(i)
+    const top = y0 + 0.1 + 0.061 * Math.sin(i * 4.1)
+    line(x, y0 - 0.08, x + dx, top, 0.021)
+    for (let j = -1; j <= 1; j++) {
+      const tx = x + dx + j * 0.067,
+        ty = top + 0.09 + 0.055 * Math.cos(i + j)
+      line(x + dx, top - 0.03, tx, ty, 0.012)
+      line(tx, ty - 0.01, tx + j * 0.037 + 0.013, ty + 0.084, 0.008)
+      line(tx, ty - 0.015, tx - 0.03, ty + 0.048, 0.008)
+    }
+  }
+  const geo = new THREE.BufferGeometry()
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3))
+  return geo
+}
+
 export class Backdrop {
   private readonly layers: Layer[] = []
   private readonly col = new THREE.Color()
@@ -161,6 +213,7 @@ export class Backdrop {
     haze.renderOrder = -1000
     scene.add(haze)
     const blade = bladeGeometry()
+    const shelf = reefSilhouette()
     for (const def of LAYERS) {
       const bodyMat = silhouetteMaterial(u)
       const body = new THREE.Mesh(new THREE.BufferGeometry(), bodyMat)
@@ -172,6 +225,9 @@ export class Backdrop {
         side: THREE.DoubleSide,
       })
       const rim = new THREE.Mesh(new THREE.BufferGeometry(), rimMat)
+      const reef = new THREE.InstancedMesh(shelf, bodyMat, 96)
+      reef.frustumCulled = false
+      reef.count = 0
       const kelpMat = silhouetteMaterial(u, 0.04)
       const kelp = new THREE.InstancedMesh(blade, kelpMat, KELP_CAP)
       kelp.frustumCulled = false
@@ -184,8 +240,8 @@ export class Backdrop {
       }
       rim.position.z = def.z + 0.1
       clipUnderwater(rimMat)
-      scene.add(body, rim, kelp)
-      this.layers.push({ def, body, rim, kelp, bodyMat, rimMat, kelpMat })
+      scene.add(body, rim, kelp, reef)
+      this.layers.push({ def, body, rim, kelp, reef, bodyMat, rimMat, kelpMat })
     }
   }
 
@@ -227,6 +283,23 @@ export class Backdrop {
     for (const L of this.layers) {
       const span = Math.ceil(KELP_RANGE / KELP_CELL)
       const base = Math.floor(focusX / (KELP_CELL * L.def.kelpScale))
+      let colonies = 0
+      const middle = Math.floor(focusX / (2 * STEP))
+      for (let j = middle - 42; j <= middle + 42; j++) {
+        // Use the same grid as fillStrip so the base meets the visible ridge.
+        const x = j * 2 * STEP
+        const b = biomeAt(x)
+        if (b !== 'reef' && b !== 'rocky' && b !== 'coldcoral' && b !== 'wreck') continue
+        const y = layerProfile(x, L.def)
+        const seed = L.def.seed
+        const h = Math.min(-y - 0.55, (2 + hash2(j, seed, 4042) * 6) * L.def.kelpScale)
+        if (h < 1.2 || hash2(j, seed, 4043) < 0.19) continue
+        const w = 8 + hash2(j, seed, 4044) * 12
+        m.makeScale(j % 2 ? w : -w, h, 1).setPosition(x, y - 0.16, L.def.z + 0.15)
+        L.reef.setMatrixAt(colonies++, m)
+      }
+      L.reef.count = colonies
+      L.reef.instanceMatrix.needsUpdate = true
       let n = 0
       for (let cx = base - span; cx <= base + span && n < KELP_CAP; cx++) {
         const x = (cx + hash2(cx, L.def.seed, 400)) * KELP_CELL * L.def.kelpScale

@@ -217,7 +217,7 @@ const KEEP_BEHIND_GLSL = `
     keepZ = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).z;
   #endif
   vec4 keepW = modelMatrix * mvPosition;
-  keepW.z = min(keepW.z, max(keepZ, ${PROP_FRONT_Z.toFixed(2)}));
+  if (keepZ < 1.9) keepW.z = min(keepW.z, max(keepZ, ${PROP_FRONT_Z.toFixed(2)}));
   mvPosition = viewMatrix * keepW;
   gl_Position = projectionMatrix * mvPosition;`
 
