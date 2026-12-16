@@ -18,6 +18,10 @@ export function deformOf(sp: Species): Deform {
       return 'ray'
     case 'seal':
       return b.variant ? 'wiggle' : 'seal'
+    case 'reptile':
+      return sp.key === 'plesiosaurus' || sp.key === 'elasmosaurus' || sp.key === 'pliosaurus'
+        ? 'paddle'
+        : 'wiggle'
     case 'penguin':
       return 'paddle'
     case 'turtle':

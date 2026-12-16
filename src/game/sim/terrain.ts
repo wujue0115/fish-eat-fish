@@ -23,6 +23,9 @@ import {
  */
 // Normal runs use nonnegative seeds. Reserve a separate cache namespace for the ancient shelf.
 export const DEVONIAN_OFFSET = 2000000
+export function mesozoic() {
+  return mapSeed <= -2 * DEVONIAN_OFFSET
+}
 export function ancientSea() {
   return mapSeed < 0
 }
@@ -102,6 +105,15 @@ export function seabedY(x: number): number {
 
 /** 沒有沉船整平之前的海床（洞窟、沉船的位置都用它來決定，免得互相牽動）。 */
 function baseSeabed(x: number): number {
+  if (mesozoic()) {
+    const rock = 6 * valueNoise2(x / 18, 0, 495) + 2 * valueNoise2(x / 5, 0, 496)
+    if (mapSeed <= -3 * DEVONIAN_OFFSET) {
+      const gorge = 1 - smoothstep(0.12, 0.81, Math.abs(Math.sin((x - 52) / 66)))
+      return -68 - 132 * gorge + rock + 9 * valueNoise2(x / 86, 0, 497)
+    }
+    const bank = smoothstep(-0.4, 0.4, valueNoise2(x / 68, 0, 499))
+    return -112 + 48 * bank + rock + 5 * Math.sin(x / 16)
+  }
   if (mapSeed <= -DEVONIAN_OFFSET) {
     const shelf = smoothstep(-0.36, 0.36, valueNoise2(x / 110, 0, 470))
     return -122 + 56 * shelf + 9 * valueNoise2(x / 29, 0, 471) + 3 * valueNoise2(x / 8, 0, 472)
@@ -916,6 +928,7 @@ export function bareSeabedY(x: number): number {
 }
 
 function biomeFor(x: number, depth: number): Biome {
+  if (mesozoic()) return depth < 86 ? 'sponge' : 'rocky'
   if (ancientSea()) return depth > 70 ? 'rocky' : 'sand'
   if (inBlueHole(x)) return 'bluehole'
   if (isIcy(x) && depth < 900) return 'ice'

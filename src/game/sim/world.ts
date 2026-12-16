@@ -234,6 +234,7 @@ export const MASTERY_GROWTH = 1.1
 const MASTERY_ITEMS = 2
 
 export type WorldEvent =
+  | { type: 'ancientEvent'; kind: 'migration' | 'hunt'; species: number; depth: number }
   | { type: 'expedition'; playerId: string; pearls: number; label: string; x: number; y: number }
   | {
       type: 'eat'
@@ -929,8 +930,9 @@ export class World {
   private passageReady = true
   restorePassage(p: Passage) {
     this.trail.passage = p
-    this.survey.devonian = p.devonian === true
-    setMapSeed(-(this.survey.devonian ? DEVONIAN_OFFSET : 1) - p.seed)
+    this.survey.stage =
+      p.stage === 2 || p.stage === 3 ? p.stage : p.stage === 1 || p.devonian === true ? 1 : 0
+    setMapSeed(-(this.survey.stage * DEVONIAN_OFFSET || 1) - p.seed)
     this.clearVisitors()
   }
   private clearVisitors() {
@@ -942,6 +944,9 @@ export class World {
     this.expedition.event = undefined
     this.expedition.fall = undefined
     this.populationTimer = 0
+    this.procession = undefined
+    this.nextProcession = this.time + 14
+    this.huntNext = false
     this.survey.resetTarget()
     this.survey.route = 'auto'
     this.passageReady = false
@@ -956,10 +961,10 @@ export class World {
     const onward =
       home && this.survey.onward && Math.hypot(f.x - devonianGate.x, f.y - devonianGate.y) <= 7
     if (onward) {
-      this.restorePassage({ ...home, devonian: true })
+      this.restorePassage({ ...home, stage: this.survey.stage + 1 })
     } else if (Math.hypot(f.x - gate.x, f.y - gate.y) > 7) return false
     else if (home) {
-      this.survey.devonian = false
+      this.survey.stage = 0
       setMapSeed(home.seed)
       this.trail.passage = undefined
       this.clearVisitors()
@@ -976,16 +981,80 @@ export class World {
     this.trail.survey(f)
     return true
   }
+  private nextProcession = 0
+  private huntNext = false
+  private procession?: {
+    members: Fish[]
+    kind: 'migration' | 'hunt'
+    until: number
+    direction: number
+    depth: number
+  }
+  private ancientEvent(f: Fish) {
+    if (this.procession && this.time >= this.procession.until) this.procession = undefined
+    if (this.time < this.nextProcession || !this.config.targetPopulation) return
+    const hunt = this.huntNext
+    const direction = this.rng() < 0.5 ? 1 : -1
+    const species = this.survey.ids[hunt ? 2 : 1]!
+    const sp = SPECIES[species]!
+    // Leave room for residents and avoid stacking multiple packs around a stationary player.
+    if (
+      this.fish.length > 16 ||
+      (hunt && this.fish.filter((g) => g.species === species).length > 1)
+    ) {
+      this.nextProcession = this.time + 5
+      return
+    }
+    const depth = clamp(-f.y, 18, 30)
+    const members: Fish[] = []
+    for (let i = 0; i < (hunt ? 2 : 3); i++) {
+      const dir = hunt && i === 1 ? -direction : direction
+      const x = f.x - dir * (hunt ? 56 : 42 + i * 14)
+      const y = -depth + (hunt ? i * 12 - 6 : (i - 1) * 9)
+      const g = this.spawnWild(species, x, y, sizeAt(sp, 0.62), dir)
+      if (g) {
+        g.restTime = hunt ? 0 : 20
+        members.push(g)
+      }
+    }
+    if (members.length < 2) {
+      for (const g of members) g.alive = false
+      this.removeDead()
+      this.nextProcession = this.time + 4
+      return
+    }
+    const kind = hunt ? 'hunt' : 'migration'
+    this.procession = { members, kind, direction, depth, until: this.time + (hunt ? 10 : 20) }
+    this.events.push({ type: 'ancientEvent', kind, species, depth: Math.round(depth) })
+    this.nextProcession = this.time + (hunt ? 60 : 35)
+    this.huntNext = !hunt
+  }
   private ancientPopulation(f: Fish) {
+    const meso = this.survey.stage >= 2
     for (const g of this.fish) if (g.playerId === null && Math.abs(g.x - f.x) > 78) g.alive = false
     this.removeDead()
-    for (let i = 0; i < 5 && this.fish.length <= this.config.targetPopulation; i++) {
+    if (meso) this.ancientEvent(f)
+    for (
+      let i = 0;
+      i < 5 &&
+      this.fish.length <=
+        (meso ? Math.min(12, this.config.targetPopulation) : this.config.targetPopulation);
+      i++
+    ) {
       const ids = this.survey.ids
       const missing = ids.find(
         (id) =>
           !this.survey.completed.has(SPECIES[id]!.key) && !this.fish.some((g) => g.species === id),
       )
-      const id = missing ?? ids[Math.floor(this.rng() * ids.length)]!
+      // Keep a single resident apex predator. Only the hunt brings a pair.
+      const id = missing ?? ids[Math.floor(this.rng() * (meso ? 2 : ids.length))]!
+      if (
+        meso &&
+        this.fish.length > 4 &&
+        !missing &&
+        this.fish.filter((g) => g.species === id).length >= 7
+      )
+        continue
       const sp = SPECIES[id]!
       const x = f.x + (this.rng() * 2 - 1) * 52
       const floor = waterSpan(x, 0, span)[0]
@@ -994,7 +1063,10 @@ export class World {
         : sp.key === 'opabinia'
           ? floor + 2 + this.rng() * 6
           : -4 + this.rng() * (floor + 8)
-      if (Math.hypot(x - f.x, y - f.y) > f.size * 0.9)
+      if (
+        Math.hypot(x - f.x, y - f.y) >
+        (meso ? Math.max(f.size * 0.8 + sp.maxSize * 0.65, id === ids[2] ? 42 : 20) : f.size * 0.9)
+      )
         this.spawnWild(id, x, y, sizeAt(sp, this.rng()))
     }
   }
@@ -1842,7 +1914,27 @@ export class World {
       stalk = null
     }
     let hiding = false
-    if (fleeing && threat) {
+    const formation = this.procession
+    const slot = formation ? formation.members.indexOf(f) : -1
+    // A hunting pair converges from opposite sides, retaining normal shields,
+    // cover, pursuit speed limits and mouth contact checks.
+    if (formation && slot >= 0 && formation.kind === 'hunt' && canHunt) {
+      const focus = this.wonderAnchor()?.fish
+      if (focus && canEat(f, focus)) {
+        const d = Math.hypot(focus.x - f.x, focus.y - f.y)
+        if (d < 90 && !screened(f, focus, d)) {
+          stalk = null
+          prey = focus
+          preyD = d
+        }
+      }
+    }
+    if (formation && slot >= 0 && formation.kind === 'migration' && !fleeing) {
+      dirX = formation.direction
+      dirY = clamp((-formation.depth + (slot - 1) * 9 - f.y) * 0.13, -0.6, 0.6)
+      speed = sp.speed * 0.52
+      f.targetId = -1
+    } else if (fleeing && threat) {
       dirX = f.x - threat.x
       dirY = f.y - threat.y
       // 每種生物逃命的方式不同（見 escape.ts）：能全速衝多久、衝完還剩多快、會不會躲起來

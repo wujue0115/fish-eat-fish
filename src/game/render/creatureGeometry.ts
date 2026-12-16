@@ -51,7 +51,11 @@ export function buildCreatureGeometry(sp: Species): THREE.BufferGeometry {
       turtle(sp, parts)
       break
     case 'reptile':
-      reptile(sp, parts)
+      if (
+        ['ichthyosaur', 'plesiosaurus', 'pliosaurus', 'elasmosaurus', 'mosasaurus'].includes(sp.key)
+      )
+        marineReptile(sp, parts)
+      else reptile(sp, parts)
       break
     case 'ray':
       ray(sp, parts)
@@ -1488,8 +1492,20 @@ function nautilus(sp: Species, parts: Parts): void {
     const ang = Math.atan2(y, z)
     const r = Math.hypot(y, z) / R
     c.copy(base)
+    if (sp.key === 'ammonite') {
+      const rib = Math.sin(ang * 32 + r * 6)
+      c.lerp(stripe, 0.17 + 0.22 * (1 + rib))
+      if (Math.cos(ang - r * 17) > 0.92) c.multiplyScalar(0.48)
+      sp2.setX(i, sp2.getX(i) * (1 + 0.055 * rib))
+    }
     // 殼上半部的火焰紋，往殼口漸漸消失
-    if (y > -0.12 && Math.sin(ang * 9 + r * 4) > 0.25 && ang > -0.3 && ang < 2.6)
+    if (
+      sp.key !== 'ammonite' &&
+      y > -0.12 &&
+      Math.sin(ang * 9 + r * 4) > 0.25 &&
+      ang > -0.3 &&
+      ang < 2.6
+    )
       c.lerp(stripe, 0.85 * smoothstep(2.6, 1.2, ang))
     cs.set([c.r, c.g, c.b], i * 3)
   }
@@ -1994,5 +2010,93 @@ function cambrianSwimmer(sp: Species, parts: Parts) {
   if (long) {
     limbs(parts, [v3(0, 0, 0.24), v3(0, -0.025, 0.37), v3(0, -0.09, 0.45)], 0.029, 0.015, shell)
     parts.push(...eyes(0.058, 0.1, head + 0.08, 0.033), ...eye(0, 0.105, head - 0.025, 0.031, 1))
+  }
+}
+
+// Normalized along the swim axis, with flippers swept down so they read in side view.
+function marineReptile(sp: Species, parts: Parts) {
+  const fish = sp.key === 'ichthyosaur',
+    mosa = sp.key === 'mosasaurus',
+    giant = sp.key === 'pliosaurus'
+  const long = sp.key === 'elasmosaurus',
+    neck = long || sp.key === 'plesiosaurus'
+  const { height: h, width: w } = sp.body
+  const back = col(sp.color),
+    light = col(sp.belly),
+    dark = col(sp.fin)
+  const center = long ? -0.23 : neck ? -0.145 : giant ? -0.075 : 0
+  const half = long ? 0.176 : neck ? 0.225 : giant ? 0.264 : mosa ? 0.294 : 0.312
+  const head = neck ? 0.447 : fish ? 0.305 : 0.344
+  const crown = neck ? 0.034 : fish ? 0.076 : giant ? 0.092 : 0.068
+  const base = center - half * 0.72
+  const oval = (
+    x: number,
+    y: number,
+    z: number,
+    rx: number,
+    ry: number,
+    rz: number,
+    c: THREE.Color,
+  ) => {
+    parts.push(finalize(ellipsoid(rx, ry, rz, x, y, z, 16), c, 0, 1))
+  }
+  oval(0, 0, center, w, h, half, back)
+  oval(0, -h * 0.39, center, w * 0.91, h * 0.65, half * 0.91, light)
+  const throat = center + half * 0.5
+  parts.push(
+    finalize(rod(v3(0, 0, throat), v3(0, 0.018, head), h * 0.79, crown * 0.74, 12), back, 0, 1),
+  )
+  oval(0, 0.018, head, crown * 1.08, crown, neck ? 0.054 : fish ? 0.093 : 0.127, back)
+  const jaw = neck ? 0.045 : fish ? 0.137 : 0.122
+  oval(0, 0.006, 0.5 - jaw, crown * 0.82, crown * 0.47, jaw, back)
+  oval(0, -crown * 0.35, 0.496 - jaw, crown * 0.76, crown * 0.24, jaw, light)
+  for (const side of [-1, 1]) {
+    if (mosa || giant)
+      for (let i = 0; i < 7; i++) {
+        const z = 0.372 + i * 0.016,
+          x = side * crown * 0.78 * Math.sqrt(1 - ((z - 0.378) / jaw) ** 2)
+        parts.push(tri(v3(x, -0.005, z), v3(x, -0.005, z + 0.011), v3(x, -0.031, z + 0.005), light))
+      }
+    for (const front of [true, false]) {
+      const z = center + half * (front ? 0.48 : -0.53)
+      const length = fish && !front ? 0.055 : neck ? 0.151 : 0.125
+      const root = v3(side * w * 0.52, -h * 0.35, z)
+      const tip = v3(side * (w + length), -h * 0.63 - length * 0.58, z - length)
+      const paddle = ellipsoid(0.037, 0.016, root.distanceTo(tip) * 0.65, 0, 0, 0)
+      paddle.applyQuaternion(
+        new THREE.Quaternion().setFromUnitVectors(v3(0, 0, 1), tip.clone().sub(root).normalize()),
+      )
+      const mid = root.lerp(tip, 0.5)
+      parts.push(finalize(paddle.translate(mid.x, mid.y, mid.z), dark, 0, 1, LIMB.limb))
+    }
+    for (let i = 0; i < 6; i++) {
+      const u = (i - 2.5) / 4
+      oval(
+        side * w * 0.64 * Math.sqrt(1 - u * u),
+        h * 0.72 * Math.sqrt(1 - u * u),
+        center + u * half,
+        0.014,
+        0.012,
+        0.018,
+        back.clone().lerp(light, 0.4),
+      )
+    }
+  }
+  parts.push(
+    ...eyes(crown * 0.91, 0.018 + crown * 0.23, head + 0.008, fish ? 0.042 : neck ? 0.015 : 0.024),
+  )
+  parts.push(finalize(rod(v3(0, 0, base), v3(0, 0, -0.5), h * 0.67, 0.004, 10), back, 0, 1))
+  if (fish || mosa) {
+    for (const side of [-1, 1])
+      parts.push(
+        tri(
+          v3(0, 0, -0.34),
+          v3(0, side * (fish ? 0.145 : side > 0 ? 0.107 : 0.155), -0.499),
+          v3(0, 0, -0.463),
+          dark,
+        ),
+      )
+    if (fish)
+      parts.push(tri(v3(0, h * 0.8, 0.075), v3(0, 0.225, -0.082), v3(0, h * 0.78, -0.105), dark))
   }
 }

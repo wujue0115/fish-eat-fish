@@ -1,3 +1,4 @@
+import { JURASSIC, CRETACEOUS } from './fauna/mesozoic'
 import { DEVONIAN } from './fauna/devonian'
 import { CAMBRIAN } from './fauna/cambrian'
 import { SPECIES } from './species'
@@ -9,22 +10,26 @@ const duration = 3
 export const devonianGate = { x: 86, y: -26, angle: 0, kind: -2 }
 const idsOf = (defs: typeof CAMBRIAN) =>
   defs.map((d) => SPECIES.findIndex((sp) => sp.key === d.key))
-const first = idsOf(CAMBRIAN),
-  second = idsOf(DEVONIAN)
-export const ancientIds = [...first, ...second]
+const eras = ['寒武紀', '泥盆紀', '侏羅紀', '白堊紀']
+const rosters = [CAMBRIAN, DEVONIAN, JURASSIC, CRETACEOUS]
+const indices = rosters.map(idsOf)
+export const ancientIds = indices.flat()
 export class AncientSurvey {
-  devonian = false
+  stage = 0
+  get devonian() {
+    return this.stage === 1
+  }
   get ids() {
-    return this.devonian ? second : first
+    return indices[this.stage]!
   }
   get era() {
-    return this.devonian ? '泥盆紀' : '寒武紀'
+    return eras[this.stage]!
   }
   get roster() {
-    return this.devonian ? DEVONIAN : CAMBRIAN
+    return rosters[this.stage]!
   }
   get onward() {
-    return !this.devonian && this.complete
+    return this.stage < eras.length - 1 && this.complete
   }
   get count() {
     return this.roster.reduce((n, d) => n + Number(this.completed.has(d.key)), 0)
@@ -56,18 +61,22 @@ export class AncientSurvey {
   }
   restore(keys: string[]) {
     this.completed.clear()
-    for (const d of [...CAMBRIAN, ...DEVONIAN]) if (keys.includes(d.key)) this.completed.add(d.key)
+    for (const d of rosters.flat()) if (keys.includes(d.key)) this.completed.add(d.key)
     this.resetTarget()
   }
   private near(f: Fish, g: Fish) {
-    return Math.hypot(g.x - f.x, g.y - f.y) <= Math.max(13, f.size * 0.94)
+    return (
+      Math.hypot(g.x - f.x, g.y - f.y) <=
+      Math.max(13, f.size * 0.94, this.stage >= 2 ? g.size * 0.5 + f.size * 0.5 + 5 : 0)
+    )
   }
   hint(f: Fish, home: string) {
     if (this.route === 'off') return ''
     if (this.route === 'fossil') return home
     if (this.onward)
       return (
-        '泥盆紀 ' +
+        eras[this.stage + 1] +
+        ' ' +
         (Math.hypot(f.x - devonianGate.x, f.y - devonianGate.y) <= 7
           ? '衝刺穿越'
           : bearing(f, devonianGate))

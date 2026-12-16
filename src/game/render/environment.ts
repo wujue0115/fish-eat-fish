@@ -40,6 +40,7 @@ import {
   surfaceTemp,
   waterBiomeAt,
   whaleFallAt,
+  mesozoic,
   getMapSeed,
   type Column,
   GEO_BACK_Z,
@@ -810,7 +811,10 @@ export class Environment {
             const key = id + 5 + i * 4
             const anchor = this.anchors[i]!
             if (!Number.isFinite(anchor.y)) continue
-            const scale = (0.85 + r(key) * 0.75) * (i % 2 ? 1.35 : 0.93)
+            const scale =
+              (mesozoic() && biome === 'sponge' ? 2.5 : 1) *
+              (0.85 + r(key) * 0.75) *
+              (i % 2 ? 1.35 : 0.93)
             const kind =
               biome === 'sponge'
                 ? i % 2

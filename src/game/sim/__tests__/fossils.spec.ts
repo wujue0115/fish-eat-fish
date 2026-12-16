@@ -1,6 +1,6 @@
 import { devonianGate } from '../ancientSurvey'
 import { afterEach, expect, it, vi } from 'vitest'
-import { World } from '../world'
+import { World, canEat } from '../world'
 import { getMapSeed, setMapSeed } from '../terrain'
 import { FossilTrail } from '../fossils'
 import { SPECIES } from '../species'
@@ -156,4 +156,66 @@ it('requires a complete Cambrian survey, separates eras and remembers the origin
   expect(getMapSeed()).toBe(home.seed)
   expect(next.trail.passage).toBeUndefined()
   expect(next.survey.onward).toBe(true)
+})
+
+it('gates each age, restores legacy saves and keeps the original exit through four eras', () => {
+  const w = new World(42),
+    f = w.addPlayer('p')
+  w.restorePassage({ seed: 32, x: 0, y: -8, devonian: true })
+  f.size = 14
+  expect(w.survey.stage).toBe(1)
+  for (const stage of [1, 2, 3]) {
+    f.x = devonianGate.x
+    f.y = devonianGate.y
+    w.trail.survey(f)
+    w.crossRift(f, false)
+    expect(w.crossRift(f, true)).toBe(false)
+    const ids = w.survey.ids
+    const fish = ids.map((id) => w.spawnFish(id, f.x + 10, f.y))
+    expect([1, 2, 3].map(() => w.survey.update(f, fish, 3)?.pearls)).toEqual([2, 2, 6])
+    expect(w.survey.onward).toBe(stage < 3)
+    expect(w.crossRift(f, true)).toBe(stage < 3)
+    if (stage < 3) {
+      expect(w.survey.stage).toBe(stage + 1)
+      expect(w.survey.count).toBe(0)
+      expect(w.crossRift(f, true)).toBe(false)
+    }
+  }
+  f.x = 0
+  f.y = -24
+  expect(w.crossRift(f, true)).toBe(true)
+  expect(getMapSeed()).toBe(32)
+})
+it.each([2, 3])('stages a migration and a coordinated hunt in age %i', (stage) => {
+  const w = new World(42),
+    f = w.addPlayer('p')
+  w.restorePassage({ seed: 12, x: 0, y: -8, stage })
+  f.size = 14
+  f.x = f.px = 0
+  f.y = f.py = -24
+  f.shield = 0
+  w.time = 15
+  expect(w.step(0.016)).toContainEqual(
+    expect.objectContaining({ type: 'ancientEvent', kind: 'migration' }),
+  )
+  expect(w.fish.filter((g) => g.species === w.survey.ids[1]).length).toBeGreaterThanOrEqual(3)
+  w.time = 51
+  const events = Array.from({ length: 20 }, () => w.step(0.016)).flat()
+  expect(events).toContainEqual(expect.objectContaining({ type: 'ancientEvent', kind: 'hunt' }))
+  const predators = w.fish.filter((g) => g.species === w.survey.ids[2])
+  expect(predators.some((g) => g.x < f.x && canEat(g, f))).toBe(true)
+  expect(predators.some((g) => g.x > f.x && canEat(g, f))).toBe(true)
+  expect(w.fish.every((g) => g === f || w.survey.ids.includes(g.species))).toBe(true)
+})
+
+it('lets the player observe a giant from beside its body without touching it', () => {
+  const w = new World(85),
+    f = w.addPlayer('p')
+  w.restorePassage({ seed: 8, x: 0, y: -8, stage: 3 })
+  f.size = 14
+  f.x = 0
+  f.y = -30
+  const giant = w.spawnFish(w.survey.ids[2]!, 0, -50, 26)
+  expect(w.survey.update(f, [giant], 3)?.pearls).toBe(2)
+  expect(w.survey.completed.has('mosasaurus')).toBe(true)
 })

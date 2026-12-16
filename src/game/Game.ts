@@ -257,6 +257,8 @@ export interface RunSave {
   explored?: number[]
   /** 探索過的格子（含深度，見 explore.ts 的 cellKey），一樣存成區段。 */
   observations?: string[]
+  jurassicCells?: number[]
+  cretaceousCells?: number[]
   devonianCells?: number[]
   ancientCells?: number[]
   exploredCells?: number[]
@@ -491,7 +493,11 @@ export class Game {
   private mastered: ReadonlySet<Biome> = new Set()
   /** 探索過的格子、看過的遺跡、看過的自然奇景。 */
   private readonly devonianExplored = new Set<number>()
+  private readonly jurassicExplored = new Set<number>()
+  private readonly cretaceousExplored = new Set<number>()
   private get currentExplored() {
+    if (this.world.survey.stage === 3) return this.cretaceousExplored
+    if (this.world.survey.stage === 2) return this.jurassicExplored
     return this.world.survey.devonian
       ? this.devonianExplored
       : this.world.trail.passage
@@ -620,11 +626,15 @@ export class Game {
     this.growSteps = growStepsOf(save.size)
     this.rerolls = save.rerolls ?? 0
     this.offer = null
+    this.jurassicExplored.clear()
+    this.cretaceousExplored.clear()
     this.devonianExplored.clear()
     this.ancientExplored.clear()
     this.explored.clear()
     this.revealedAt.x = this.revealedAt.y = Infinity
     this.world.survey.restore(save.observations ?? [])
+    if (save.jurassicCells) unpackCells(save.jurassicCells, this.jurassicExplored)
+    if (save.cretaceousCells) unpackCells(save.cretaceousCells, this.cretaceousExplored)
     if (save.devonianCells) unpackCells(save.devonianCells, this.devonianExplored)
     if (save.ancientCells) unpackCells(save.ancientCells, this.ancientExplored)
     if (save.exploredCells) unpackCells(save.exploredCells, this.explored)
@@ -701,6 +711,8 @@ export class Game {
       rerolls: this.rerolls,
       home: { x: SPAWN_POINT.x, y: SPAWN_POINT.y },
       observations: [...this.world.survey.completed],
+      jurassicCells: packCells(this.jurassicExplored),
+      cretaceousCells: packCells(this.cretaceousExplored),
       devonianCells: packCells(this.devonianExplored),
       ancientCells: packCells(this.ancientExplored),
       exploredCells: packCells(this.explored),
@@ -731,6 +743,8 @@ export class Game {
     this.perkStage = 0
     this.growSteps = 0
     this.offer = null
+    this.jurassicExplored.clear()
+    this.cretaceousExplored.clear()
     this.devonianExplored.clear()
     this.ancientExplored.clear()
     this.explored.clear()
@@ -909,7 +923,15 @@ export class Game {
       steps++
       if (!this.active && me) me.shield = SPAWN_SHIELD
       for (const ev of this.world.step(STEP, this.inputs)) {
-        if (ev.type === 'eat' && ev.playerId === LOCAL_ID) {
+        if (ev.type === 'ancientEvent') {
+          const name = SPECIES[ev.species]!.name
+          this.hooks.onNotice?.(
+            ev.kind === 'migration'
+              ? name + '群遷徙 · 水深 ' + ev.depth + ' m'
+              : name + '群體狩獵 · 注意兩側',
+            ev.kind === 'hunt',
+          )
+        } else if (ev.type === 'eat' && ev.playerId === LOCAL_ID) {
           if (!this.unlocked.has(ev.preySpecies)) {
             this.unlocked.add(ev.preySpecies)
             this.hooks.onDiscover?.(ev.preySpecies)
