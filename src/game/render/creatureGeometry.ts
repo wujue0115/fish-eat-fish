@@ -1732,7 +1732,7 @@ function isopod(sp: Species, parts: Parts): void {
   const H = b.height
   const W = b.width
   const n = Math.min(16, Math.max(7, b.arms ?? 7))
-  const slender = sp.key === 'remipede'
+  const slender = (b.arms ?? 0) > 10 && b.width <= 0.08
   const shellC = col(sp.color)
   const legC = col(sp.belly)
   const len = 0.82
