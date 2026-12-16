@@ -1,6 +1,7 @@
+import { regionBlend, regionWidth } from './lostSea'
 import { smoothstep } from './math'
 import { hasTrait, type Species, SPECIES } from './species'
-import { type Biome, SPAWN_POINT, waterBiomeAt } from './terrain'
+import { ancientSea, type Biome, SPAWN_POINT, waterBiomeAt } from './terrain'
 import type { Fish } from './world'
 
 /**
@@ -132,7 +133,8 @@ function biomeLimit(x: number, depth: number): number {
 export function sizeLimitAt(x: number, depth: number): number {
   const d = Math.max(0, Math.abs(x - SPAWN_POINT.x) - 150)
   const near = 0.8 + d / 220
-  const here = (biomeLimit(x - 60, depth) + biomeLimit(x, depth) * 2 + biomeLimit(x + 60, depth)) / 4
+  const here =
+    (biomeLimit(x - 60, depth) + biomeLimit(x, depth) * 2 + biomeLimit(x + 60, depth)) / 4
   // 深海的生態域在海底：上方的中層水裡還沒那麼大，越往下潛越接近海底的大小
   const water = WATER_LIMIT + Math.max(0, depth - 200) / 40
   return Math.min(near, here, water)
@@ -142,6 +144,12 @@ export function sizeLimitAt(x: number, depth: number): number {
  * 當地正常成長的體型門檻（遊戲單位），
  * 超過後成長效率逐漸降至 30%。出生點約 0.52（26 公分）。
  */
+const ancientCaps = [14, 18, 24, 30]
 export function growthCapAt(x: number, depth: number): number {
+  if (ancientSea()) {
+    const tile = Math.floor(x / regionWidth)
+    const cap = ancientCaps[tile & 3]!
+    return cap + (ancientCaps[(tile + 1) & 3]! - cap) * regionBlend(x)
+  }
   return sizeLimitAt(x, depth) * 0.65
 }

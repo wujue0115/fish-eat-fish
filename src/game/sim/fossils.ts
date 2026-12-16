@@ -49,6 +49,14 @@ const storageKey = 'fish-eat-fish:fossils-v1'
 export class FossilTrail {
   found = new Set<number>()
   unlocked = false
+  witnessedMigration = false
+  naturalist = false
+  get badges() {
+    return (
+      (this.witnessedMigration ? '　✦ 遷徙目擊者' : '') +
+      (this.naturalist ? '　✦ 失落之海博物家' : '')
+    )
+  }
   passage?: Passage
   sites: Site[] = []
   gate?: Site
@@ -61,6 +69,8 @@ export class FossilTrail {
       const data = JSON.parse(localStorage.getItem(storageKey) ?? 'null')
       if (Array.isArray(data?.found))
         for (const k of data.found) if (Number.isInteger(k) && fossils[k]) this.found.add(k)
+      this.witnessedMigration = data?.witnessedMigration === true
+      this.naturalist = data?.naturalist === true
       this.unlocked = data?.unlocked === true && this.found.size >= required
     } catch {
       /* storage unavailable */
@@ -70,7 +80,12 @@ export class FossilTrail {
     try {
       localStorage.setItem(
         storageKey,
-        JSON.stringify({ found: [...this.found], unlocked: this.unlocked }),
+        JSON.stringify({
+          found: [...this.found],
+          unlocked: this.unlocked,
+          witnessedMigration: this.witnessedMigration,
+          naturalist: this.naturalist,
+        }),
       )
       return true
     } catch {
@@ -82,7 +97,8 @@ export class FossilTrail {
       '化石 ' +
       this.found.size +
       '/7 · ' +
-      (this.unlocked ? '寒武紀已解鎖' : '任選 5 種') +
+      (this.unlocked ? '失落之海已解鎖' : '任選 5 種') +
+      this.badges +
       '\n' +
       fossils.map((s, i) => (this.found.has(i) ? '✓' : '○') + s).join('  ')
     )

@@ -314,12 +314,12 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
           <template v-if="store.hud.surveyJournal">
             <strong>{{ store.hud.surveyJournal }}</strong>
             <small
-              >寒武紀 → 泥盆紀 → 侏羅紀 →
-              白堊紀。每個年代觀察完三種生物後，衝刺穿過金色裂谷前往下一站。藍色裂谷可直接返回現代。</small
+              >從藍色裂谷向左游到白堊紀峽谷，向右經過泥盆紀岩棚可到侏羅紀礁海。自由探索，每區首次到訪獲
+              1 顆珍珠。回到裂谷衝刺可返回現代。</small
             >
             <small
-              >跟著金色標記，靠近同一隻生物並停止衝刺 3 秒。每種每局可獲 2 顆珍珠，集齊三種再獲 4
-              顆。選「返程」可導航回裂谷。</small
+              >跟著金色標記，靠近同一隻生物並停止衝刺 3 秒。每種每局可獲 2 顆珍珠，每區集齊三種再獲
+              4 顆。目擊遷徙或單局觀察完 12 種可獲永久徽章。選「返程」可導航回裂谷。</small
             >
           </template>
           <template v-else>
@@ -331,7 +331,7 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
             <small>{{ store.hud.fossilJournal }}</small>
             <small
               >4 m 起收集化石，6 m 可看見裂谷。達到 7 m 並集滿 5
-              種，靠近裂谷衝刺即可往返古海。</small
+              種，靠近裂谷衝刺即可往返失落之海。</small
             >
           </template>
           <button

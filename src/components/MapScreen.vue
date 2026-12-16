@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { regions, regionColors, regionAt } from '@/game/sim/lostSea'
 import UiDialog from './UiDialog.vue'
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 import type { MapData } from '@/game/Game'
@@ -203,7 +204,7 @@ function draw(): void {
     ctx.fillStyle = '#2a2622'
     ctx.fillRect(px, sy, step, H - sy)
     // 生態域：海床上一條色帶
-    ctx.fillStyle = BIOME_COLOR[biomeAt(x)]
+    ctx.fillStyle = props.data.lostRegions ? regionColors[regionAt(x)]! : BIOME_COLOR[biomeAt(x)]
     ctx.fillRect(px, sy - 1, step, 3)
     const col = column(x)
     if (!preview.value && hasRoof(col)) {
@@ -384,12 +385,19 @@ function onWheel(e: WheelEvent): void {
 }
 
 const legend = computed(() =>
-  (Object.keys(BIOME_COLOR) as Biome[]).map((b) => ({
-    b,
-    name: BIOME_NAMES[b],
-    color: BIOME_COLOR[b],
-    seen: store.dex.visited.includes(b),
-  })),
+  props.data.lostRegions
+    ? regions.map((name, i) => ({
+        b: name,
+        name,
+        color: regionColors[i]!,
+        seen: props.data.lostRegions!.includes(i),
+      }))
+    : (Object.keys(BIOME_COLOR) as Biome[]).map((b) => ({
+        b,
+        name: BIOME_NAMES[b],
+        color: BIOME_COLOR[b],
+        seen: store.dex.visited.includes(b),
+      })),
 )
 const seenCount = computed(() => legend.value.filter((l) => l.seen).length)
 const relicCount = computed(() => props.data.relics.filter((r) => r.taken).length)
@@ -419,8 +427,11 @@ onBeforeUnmount(() => {
   <UiDialog class="panel" label="海洋地圖" @close="emit('close')">
     <header>
       <div>
-        <h2><UiIcon name="map" :size="18" />海洋地圖</h2>
-        <p class="sub num">
+        <h2><UiIcon name="map" :size="18" />{{ data.lostRegions ? '失落之海' : '海洋地圖' }}</h2>
+        <p v-if="data.lostRegions" class="sub num">
+          探索 {{ exploredKm }} km · 已到訪 {{ seenCount }}/4 區
+        </p>
+        <p v-else class="sub num">
           這一局探索了 {{ exploredKm }} km · 讀到 {{ relicCount }} 塊石碑 · 到過的生態域
           {{ seenCount }}/{{ legend.length }}
         </p>
@@ -457,9 +468,9 @@ onBeforeUnmount(() => {
     />
     <div class="keys">
       <span><i class="me" />你</span>
-      <span><i class="home" />出生點</span>
-      <span><i class="relic" />遠古石碑</span>
-      <span><i class="wonder" />自然奇景</span>
+      <span><i class="home" />{{ data.lostRegions ? '返程裂谷' : '出生點' }}</span>
+      <span v-if="!data.lostRegions"><i class="relic" />遠古石碑</span>
+      <span v-if="!data.lostRegions"><i class="wonder" />自然奇景</span>
       <span v-if="preview" class="tip"
         >地質預覽（真實比例，可上下拖曳）：棕色是凸起的岩體、深藍是洞窟；綠點洞口（側／天／壁／坑）、白字洞窟、金點死路</span
       >

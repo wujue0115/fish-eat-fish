@@ -1,3 +1,4 @@
+import { regionBlend, regionWidth } from '../sim/lostSea'
 import { PropKind } from './propKind'
 import { garden, apron } from './gardens'
 import {
@@ -40,7 +41,7 @@ import {
   surfaceTemp,
   waterBiomeAt,
   whaleFallAt,
-  mesozoic,
+  ancientSea,
   getMapSeed,
   type Column,
   GEO_BACK_Z,
@@ -125,6 +126,8 @@ function waterColor(depth: number, out: THREE.Color): THREE.Color {
 }
 
 /** 夜裡的淺海：深藍近黑；黃昏時水面附近帶一點橘光。 */
+const lostWater = [0x29c9ae, 0x226966, 0x167ec3, 0x152a62].map((c) => new THREE.Color(c))
+const lostSun = [1, 0.81, 0.94, 0.58]
 const NIGHT_WATER = new THREE.Color(0x0a1838)
 const DUSK_WATER = new THREE.Color(0xd9885a)
 const SUN_DAY = new THREE.Color(0xffffff)
@@ -812,7 +815,7 @@ export class Environment {
             const anchor = this.anchors[i]!
             if (!Number.isFinite(anchor.y)) continue
             const scale =
-              (mesozoic() && biome === 'sponge' ? 2.5 : 1) *
+              (ancientSea() && biome === 'sponge' ? 2.5 : 1) *
               (0.85 + r(key) * 0.75) *
               (i % 2 ? 1.35 : 0.93)
             const kind =
@@ -2074,6 +2077,16 @@ export class Environment {
       .lerp(DUSK_WATER, dusk * 0.18)
       .lerp(CAVE_WATER, cave * 0.85)
       .lerp(L.water, cave * L.tint * 0.46)
+    let sunScale = 1
+    if (ancientSea()) {
+      const tile = Math.floor(focus.x / regionWidth)
+      const a = tile & 3,
+        b = (tile + 1) & 3,
+        t = regionBlend(focus.x)
+      weatherTmp.lerpColors(lostWater[a]!, lostWater[b]!, t)
+      this.fogColor.lerp(weatherTmp, 0.43 * (1 - night * 0.8) * (1 - smoothstep(40, 350, depth)))
+      sunScale = lerp(lostSun[a]!, lostSun[b]!, t)
+    }
     // 陰天、下雨時淺海的水褪成暗一點的灰藍；閃電時亮一下
     const gloom = weather.cloud * sunlit * (1 - cave)
     const lum = this.fogColor.r * 0.3 + this.fogColor.g * 0.59 + this.fogColor.b * 0.11
@@ -2179,13 +2192,13 @@ export class Environment {
     this.springs.update(focus.x, dt, dist)
     this.hoards.update(focus.x, dt)
     const shade = lerp(cave, 1 - (this.opening?.strength ?? 0) * 0.42, smoothstep(0.05, 0.35, cave))
-    this.u.uSun.value = (1 - Math.max(shade, night)) * (1 - weather.cloud * 0.8)
+    this.u.uSun.value = sunScale * (1 - Math.max(shade, night)) * (1 - weather.cloud * 0.8)
     this.updateRays(
       focus,
       depth,
       stableW,
       Math.max(shade, night),
-      L.rays * (1 - weather.cloud * 0.8),
+      sunScale * L.rays * (1 - weather.cloud * 0.8),
     )
     this.refreshProps(focus.x, camera, halfW, halfH)
   }

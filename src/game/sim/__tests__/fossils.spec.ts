@@ -1,7 +1,8 @@
-import { devonianGate } from '../ancientSurvey'
+import { indices } from '../ancientSurvey'
+import { regionAt, legacyOffsets, regionWidth } from '../lostSea'
 import { afterEach, expect, it, vi } from 'vitest'
 import { World, canEat } from '../world'
-import { getMapSeed, setMapSeed } from '../terrain'
+import { getMapSeed, setMapSeed, seabedY } from '../terrain'
 import { FossilTrail } from '../fossils'
 import { SPECIES } from '../species'
 import { CAMBRIAN } from '../fauna/cambrian'
@@ -115,83 +116,58 @@ it('pays through the expedition event without leaving modern items in the ancien
   expect(w.items).toHaveLength(0)
 })
 
-it('requires a complete Cambrian survey, separates eras and remembers the original return point', () => {
+it('crosses every bank without a survey or a seed change, and exits only at the blue rift', () => {
   const w = new World(31),
     f = w.addPlayer('p')
-  const home = { seed: 37, x: 0, y: -8 }
-  w.restorePassage(home)
+  w.restorePassage({ seed: 37, x: 0, y: -8 })
   f.size = 14
-  f.x = devonianGate.x
-  f.y = devonianGate.y
-  w.trail.survey(f)
-  w.crossRift(f, false)
-  expect(w.crossRift(f, true)).toBe(false)
-  w.survey.restore(CAMBRIAN.map((d) => d.key))
-  expect(w.crossRift(f, true)).toBe(true)
-  expect(w.survey.era).toBe('泥盆紀')
-  expect(w.survey.count).toBe(0)
-  expect(w.crossRift(f, true)).toBe(false)
-  for (let i = 0; i < 90; i++) w.step(0.016)
-  const fauna = w.fish.filter((g) => g !== f)
-  expect(fauna.length).toBeGreaterThan(0)
-  for (const g of fauna) expect(w.survey.ids).toContain(g.species)
-  w.survey.completed.add('dunkleosteus')
-  const saved = JSON.parse(JSON.stringify(w.trail.passage))
-  const next = new World(32),
-    me = next.addPlayer('p')
-  next.survey.restore([...w.survey.completed])
-  next.restorePassage(saved)
-  expect(next.survey.count).toBe(1)
-  expect(next.survey.era).toBe('泥盆紀')
-  const subjects = next.survey.ids.map((id) => next.spawnFish(id, me.x + 10, me.y))
-  expect(next.survey.update(me, subjects, 3)?.pearls).toBe(2)
-  expect(next.survey.update(me, subjects, 3)?.pearls).toBe(6)
-  expect(next.survey.update(me, subjects, 3)).toBeUndefined()
-  me.size = 14
-  me.x = 0
-  me.y = -24
-  next.trail.survey(me)
-  next.crossRift(me, false)
-  expect(next.crossRift(me, true)).toBe(true)
-  expect(getMapSeed()).toBe(home.seed)
-  expect(next.trail.passage).toBeUndefined()
-  expect(next.survey.onward).toBe(true)
-})
-
-it('gates each age, restores legacy saves and keeps the original exit through four eras', () => {
-  const w = new World(42),
-    f = w.addPlayer('p')
-  w.restorePassage({ seed: 32, x: 0, y: -8, devonian: true })
-  f.size = 14
-  expect(w.survey.stage).toBe(1)
-  for (const stage of [1, 2, 3]) {
-    f.x = devonianGate.x
-    f.y = devonianGate.y
-    w.trail.survey(f)
+  f.shield = 100
+  for (const i of [0, 3, 2, 1, 0]) {
+    f.x = f.px = legacyOffsets[i]!
+    f.y = f.py = -24
+    for (let j = 0; j < 20; j++) w.step(0.016)
+    expect(w.survey.region).toBe(i)
+    expect(getMapSeed()).toBe(-38)
+    expect(w.survey.completed.size).toBe(0)
     w.crossRift(f, false)
-    expect(w.crossRift(f, true)).toBe(false)
-    const ids = w.survey.ids
-    const fish = ids.map((id) => w.spawnFish(id, f.x + 10, f.y))
-    expect([1, 2, 3].map(() => w.survey.update(f, fish, 3)?.pearls)).toEqual([2, 2, 6])
-    expect(w.survey.onward).toBe(stage < 3)
-    expect(w.crossRift(f, true)).toBe(stage < 3)
-    if (stage < 3) {
-      expect(w.survey.stage).toBe(stage + 1)
-      expect(w.survey.count).toBe(0)
-      expect(w.crossRift(f, true)).toBe(false)
-    }
+    if (i !== 0) expect(w.crossRift(f, true)).toBe(false)
   }
-  f.x = 0
-  f.y = -24
+  expect(w.survey.visited.size).toBe(4)
   expect(w.crossRift(f, true)).toBe(true)
-  expect(getMapSeed()).toBe(32)
+  expect(getMapSeed()).toBe(37)
+})
+it('credits a moving animal to its home roster, even after crossing into another region', () => {
+  const w = new World(9),
+    f = w.addPlayer('p')
+  w.restorePassage({ seed: 8, x: 0, y: -8 })
+  f.size = 14
+  f.x = regionWidth / 2 - 1
+  f.y = -30
+  const g = w.spawnFish(indices[1]![1]!, f.x + 10, -30)
+  w.survey.update(f, [g], 1.5)
+  f.x += 2
+  expect(w.survey.update(f, [g], 1.5)?.pearls).toBe(2)
+  expect(w.survey.countIn(1)).toBe(1)
+  f.x -= 2
+  expect(w.survey.update(f, [g], 3)).toBeUndefined()
+  expect(w.survey.count).toBe(0)
+})
+it.each([0, 37, 456789])('keeps transition beds continuous on seed %i', (seed) => {
+  setMapSeed(-1 - seed)
+  for (let i = -4; i < 5; i++) {
+    const x = (i + 0.5) * regionWidth
+    expect(regionAt(x - 0.01)).not.toBe(regionAt(x + 0.01))
+    expect(Math.abs(seabedY(x - 0.01) - seabedY(x + 0.01))).toBeLessThan(0.2)
+    expect(seabedY(x)).toBeLessThan(-30)
+  }
+  expect(seabedY(-regionWidth)).toBeLessThan(-1000)
 })
 it.each([2, 3])('stages a migration and a coordinated hunt in age %i', (stage) => {
   const w = new World(42),
     f = w.addPlayer('p')
   w.restorePassage({ seed: 12, x: 0, y: -8, stage })
   f.size = 14
-  f.x = f.px = 0
+  f.x = f.px = legacyOffsets[stage]!
   f.y = f.py = -24
   f.shield = 0
   w.time = 15
@@ -215,7 +191,77 @@ it('lets the player observe a giant from beside its body without touching it', (
   f.size = 14
   f.x = 0
   f.y = -30
-  const giant = w.spawnFish(w.survey.ids[2]!, 0, -50, 26)
+  const giant = w.spawnFish(indices[3]![2]!, 0, -50, 26)
   expect(w.survey.update(f, [giant], 3)?.pearls).toBe(2)
   expect(w.survey.completed.has('mosasaurus')).toBe(true)
+})
+
+it('keeps identity and passage through a swimming boundary crossing and pays once per region', () => {
+  const w = new World(42, { targetPopulation: 0 }),
+    f = w.addPlayer('p')
+  w.restorePassage({ seed: 8, x: 0, y: -8 })
+  f.size = 14
+  f.x = f.px = regionWidth / 2 - 2
+  f.y = f.py = -24
+  const inputs = new Map([['p', { x: 1, y: 0, boost: false }]])
+  const events = Array.from({ length: 90 }, () => w.step(1 / 60, inputs)).flat()
+  expect(f.x).toBeGreaterThan(regionWidth / 2)
+  expect(w.playerFish('p')).toBe(f)
+  expect(w.survey.region).toBe(1)
+  expect(w.survey.visited.size).toBe(2)
+  expect(events.filter((e) => e.type === 'expedition')).toHaveLength(2)
+  expect(getMapSeed()).toBe(-9)
+})
+it('awards all twelve observations once in arbitrary order', () => {
+  const w = new World(88),
+    f = w.addPlayer('p')
+  w.restorePassage({ seed: 13, x: 0, y: -8 })
+  f.size = 14
+  f.y = -30
+  let pearls = 0
+  for (const i of [3, 0, 2, 1]) {
+    f.x = legacyOffsets[i]!
+    for (const id of indices[i]!) {
+      const g = w.spawnFish(id, f.x + 8, -30)
+      pearls += w.survey.update(f, [g], 3)!.pearls
+      expect(w.survey.update(f, [g], 3)).toBeUndefined()
+    }
+  }
+  expect(pearls).toBe(40)
+  expect(w.survey.complete).toBe(true)
+  expect(w.survey.hint(f, 'home')).toBe('home')
+})
+
+it('mixes local populations and allows a mosasaur to catch an ichthyosaur across a boundary', () => {
+  const w = new World(75),
+    f = w.addPlayer('p')
+  w.restorePassage({ seed: 3, x: 0, y: -8 })
+  const edge = regionWidth * 2.5
+  f.x = edge
+  f.y = -55
+  f.shield = 20
+  const hunter = w.spawnFish(indices[3]![2]!, edge + 6, -26, 24, -1)
+  const prey = w.spawnFish(indices[2]![0]!, edge - 5, -26, 5, 1)
+  hunter.restTime = prey.shield = 0
+  expect(regionAt(hunter.x)).toBe(3)
+  expect(regionAt(prey.x)).toBe(2)
+  w.step(0.016)
+  expect(prey.alive).toBe(false)
+  for (let i = 0; i < 45; i++) w.step(0.016)
+  for (const zone of [2, 3])
+    expect(w.fish.some((g) => g !== hunter && indices[zone]!.includes(g.species))).toBe(true)
+})
+
+it('starts a Titanichthys migration with a full Devonian population', () => {
+  const w = new World(18),
+    f = w.addPlayer('p')
+  w.restorePassage({ seed: 5, x: 0, y: -8 })
+  f.x = regionWidth
+  f.y = -24
+  f.shield = 20
+  for (let i = 0; i < 20; i++) w.spawnFish(indices[1]![1]!, f.x + i + 30, -16)
+  w.time = 16
+  expect(w.step(0.016)).toContainEqual(
+    expect.objectContaining({ type: 'ancientEvent', kind: 'migration', species: indices[1]![1] }),
+  )
 })

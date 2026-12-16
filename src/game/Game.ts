@@ -1,3 +1,4 @@
+import { regionAt, legacyOffsets, regions } from './sim/lostSea'
 import { fossils, type Passage } from './sim/fossils'
 import { coverLevel } from './sim/kelp'
 import { bonusSize, habitatFactor } from './sim/growth'
@@ -51,7 +52,7 @@ import { applyUpgrades, HEADSTART_SIZE, type SupplyId, type UpgradeLevels } from
 import { GLOW_TIME } from './sim/items'
 import { findOrigin, type OriginId } from './sim/origins'
 import { relicsIn, type RelicSite } from './sim/relics'
-import { EXPLORE_CELL, fromColumns, revealAround } from './explore'
+import { cellKey, EXPLORE_CELL, fromColumns, revealAround } from './explore'
 import { VITAL_MAX, VITAL_STEP, vitalsIn, type VitalKind } from './sim/vitals'
 import { clamCenter, clamsIn } from './sim/clams'
 import { HYPOXIA_KILLER, springsIn } from './sim/oxygen'
@@ -180,6 +181,7 @@ export interface MapRelic {
 
 /** 探索地圖需要的資料。 */
 export interface MapData {
+  lostRegions?: number[]
   /** 探索過的格子（水平、深度都是 EXPLORE_CELL 公尺一格，見 explore.ts 的 cellKey）。 */
   explored: ReadonlySet<number>
   cell: number
@@ -257,6 +259,8 @@ export interface RunSave {
   explored?: number[]
   /** 探索過的格子（含深度，見 explore.ts 的 cellKey），一樣存成區段。 */
   observations?: string[]
+  lostSeaCells?: number[]
+  visitedRegions?: number[]
   jurassicCells?: number[]
   cretaceousCells?: number[]
   devonianCells?: number[]
@@ -492,17 +496,8 @@ export class Game {
   /** 圖鑑集滿的生態域（專精）。 */
   private mastered: ReadonlySet<Biome> = new Set()
   /** 探索過的格子、看過的遺跡、看過的自然奇景。 */
-  private readonly devonianExplored = new Set<number>()
-  private readonly jurassicExplored = new Set<number>()
-  private readonly cretaceousExplored = new Set<number>()
   private get currentExplored() {
-    if (this.world.survey.stage === 3) return this.cretaceousExplored
-    if (this.world.survey.stage === 2) return this.jurassicExplored
-    return this.world.survey.devonian
-      ? this.devonianExplored
-      : this.world.trail.passage
-        ? this.ancientExplored
-        : this.explored
+    return this.world.trail.passage ? this.ancientExplored : this.explored
   }
   private readonly ancientExplored = new Set<number>()
   private readonly explored = new Set<number>()
@@ -626,17 +621,24 @@ export class Game {
     this.growSteps = growStepsOf(save.size)
     this.rerolls = save.rerolls ?? 0
     this.offer = null
-    this.jurassicExplored.clear()
-    this.cretaceousExplored.clear()
-    this.devonianExplored.clear()
     this.ancientExplored.clear()
     this.explored.clear()
     this.revealedAt.x = this.revealedAt.y = Infinity
     this.world.survey.restore(save.observations ?? [])
-    if (save.jurassicCells) unpackCells(save.jurassicCells, this.jurassicExplored)
-    if (save.cretaceousCells) unpackCells(save.cretaceousCells, this.cretaceousExplored)
-    if (save.devonianCells) unpackCells(save.devonianCells, this.devonianExplored)
-    if (save.ancientCells) unpackCells(save.ancientCells, this.ancientExplored)
+    this.world.survey.visited.clear()
+    for (const id of save.visitedRegions ?? []) if (regions[id]) this.world.survey.visited.add(id)
+    if (save.lostSeaCells) unpackCells(save.lostSeaCells, this.ancientExplored)
+    else {
+      // Legacy maps all used x=0. Shift each set of cells to its new centre.
+      const old = [save.ancientCells, save.devonianCells, save.jurassicCells, save.cretaceousCells]
+      old.forEach((ranges, i) => {
+        if (!ranges?.length) return
+        const cells = new Set<number>()
+        unpackCells(ranges, cells)
+        const shift = cellKey(legacyOffsets[i]! / EXPLORE_CELL, 0)
+        for (const cell of cells) this.ancientExplored.add(cell + shift)
+      })
+    }
     if (save.exploredCells) unpackCells(save.exploredCells, this.explored)
     else if (save.explored) {
       const cols = new Set<number>()
@@ -646,16 +648,21 @@ export class Game {
     this.relicsSeen.clear()
     for (const r of save.relicsSeen ?? []) this.relicsSeen.set(r.id, { ...r })
     this.wonders = [...(save.wonders ?? [])]
+    this.world.time = save.time
+    let legacyShift = 0
     if (
       save.passage &&
       save.passage.seed === save.mapSeed &&
       Number.isFinite(save.passage.x) &&
       Number.isFinite(save.passage.y)
     ) {
+      if (!save.lostSeaCells) {
+        const oldRegion = save.passage.stage ?? (save.passage.devonian ? 1 : 0)
+        legacyShift = legacyOffsets[oldRegion] ?? 0
+      }
       this.world.restorePassage(save.passage)
       this.renderer.resetWorld()
     }
-    this.world.time = save.time
     for (const id of save.relicsTaken ?? []) this.world.relicsTaken.add(id)
     for (const id of save.chestsTaken ?? []) this.world.chestsTaken.add(id)
     for (const id of save.clamsTaken ?? []) this.world.clamsTaken.add(id)
@@ -671,7 +678,8 @@ export class Game {
     for (const id of save.vitalsTaken ?? []) this.world.vitalsTaken.add(id)
     for (const k of save.legends ?? []) this.world.legendsMet.add(k)
     const f = this.world.respawnPlayer(LOCAL_ID, loadout.form, this.mods(loadout.form, this.perks))
-    f.x = f.px = save.x
+    f.x = f.px = save.x + legacyShift
+    if (this.world.trail.passage) this.world.survey.region = regionAt(f.x)
     f.y = f.py = save.y
     f.size = save.size
     this.world.fitSavedPosition(f)
@@ -711,10 +719,8 @@ export class Game {
       rerolls: this.rerolls,
       home: { x: SPAWN_POINT.x, y: SPAWN_POINT.y },
       observations: [...this.world.survey.completed],
-      jurassicCells: packCells(this.jurassicExplored),
-      cretaceousCells: packCells(this.cretaceousExplored),
-      devonianCells: packCells(this.devonianExplored),
-      ancientCells: packCells(this.ancientExplored),
+      lostSeaCells: packCells(this.ancientExplored),
+      visitedRegions: [...this.world.survey.visited],
       exploredCells: packCells(this.explored),
       relicsTaken: [...this.world.relicsTaken],
       relicsSeen: [...this.relicsSeen.values()],
@@ -743,9 +749,6 @@ export class Game {
     this.perkStage = 0
     this.growSteps = 0
     this.offer = null
-    this.jurassicExplored.clear()
-    this.cretaceousExplored.clear()
-    this.devonianExplored.clear()
     this.ancientExplored.clear()
     this.explored.clear()
     this.revealedAt.x = this.revealedAt.y = Infinity
@@ -853,6 +856,7 @@ export class Game {
   mapData(): MapData {
     const f = this.lastFish
     return {
+      lostRegions: this.world.trail.passage ? [...this.world.survey.visited] : undefined,
       explored: this.currentExplored,
       cell: EXPLORE_CELL,
       player: { x: f?.x ?? SPAWN_POINT.x, y: f?.y ?? SPAWN_POINT.y },
@@ -1076,9 +1080,7 @@ export class Game {
           this.renderer.resetWorld()
           this.resetJourney()
           this.sfx.unlock()
-          this.hooks.onNotice?.(
-            trail.passage ? '穿越裂谷 · ' + this.world.survey.era + '古海' : '已返回現代海域',
-          )
+          this.hooks.onNotice?.(trail.passage ? '穿越裂谷 · 失落之海' : '已返回現代海域')
           if (!trail.save()) this.hooks.onTip?.('無法儲存化石進度，請檢查瀏覽器儲存空間')
           this.saveNow()
         }
@@ -1171,6 +1173,27 @@ export class Game {
   }
 
   private sightSpecies() {
+    const t = this.world.trail
+    if (t.passage) {
+      const migrants = this.world.migrants
+      if (
+        !t.witnessedMigration &&
+        migrants?.some((g) => {
+          if (!g.alive) return false
+          const p = this.renderer.worldToNdc(g.x, g.y)
+          return Math.abs(p.x) < 0.9 && Math.abs(p.y) < 0.9
+        })
+      ) {
+        t.witnessedMigration = true
+        this.hooks.onNotice?.('獲得徽章 · 遷徙目擊者')
+        if (!t.save()) this.hooks.onTip?.('無法儲存徽章')
+      }
+      if (!t.naturalist && this.world.survey.complete) {
+        t.naturalist = true
+        this.hooks.onNotice?.('獲得徽章 · 失落之海博物家')
+        if (!t.save()) this.hooks.onTip?.('無法儲存徽章')
+      }
+    }
     // 稀有的大傢伙吃不下，游近看清楚（在畫面裡）就收錄
     for (const f of this.world.fish) {
       if (
@@ -1479,7 +1502,9 @@ export class Game {
         this.world.expedition.studied.size,
       fossilJournal:
         this.world.trail.journal + (me.size >= 12 ? ' · ' + this.world.trail.hint(me, true) : ''),
-      surveyJournal: this.world.trail.passage ? this.world.survey.journal : undefined,
+      surveyJournal: this.world.trail.passage
+        ? this.world.survey.journal + this.world.trail.badges
+        : undefined,
       guide: this.world.trail.passage
         ? this.world.survey.hint(me, this.world.trail.hint(me))
         : this.world.expedition.text,
@@ -1495,7 +1520,7 @@ export class Game {
       cave: inCave(me.x, me.y),
       wreck: inCave(me.x, me.y) && wreckAt(me.x) !== null,
       biome: this.world.trail.passage
-        ? this.world.survey.era + '古海'
+        ? this.world.survey.era
         : me.y > 0
           ? '海面上'
           : BIOME_NAMES[biomeHere(me.x, me.y)],

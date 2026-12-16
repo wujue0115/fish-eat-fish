@@ -1,3 +1,4 @@
+import { regionAt, regionBlend, regionWidth } from './lostSea'
 import { moundFloor } from './mounds'
 import { bedRelief, caveDepth } from './relief'
 import {
@@ -22,10 +23,6 @@ import {
  * 出生點附近的安排（淺海珊瑚礁）不看種子，每局都一樣安全。0 是原本的地圖。
  */
 // Normal runs use nonnegative seeds. Reserve a separate cache namespace for the ancient shelf.
-export const DEVONIAN_OFFSET = 2000000
-export function mesozoic() {
-  return mapSeed <= -2 * DEVONIAN_OFFSET
-}
 export function ancientSea() {
   return mapSeed < 0
 }
@@ -103,28 +100,36 @@ export function seabedY(x: number): number {
   return lerp(base, line, smoothstep(WRECK_BED, 0, out)) - scour
 }
 
+// Keep the shallows passable above every ridge. Deep channels end before
+// the transition so a boundary never interpolates a cliff into open water.
+function ancientBed(x: number, tile: number) {
+  const zone = tile & 3
+  const rock = 6 * valueNoise2(x / 22, 0, 495) + 2 * valueNoise2(x / 6, 0, 496)
+  if (zone === 0) return -64 + 18 * valueNoise2(x / 95, 0, 467) + rock
+  if (zone === 1) {
+    const terrace = smoothstep(-0.36, 0.36, valueNoise2(x / 110, 0, 470))
+    return -196 + 104 * terrace + rock + 12 * valueNoise2(x / 48, 0, 471)
+  }
+  const local = x - tile * regionWidth
+  if (zone === 2) {
+    const bank = smoothstep(-0.4, 0.4, valueNoise2(x / 75, 0, 499))
+    const channel = 1 - smoothstep(24, 204, Math.abs(local - 65))
+    return -138 + 74 * bank + rock - 360 * channel
+  }
+  const axis = (mapHash(tile, 481) - 0.5) * 90
+  const gorge = 1 - smoothstep(38, 245, Math.abs(local - axis))
+  return -148 - (1140 + 620 * mapHash(tile, 482)) * gorge + rock + 18 * valueNoise2(x / 57, 0, 497)
+}
+
 /** 沒有沉船整平之前的海床（洞窟、沉船的位置都用它來決定，免得互相牽動）。 */
 function baseSeabed(x: number): number {
-  if (mesozoic()) {
-    const rock = 6 * valueNoise2(x / 18, 0, 495) + 2 * valueNoise2(x / 5, 0, 496)
-    if (mapSeed <= -3 * DEVONIAN_OFFSET) {
-      const gorge = 1 - smoothstep(0.12, 0.81, Math.abs(Math.sin((x - 52) / 66)))
-      return -68 - 132 * gorge + rock + 9 * valueNoise2(x / 86, 0, 497)
-    }
-    const bank = smoothstep(-0.4, 0.4, valueNoise2(x / 68, 0, 499))
-    return -112 + 48 * bank + rock + 5 * Math.sin(x / 16)
+  if (ancientSea()) {
+    const tile = Math.floor(x / regionWidth)
+    const mix = regionBlend(x)
+    if (mix === 0) return ancientBed(x, tile)
+    if (mix === 1) return ancientBed(x, tile + 1)
+    return lerp(ancientBed(x, tile), ancientBed(x, tile + 1), mix)
   }
-  if (mapSeed <= -DEVONIAN_OFFSET) {
-    const shelf = smoothstep(-0.36, 0.36, valueNoise2(x / 110, 0, 470))
-    return -122 + 56 * shelf + 9 * valueNoise2(x / 29, 0, 471) + 3 * valueNoise2(x / 8, 0, 472)
-  }
-  if (ancientSea())
-    return (
-      -67 +
-      19 * valueNoise2(x / 95, 0, 467) +
-      7 * valueNoise2(x / 25, 0, 468) +
-      2 * valueNoise2(x / 6, 0, 469)
-    )
   const base = regionalBed(x)
   const u = x / RELIEF_STEP
   const i = Math.floor(u)
@@ -928,8 +933,10 @@ export function bareSeabedY(x: number): number {
 }
 
 function biomeFor(x: number, depth: number): Biome {
-  if (mesozoic()) return depth < 86 ? 'sponge' : 'rocky'
-  if (ancientSea()) return depth > 70 ? 'rocky' : 'sand'
+  if (ancientSea()) {
+    const region = regionAt(x)
+    return region === 0 ? 'sand' : region === 2 && depth < 124 ? 'sponge' : 'rocky'
+  }
   if (inBlueHole(x)) return 'bluehole'
   if (isIcy(x) && depth < 900) return 'ice'
   if (depth < 150) {
@@ -964,6 +971,7 @@ function biomeFor(x: number, depth: number): Biome {
  */
 export function waterBiomeAt(x: number, depth: number): Biome {
   const floor = biomeAt(x)
+  if (ancientSea()) return floor
   if (floor === 'ice' || floor === 'bluehole' || depth > 200 || -seabedY(x) < 300) return floor
   // 馬尾藻只漂在溫暖的海面
   return surfaceTemp(x) >= TROPICAL_TEMP - 2 && valueNoise2(x * 0.005 * BIOME_K, 8.7, 852) > 0.2

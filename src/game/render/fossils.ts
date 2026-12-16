@@ -1,4 +1,3 @@
-import { devonianGate } from '../sim/ancientSurvey'
 import * as THREE from 'three'
 import type { FossilTrail, Site } from '../sim/fossils'
 import type { Fish } from '../sim/world'
@@ -9,11 +8,10 @@ function mark(kind: number) {
   canvas.width = canvas.height = 256
   const c = canvas.getContext('2d')!
   c.translate(128, 128)
-  const gold = kind === -2
   const gate = kind < 0
   const glow = c.createRadialGradient(0, 0, 8, 0, 0, 126)
-  glow.addColorStop(0, gold ? '#542131' : gate ? '#192052' : '#ffb744')
-  glow.addColorStop(0.58, gold ? '#ffab3288' : gate ? '#20e9dc82' : '#ffb74465')
+  glow.addColorStop(0, gate ? '#192052' : '#ffb744')
+  glow.addColorStop(0.58, gate ? '#20e9dc82' : '#ffb74465')
   glow.addColorStop(1, 'transparent')
   c.fillStyle = glow
   c.fillRect(-128, -128, 256, 256)
@@ -21,11 +19,11 @@ function mark(kind: number) {
   c.lineJoin = 'round'
   if (gate) {
     c.shadowBlur = 12
-    c.shadowColor = gold ? '#ffac37' : '#55ffe6'
+    c.shadowColor = '#55ffe6'
     for (let i = 0; i < 9; i++) {
       c.beginPath()
       c.ellipse(0, 0, 29 + i * 3, 84 + i * 3, (i - 4) * 0.04, i * 2, i * 2 + 4)
-      c.strokeStyle = gold ? (i % 2 ? '#fff7ba' : '#ff984e') : i % 2 ? '#b2fff5' : '#6fafff'
+      c.strokeStyle = i % 2 ? '#b2fff5' : '#6fafff'
       c.lineWidth = (i % 3) + 1
       c.stroke()
     }
@@ -97,7 +95,7 @@ export class FossilView {
     this.ring.scale.setScalar(Math.max(1.25, f.size * 0.85) + 0.06 * Math.sin(time * 4))
     this.progressRing!.geometry.setDrawRange(0, Math.floor(progress * 64) * 6)
   }
-  update(t: FossilTrail, f: Fish | undefined, time: number, range: number, onward: boolean) {
+  update(t: FossilTrail, f: Fish | undefined, time: number, range: number) {
     let count = 0
     const show = (s: Site) => {
       if (!f || Math.abs(s.x - f.x) > range + 10 || Math.abs(s.y - f.y) > range * 4 + 15) return
@@ -127,7 +125,6 @@ export class FossilView {
       sprite.scale.setScalar(size)
     }
     if (f && f.size >= 8) for (const s of t.sites) if (!t.found.has(s.kind)) show(s)
-    if (t.passage && onward) show(devonianGate)
     if (t.gate && f && (f.size >= 12 || t.passage)) show(t.gate)
     for (let i = count; i < this.pool.length; i++) this.pool[i]!.visible = false
   }

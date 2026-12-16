@@ -1,6 +1,7 @@
+import { regionAt, regions, nearestRegion, regionWidth } from './lostSea'
 import { FossilTrail, type Passage } from './fossils'
-import { DEVONIAN_OFFSET, getMapSeed, setMapSeed } from './terrain'
-import { AncientSurvey, ancientIds, devonianGate } from './ancientSurvey'
+import { ancientSea, getMapSeed, setMapSeed } from './terrain'
+import { AncientSurvey, ancientIds, indices } from './ancientSurvey'
 import { bodySpan } from './terrainContact'
 import { shelterAt } from './habitats'
 import { inKelp, screened } from './kelp'
@@ -884,6 +885,11 @@ export interface WorldConfig {
 
 /** 以個體實際位置判斷棲地。海鳥看海面，底棲生物看海床，洞穴專屬種不能出洞。 */
 export function habitatAllows(sp: Species, x: number, y: number): boolean {
+  if (ancientSea()) {
+    // Allow visitors across adjacent banks, but keep large predators away from the entrance.
+    if ((sp.key === 'pliosaurus' || sp.key === 'mosasaurus') && Math.abs(x) < 210) return false
+    return true
+  }
   // 水溫不對的海域不去：熱帶魚不會游進冷水裡，海豹也不會跑到熱帶
   if (sp.temp) {
     const t = surfaceTemp(x)
@@ -929,10 +935,9 @@ export class World {
   readonly survey = new AncientSurvey()
   private passageReady = true
   restorePassage(p: Passage) {
-    this.trail.passage = p
-    this.survey.stage =
-      p.stage === 2 || p.stage === 3 ? p.stage : p.stage === 1 || p.devonian === true ? 1 : 0
-    setMapSeed(-(this.survey.stage * DEVONIAN_OFFSET || 1) - p.seed)
+    this.trail.passage = { seed: p.seed, x: p.x, y: p.y }
+    this.survey.region = 0
+    setMapSeed(-1 - p.seed)
     this.clearVisitors()
   }
   private clearVisitors() {
@@ -958,13 +963,9 @@ export class World {
     if (!boost) this.passageReady = true
     if (!boost || !this.passageReady) return false
     const home = this.trail.passage
-    const onward =
-      home && this.survey.onward && Math.hypot(f.x - devonianGate.x, f.y - devonianGate.y) <= 7
-    if (onward) {
-      this.restorePassage({ ...home, stage: this.survey.stage + 1 })
-    } else if (Math.hypot(f.x - gate.x, f.y - gate.y) > 7) return false
-    else if (home) {
-      this.survey.stage = 0
+    if (Math.hypot(f.x - gate.x, f.y - gate.y) > 7) return false
+    if (home) {
+      this.survey.region = 0
       setMapSeed(home.seed)
       this.trail.passage = undefined
       this.clearVisitors()
@@ -973,8 +974,8 @@ export class World {
       this.restorePassage({ seed: getMapSeed(), x: f.x, y: f.y })
       this.trail.unlocked = true
     }
-    f.x = f.px = onward ? 0 : (home?.x ?? 0)
-    f.y = f.py = onward ? -24 : (home?.y ?? -24)
+    f.x = f.px = home?.x ?? 0
+    f.y = f.py = home?.y ?? -24
     f.vx = f.vy = 0
     f.shield = Math.max(f.shield, 3)
     this.fitSavedPosition(f)
@@ -990,16 +991,28 @@ export class World {
     direction: number
     depth: number
   }
+  get migrants() {
+    return this.procession?.kind === 'migration' && this.time < this.procession.until
+      ? this.procession.members
+      : undefined
+  }
   private ancientEvent(f: Fish) {
     if (this.procession && this.time >= this.procession.until) this.procession = undefined
     if (this.time < this.nextProcession || !this.config.targetPopulation) return
-    const hunt = this.huntNext
-    const direction = this.rng() < 0.5 ? 1 : -1
+    const hunt = this.huntNext && this.survey.region >= 2
+    // Near a boundary, lead migrating groups from their home shelf into its neighbour.
+    const towardEdge = f.x - nearestRegion(f.x, this.survey.region)
+    const direction =
+      !hunt && Math.abs(towardEdge) > regionWidth / 2 - 90
+        ? Math.sign(towardEdge)
+        : this.rng() < 0.5
+          ? 1
+          : -1
     const species = this.survey.ids[hunt ? 2 : 1]!
     const sp = SPECIES[species]!
     // Leave room for residents and avoid stacking multiple packs around a stationary player.
     if (
-      this.fish.length > 16 ||
+      this.fish.length > (this.survey.region === 1 ? 21 : 16) ||
       (hunt && this.fish.filter((g) => g.species === species).length > 1)
     ) {
       this.nextProcession = this.time + 5
@@ -1027,47 +1040,47 @@ export class World {
     this.procession = { members, kind, direction, depth, until: this.time + (hunt ? 10 : 20) }
     this.events.push({ type: 'ancientEvent', kind, species, depth: Math.round(depth) })
     this.nextProcession = this.time + (hunt ? 60 : 35)
-    this.huntNext = !hunt
+    this.huntNext = !hunt && this.survey.region >= 2
   }
   private ancientPopulation(f: Fish) {
-    const meso = this.survey.stage >= 2
-    for (const g of this.fish) if (g.playerId === null && Math.abs(g.x - f.x) > 78) g.alive = false
+    const area = regionAt(f.x)
+    this.survey.region = area
+    for (const g of this.fish) {
+      if (g.playerId === null && (Math.abs(g.x - f.x) > 96 || Math.abs(g.y - f.y) > 145))
+        g.alive = false
+    }
     this.removeDead()
-    if (meso) this.ancientEvent(f)
-    for (
-      let i = 0;
-      i < 5 &&
-      this.fish.length <=
-        (meso ? Math.min(12, this.config.targetPopulation) : this.config.targetPopulation);
-      i++
-    ) {
-      const ids = this.survey.ids
+    if (area !== 0 && f.y > -85) this.ancientEvent(f)
+    else if (this.procession && this.time >= this.procession.until) this.procession = undefined
+    const limit = Math.min(this.config.targetPopulation, area >= 2 ? 12 : 20)
+    for (let i = 0; i < 5 && this.fish.length <= limit; i++) {
+      // Choose the roster at the actual spawn point. A boundary can host both rosters.
+      const x = f.x + (this.rng() * 2 - 1) * 72
+      const origin = regionAt(x)
+      const ids = indices[origin]!
+      const hasGiant =
+        origin >= 2 &&
+        this.fish.some((g) => g.species === indices[2]![2] || g.species === indices[3]![2])
       const missing = ids.find(
-        (id) =>
-          !this.survey.completed.has(SPECIES[id]!.key) && !this.fish.some((g) => g.species === id),
+        (id) => !(hasGiant && id === ids[2]) && !this.fish.some((g) => g.species === id),
       )
-      // Keep a single resident apex predator. Only the hunt brings a pair.
-      const id = missing ?? ids[Math.floor(this.rng() * (meso ? 2 : ids.length))]!
-      if (
-        meso &&
-        this.fish.length > 4 &&
-        !missing &&
-        this.fish.filter((g) => g.species === id).length >= 7
-      )
-        continue
+      const id = missing ?? ids[Math.floor(this.rng() * (origin >= 2 ? 2 : 3))]!
       const sp = SPECIES[id]!
-      const x = f.x + (this.rng() * 2 - 1) * 52
+      const apex = origin >= 2 && id === ids[2]
       const floor = waterSpan(x, 0, span)[0]
+      const low = Math.max(floor + 4, f.y - 68)
+      const high = Math.min(-5, f.y + 68)
+      if (low >= high) continue
       const y = sp.bottom
         ? floor + 1
         : sp.key === 'opabinia'
           ? floor + 2 + this.rng() * 6
-          : -4 + this.rng() * (floor + 8)
-      if (
-        Math.hypot(x - f.x, y - f.y) >
-        (meso ? Math.max(f.size * 0.8 + sp.maxSize * 0.65, id === ids[2] ? 42 : 20) : f.size * 0.9)
+          : low + this.rng() * (high - low)
+      const clearance = Math.max(
+        f.size * 0.8 + sp.maxSize * 0.65,
+        apex ? 42 : origin >= 2 ? 20 : 12,
       )
-        this.spawnWild(id, x, y, sizeAt(sp, this.rng()))
+      if (Math.hypot(x - f.x, y - f.y) > clearance) this.spawnWild(id, x, y, sizeAt(sp, this.rng()))
     }
   }
   rewardExplorer(f: Fish, pearls: number, label: string) {
@@ -1209,6 +1222,7 @@ export class World {
   /** 現在的棲息深度範圍：會洄游的生物晚上浮到表層。 */
   depthRange(sp: Species): [number, number] {
     // 地圖沒有潮間帶，海溝也比圖鑑記錄的極限深度淺。只調整遊戲內可活動水深。
+    if (this.trail.passage) return [0, 1900]
     const min = sp.migrate && this.light < 0.5 ? 0 : sp.minDepth
     return [Math.min(min, 5500), sp.bottom ? Math.max(20, sp.maxDepth) : sp.maxDepth]
   }
@@ -1451,6 +1465,11 @@ export class World {
     if (this.trail.passage) {
       const player = this.wonderAnchor()?.fish
       if (player) {
+        const region = regionAt(player.x)
+        if (!this.survey.visited.has(region)) {
+          this.survey.visited.add(region)
+          this.rewardExplorer(player, 1, '探索失落之海 · ' + regions[region])
+        }
         const reward = this.survey.update(player, this.fish, dt)
         if (reward) this.rewardExplorer(player, reward.pearls, reward.label)
       } else this.survey.resetTarget()
@@ -2814,7 +2833,7 @@ export class World {
   // 只在追蹤巨獸時啟用。每次尾擊後要拉開距離，重新接近。
   private huntGiants() {
     const e = this.expedition
-    if (e.route !== 'giant') return
+    if (this.trail.passage || e.route !== 'giant') return
     const f = this.wonderAnchor()?.fish
     if (!f || f.size < 6 || !f.boosting || f.stun > 0) return
     if (e.hunt && this.time - e.hunt.last < 2) return
