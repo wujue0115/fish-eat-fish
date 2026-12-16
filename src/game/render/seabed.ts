@@ -1,3 +1,4 @@
+import { ROCK_POSITION, STONE_LAYERS } from './caveStone'
 import * as THREE from 'three'
 import { SOLID_LAYER } from './outlinePass'
 import { fbm2, smoothstep, valueNoise2 } from '../sim/math'
@@ -69,11 +70,11 @@ const ROCK = new THREE.Color(0x7d7468)
 const DEEP_ROCK = new THREE.Color(0x2c2a3a)
 /** 各種洞窟岩壁的深淺兩色：石灰岩灰褐、熔岩黑、冰藍、海蝕洞的砂岩、發光洞的暗青。 */
 const CAVE_ROCKS: Readonly<Record<CaveTheme, readonly [THREE.Color, THREE.Color]>> = {
-  limestone: [new THREE.Color(0x3a3436), new THREE.Color(0x5a5250)],
-  lava: [new THREE.Color(0x141112), new THREE.Color(0x3a2824)],
+  limestone: [new THREE.Color(0x253342), new THREE.Color(0x897a64)],
+  lava: [new THREE.Color(0x191727), new THREE.Color(0x614039)],
   ice: [new THREE.Color(0x4f8fb4), new THREE.Color(0xc8ecff)],
   sea: [new THREE.Color(0x4a3e34), new THREE.Color(0x8a7660)],
-  glow: [new THREE.Color(0x10202a), new THREE.Color(0x284650)],
+  glow: [new THREE.Color(0x0a202e), new THREE.Color(0x23606a)],
 }
 
 function groundColor(depth: number, out: THREE.Color): THREE.Color {
@@ -92,7 +93,9 @@ function caveRock(x: number, y: number, z: number, out: THREE.Color): THREE.Colo
     valueNoise2(x * 0.6, y * 0.7 + z * 0.3, 942) * 0.25
   const theme = caveThemeAt(x) ?? 'limestone'
   const [dark, light] = CAVE_ROCKS[theme]
-  out.lerpColors(dark, light, 0.5 + n)
+  const fracture = valueNoise2(x * 0.45 + z * 0.08, y * 0.038, 943)
+  const grain = theme === 'lava' ? 0.32 * fracture : theme === 'ice' ? 0.2 * fracture : 0
+  out.lerpColors(dark, light, Math.max(0, Math.min(1, 0.51 + n + grain)))
   // 冰洞不管多深都是冰的顏色；其他越深越暗
   return theme === 'ice' ? out : out.lerp(DEEP_ROCK, smoothstep(80, 500, -y) * 0.5)
 }
@@ -149,12 +152,14 @@ function floorMaterial(u: StyleUniforms, shadows: BedShadows): THREE.MeshToonMat
         `#include <common>
         attribute float aLit;
         varying float vLit;
+        varying float vCave;
         varying vec3 vWPos;`,
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-        vLit = aLit;
+        vCave = max(0.0,-aLit);
+        vLit = max(0.0,aLit);
         vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
       )
     shader.fragmentShader = shader.fragmentShader
@@ -166,7 +171,9 @@ function floorMaterial(u: StyleUniforms, shadows: BedShadows): THREE.MeshToonMat
         uniform float uBedLeft;
         uniform sampler2D uBedShadow;
         varying float vLit;
+        varying float vCave;
         varying vec3 vWPos;
+        ${STONE_LAYERS}
         // 只取兩組緩慢波動重疊的亮區，避免等高線連成網格。
         float dapple(vec2 p, float warp) {
           float t = uTime * 0.24;
@@ -178,6 +185,10 @@ function floorMaterial(u: StyleUniforms, shadows: BedShadows): THREE.MeshToonMat
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
+        if (vCave > 0.0) {
+          float rear = smoothstep(1.5,8.0,-vWPos.z);
+          diffuseColor.rgb *= mix(vec3(1.),stoneLayers(vWPos,rear),vCave);
+        }
         vec2 bedUV = vec2((vWPos.x-uBedLeft)/${SHADOW_WIDTH}.0, (vWPos.z+34.0)/${SHADOW_DEPTH}.0);
         float contact = texture2D(uBedShadow,bedUV).r * vLit * step(bedUV.y,1.) * step(0.,bedUV.y);
         float farBed = smoothstep(3.0,32.0,-vWPos.z);
@@ -298,7 +309,8 @@ function buildFloor(x0: number): THREE.BufferGeometry {
     if (caveFlag[k] === 2) c.copy(caveRock(x, y, z, r)).multiplyScalar(0.85)
     else if (caveFlag[k] === 1) c.lerp(caveRock(x, y, z, r), 0.45)
     colors.set([c.r, c.g, c.b], k * 3)
-    lit[k] = caveFlag[k] === 2 ? 0 : smoothstep(0.5, 0.95, ny)
+    // 負值標記洞內岩層，頂點階段分離後再內插亮度與岩層權重。
+    lit[k] = caveFlag[k] === 2 ? -1 : smoothstep(0.5, 0.95, ny)
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
   g.setAttribute('aLit', new THREE.Float32BufferAttribute(lit, 1))
@@ -306,7 +318,7 @@ function buildFloor(x0: number): THREE.BufferGeometry {
 }
 
 /** 洞頂岩層面向鏡頭的岩面在 (x, y) 處的 z：凹凸起伏，不是一刀切齊的平面。 */
-function faceZ(x: number, y: number): number {
+export function faceZ(x: number, y: number): number {
   return (
     CAVE_ROOF_FRONT_Z +
     valueNoise2(x * 0.16, y * 0.2, 931) * 0.7 +
@@ -672,6 +684,24 @@ export class Seabed {
   ) {
     this.floorMat = floorMaterial(u, this.shadows)
     this.floorMat.addEventListener('dispose', () => this.shadows.map.dispose())
+    this.roofMat.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vStonePos;')
+        .replace('#include <begin_vertex>', ROCK_POSITION)
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          varying vec3 vStonePos;
+          ${STONE_LAYERS}`,
+        )
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+          diffuseColor.rgb *= stoneLayers(vStonePos,smoothstep(0.,9.,-vStonePos.z));`,
+        )
+    }
+    this.roofMat.customProgramCacheKey = () => 'cave-strata'
     clipUnderwater(this.roofMat)
   }
 

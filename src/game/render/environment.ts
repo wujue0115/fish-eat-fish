@@ -1,3 +1,4 @@
+import { openingLight, type Opening } from './caveLight'
 import { floorFit } from '../sim/placement'
 import { GeoRock } from './geoRock'
 import * as THREE from 'three'
@@ -31,6 +32,7 @@ import { Backdrop } from './backdrop'
 import {
   barrelSpongeGeometry,
   caveCrystalGeometry,
+  cavePillarGeometry,
   caveMushroomGeometry,
   caveTuftGeometry,
   speleothemGeometry,
@@ -68,7 +70,7 @@ import {
   softCoralGeometry,
   withTip,
 } from './plants'
-import { Seabed } from './seabed'
+import { Seabed, faceZ } from './seabed'
 import { Clams } from './clam'
 import { Springs } from './springs'
 import { Hoards } from './hoard'
@@ -305,6 +307,11 @@ export class Environment {
   private readonly snowMat: THREE.PointsMaterial
   private readonly snowShallow = new THREE.Color(0xe8f6ff)
   private readonly snowDeep = new THREE.Color(0x5ffbf1)
+  private readonly nearestGlow = new Int32Array(CAVE_LIGHTS)
+  private readonly glowDistance = new Float64Array(CAVE_LIGHTS)
+  private opening: Opening | null = null
+  private sampleX = Infinity
+  private sampleY = Infinity
   private readonly rays: THREE.InstancedMesh
   private readonly backdrop: Backdrop
   private readonly surface: WaterSurface
@@ -414,6 +421,7 @@ export class Environment {
       mushroom: plant(withTip(caveMushroomGeometry(3), 0.05), 300),
       mushroom2: plant(withTip(caveMushroomGeometry(11), 0.05), 300),
       tuft: plant(withTip(caveTuftGeometry(5), 0.1), 400, 0.15),
+      pillarBack: plant(withTip(cavePillarGeometry(), 0), 64),
       stalactite: plant(withTip(speleothemGeometry(4, true), 0.03), 220),
       stalactite2: plant(withTip(speleothemGeometry(15, true), 0.03), 220),
       bell: plant(withTip(bellStoneGeometry(12), 0.1), 80),
@@ -457,21 +465,52 @@ export class Environment {
   }
 
   /** 把洞窟光源掛到離玩家最近的發光造景上；不在洞裡就全部關掉。 */
-  private updateCaveLights(focus: Focus, cave: number): void {
-    const near: { d: number; i: number }[] = []
-    if (cave > 0.02)
-      this.glowSpots.forEach((g, i) => {
+  private updateCaveLights(focus: Focus, cave: number, daylight: number): void {
+    // 玩家移動一公尺後才重查通道，避免每幀掃描。借用一盞既有燈照亮入口。
+    if (cave < 0.01 || cave > 0.99 || daylight < 0.01 || focus.y < -130) {
+      this.opening = null
+      this.sampleX = Infinity
+    } else if ((this.sampleX - focus.x) ** 2 + (this.sampleY - focus.y) ** 2 > 1) {
+      this.opening = openingLight(focus.x, focus.y)
+      this.sampleX = focus.x
+      this.sampleY = focus.y
+    }
+    // 僅保留燈數所需的最近點，不逐幀配置候選陣列或排序整個洞室。
+    const near = this.nearestGlow
+    const distances = this.glowDistance
+    near.fill(-1)
+    distances.fill(50 * 50)
+    if (cave > 0.02) {
+      for (let i = 0; i < this.glowSpots.length; i++) {
+        const g = this.glowSpots[i]!
         const d = (g.x - focus.x) ** 2 + (g.y - focus.y) ** 2
-        if (d < 50 * 50) near.push({ d, i })
-      })
-    near.sort((a, b) => a.d - b.d)
+        let k = CAVE_LIGHTS - 1
+        if (d >= distances[k]!) continue
+        while (k > 0 && d < distances[k - 1]!) {
+          distances[k] = distances[k - 1]!
+          near[k] = near[k - 1]!
+          k--
+        }
+        distances[k] = d
+        near[k] = i
+      }
+    }
     this.caveLights.forEach((l, k) => {
-      const n = near[k]
-      if (!n) {
+      if (k === CAVE_LIGHTS - 1 && this.opening && this.opening.strength > 0.02) {
+        const o = this.opening
+        l.position.set(o.x, o.y, 1)
+        l.color.setHex(0x8deaff)
+        l.distance = 36
+        l.intensity = 2.1 * daylight * o.strength * smoothstep(0.01, 0.3, cave)
+        return
+      }
+      l.distance = 14
+      const n = near[k]!
+      if (n < 0) {
         l.intensity = 0
         return
       }
-      const g = this.glowSpots[n.i]!
+      const g = this.glowSpots[n]!
       l.position.set(g.x, g.y, g.z + 1.5)
       l.color.copy(g.color)
       l.intensity = 1.8 * cave
@@ -528,6 +567,8 @@ export class Environment {
    */
   /** 換了地圖：海床、造景、遠景都依新的地形重建。 */
   resetTerrain(): void {
+    this.opening = null
+    this.sampleX = Infinity
     this.lastCell = Number.NaN
     this.seabed.reset()
     this.geoRock.reset()
@@ -1474,6 +1515,7 @@ export class Environment {
       m.compose(p.set(x, ceil + 0.1 + foot * sc * Math.min(slope, 2), z), q, s.setScalar(sc))
       kind.add(m, color)
     }
+    let pillarPlaced = false
     for (let i = 0; i < 30; i++) {
       const r = (j: number) => hash2(cx, i * 16 + j, 540 + mapSalt())
       const x = x0 + (r(0) - 0.5) * CLUSTER
@@ -1498,9 +1540,33 @@ export class Environment {
         Math.max(back, Math.min(zr, -(sc * foot + 0.5)))
       const rot = r(4) * 6.28
 
-      // 窄縫最窄的地方：上下長在一起的鐘乳石柱
       // 窄縫裡本來就擠，不放尖石
       if (cavePinchAt(x)) continue
+      // 只在無分岔、沒有氣室的寬洞放置，兩端略嵌入實際背牆。
+      if (
+        !pillarPlaced &&
+        roofed &&
+        !c.isle &&
+        c.air === c.ceil &&
+        height > 10 &&
+        (biome === 'cave' || biome === 'cavern') &&
+        r(14) < 0.12
+      ) {
+        const radius = Math.min(2.3, height * 0.11)
+        const z = back + 0.5
+        const bottom = backdropFloorY(x, z) - 0.25
+        placeAt(
+          k.pillarBack!,
+          x,
+          bottom,
+          z,
+          s.set(radius, c.ceil - bottom + 0.25, radius * 0.65),
+          undefined,
+          rot,
+        )
+        pillarPlaced = true
+        continue
+      }
       const t = r(1)
       const ice = biome === 'icecave' ? pick(ICE_COLORS, r(5)) : undefined
       const kindOf = CAVE_PROP_MIX[biome](t)
@@ -1515,7 +1581,13 @@ export class Environment {
         // 鐘乳石短短的、貼著背壁：太長會垂在通道中間，看起來擋住了魚
         const sc = Math.min(0.5 + r(3) * 0.8, (height * 0.15) / 2.4)
         const z = lerp(back, Math.max(back, -4), r(7))
-        if (sc > 0.25) hang(variant ? k.stalactite! : k.stalactite2!, x, z, sc, 0.8, ice, rot)
+        if (sc > 0.25) {
+          hang(variant ? k.stalactite! : k.stalactite2!, x, z, sc, 0.8, ice, rot)
+          // 同一滴水線在洞底沉積，避開岩島與狹窄通道。
+          if (!c.isle && height > 9 && r(13) < 0.38 && (biome === 'cave' || biome === 'cavern')) {
+            stand(variant ? k.stalagmite2! : k.stalagmite!, x, z, sc * 0.82, 0.8, 0, undefined, rot)
+          }
+        }
       } else if (kindOf === 'stalagmite') {
         // 大洞室和地底海裡的石筍特別大
         const big =
@@ -1528,9 +1600,12 @@ export class Environment {
         const big = biome === 'crystal' ? 2.2 : biome === 'icecave' ? 1.6 : 1
         const sc = Math.min((0.7 + r(3) * 0.9) * big, (height * 0.35) / 2)
         const color =
-          ice ?? (biome === 'glowcave' ? pick(GLOW_COLORS, r(5)) : pick(CRYSTAL_COLORS, r(5)))
+          ice ??
+          (biome === 'glowcave'
+            ? pick(GLOW_COLORS, r(5))
+            : pick(CRYSTAL_COLORS, hash2(Math.floor(x / 55), 0, 592 + mapSalt())))
         if (sc > 0.25) {
-          const z = behind(sc, 0.6)
+          const z = behind(sc, 1.55)
           stand(variant ? k.crystal! : k.crystal2!, x, z, sc, 0.6, 0.8, color, rot)
           this.glowSpots.push({ x, y: backdropFloorY(x, z) + sc * 1.2, z, color })
         }
@@ -1600,6 +1675,25 @@ export class Environment {
       }
     if (!ys.length) return
     const back = GEO_BACK_Z + 0.6
+    // 大洞室後方保留不連續的柱群，深度固定，前緣離游動平面至少六公尺。
+    for (const node of sys.nodes) {
+      if (!node.room || node.room.kind === 'crystal' || Math.abs(node.x - x0) > node.room.rx * 0.84)
+        continue
+      if (hash2(cx, node.id, 588 + mapSalt()) > 0.54) continue
+      const x = x0 + (hash2(cx, node.id, 589 + mapSalt()) - 0.5) * 12
+      const [floor, roof] = waterSpan(x, node.y, span)
+      if (roof >= 0 || roof - floor < 14 || node.y < floor || node.y > roof) continue
+      const radius = Math.min(2.8, (roof - floor) * 0.064)
+      placeAt(
+        k.pillarBack!,
+        x,
+        floor - 0.3,
+        back,
+        s.set(radius, roof - floor + 0.6, radius * 0.72),
+        undefined,
+        (node.id % 2) * Math.PI,
+      )
+    }
     // 大洞室和地底海的地上躺著一具巨大的骨骸：不知道是什麼東西死在這裡
     for (const n of sys.nodes) {
       if (!n.room || (n.room.kind !== 'cavern' && n.room.kind !== 'undersea')) continue
@@ -1652,7 +1746,23 @@ export class Environment {
       const behind = (sc: number, radius: number) => Math.max(back, Math.min(z, -0.4 - sc * radius))
       if (kindOf === 'stalactite' || kindOf === 'bell') {
         const sc = Math.min(0.5 + r(6) * 0.9, (height * 0.15) / 2.4)
-        if (sc > 0.25)
+        if (sc > 0.25) {
+          if (
+            kindOf === 'stalactite' &&
+            height > 9 &&
+            r(7) < 0.38 &&
+            (biome === 'cave' || biome === 'cavern')
+          ) {
+            placeAt(
+              variant ? k.stalagmite2! : k.stalagmite!,
+              x,
+              lo - 0.12,
+              behind(sc, 0.9),
+              s.setScalar(sc * 0.82),
+              undefined,
+              rot,
+            )
+          }
           placeAt(
             kindOf === 'bell' ? k.bell! : variant ? k.stalactite! : k.stalactite2!,
             x,
@@ -1662,6 +1772,7 @@ export class Environment {
             ice,
             rot,
           )
+        }
       } else if (kindOf === 'stalagmite') {
         const big = biome === 'cavern' || biome === 'undersea' ? 2.2 : 1
         const sc = Math.min((0.6 + r(6)) * big, (height * 0.3) / 2.4)
@@ -1679,9 +1790,12 @@ export class Environment {
         const big = biome === 'crystal' ? 2 : biome === 'icecave' ? 1.5 : 1
         const sc = Math.min((0.7 + r(6) * 0.9) * big, (height * 0.35) / 2)
         const color =
-          ice ?? (biome === 'glowcave' ? pick(GLOW_COLORS, r(5)) : pick(CRYSTAL_COLORS, r(5)))
+          ice ??
+          (biome === 'glowcave'
+            ? pick(GLOW_COLORS, r(5))
+            : pick(CRYSTAL_COLORS, hash2(Math.floor(x / 55), 0, 592 + mapSalt())))
         if (sc > 0.25) {
-          const cz = behind(sc, 0.7)
+          const cz = behind(sc, 1.55)
           placeAt(variant ? k.crystal! : k.crystal2!, x, lo - 0.1, cz, s.setScalar(sc), color, rot)
           this.glowSpots.push({ x, y: lo + sc * 1.2, z: cz, color })
         }
@@ -1738,7 +1852,7 @@ export class Environment {
       column(x, c)
       if (!c.cave || wreckAt(x)) continue
       const thick = c.seabed - c.ceil
-      col.setScalar(0.45 + r(1) * 0.2)
+      col.setScalar(0.29 + r(1) * 0.16)
       if (hasRoof(c) && thick > 1.2) {
         // 岩面前緣：石塊下緣不能低於石塊寬度範圍內任何一處的洞頂，否則會垂進洞裡擋住魚
         const w = Math.min(thick * 0.5, 2.5) * (0.7 + r(2) * 0.5)
@@ -1759,13 +1873,13 @@ export class Environment {
         if (top - bottom < 1) continue
         // 很厚的岩層（熔岩管、深處的隧道）只放一塊貼著岩面下緣的石塊，不拉成一整根石柱；
         // 石塊模型的底部比原點低一點（約高度的一成），整塊墊高，才不會垂進洞裡擋住魚
-        const sy = Math.min(top - bottom, 8) / 1.35
+        const sy = Math.min(top - bottom, w * 1.65) / 1.35
         placeAt(
           this.kinds.caveRock!,
           x,
           bottom + sy * 0.15,
-          CAVE_ROOF_FRONT_Z + 0.2 + r(3) * 0.5,
-          s.set(w * 0.85, sy, w * 0.6),
+          faceZ(x, bottom + sy * 0.6) - w * 0.26,
+          s.set(w * 0.85, sy * 0.72, w * 0.66),
           col,
           r(5) * 6.28,
         )
@@ -1883,7 +1997,7 @@ export class Environment {
       glow * 3,
     )
     this.lamp.distance = (25 + focus.size * 6) * lerp(1, 0.5, deepCave) * (1 + glow * 1.2)
-    this.updateCaveLights(focus, cave)
+    this.updateCaveLights(focus, cave, light * (1 - weather.cloud * 0.8))
     this.lamp.position.set(focus.x, focus.y + focus.size * 0.8, focus.size * 1.5)
     // 海中懸浮微粒：在鏡頭與遊玩平面之間的盒子裡循環，不會跑到水面上
     const cp = camera.position
@@ -1943,12 +2057,13 @@ export class Environment {
     this.clams.update(focus.x, dt)
     this.springs.update(focus.x, dt, dist)
     this.hoards.update(focus.x, dt)
-    this.u.uSun.value = (1 - Math.max(cave, night)) * (1 - weather.cloud * 0.8)
+    const shade = lerp(cave, 1 - (this.opening?.strength ?? 0) * 0.42, smoothstep(0.05, 0.35, cave))
+    this.u.uSun.value = (1 - Math.max(shade, night)) * (1 - weather.cloud * 0.8)
     this.updateRays(
       focus,
       depth,
       stableW,
-      Math.max(cave, night),
+      Math.max(shade, night),
       L.rays * (1 - weather.cloud * 0.8),
     )
     this.refreshProps(focus.x)

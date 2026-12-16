@@ -306,6 +306,39 @@ function dripColumn(rand: () => number, h: number, r: number): THREE.BufferGeome
   return g
 }
 
+/** 背景石柱，兩端外張，縱向溝槽由同一條母線貫穿。高度正規化為 1。 */
+export function cavePillarGeometry(): THREE.BufferGeometry {
+  const profile = [
+    [1, 0],
+    [0.74, 0.05],
+    [0.48, 0.18],
+    [0.34, 0.41],
+    [0.42, 0.65],
+    [0.52, 0.86],
+    [0.8, 0.96],
+    [1, 1],
+  ] as const
+  const g = smoothLathe(
+    profile.map(([r, y]) => new THREE.Vector2(r, y)),
+    12,
+  )
+  const pos = g.getAttribute('position')
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i),
+      y = pos.getY(i),
+      z = pos.getZ(i)
+    const groove = 0.88 + 0.12 * Math.cos(5 * Math.atan2(z, x) + y * 1.8)
+    pos.setX(i, x * groove + 0.09 * Math.sin(y * 6.28))
+    pos.setZ(i, z * groove)
+  }
+  g.computeVertexNormals()
+  const base = c(0x203441),
+    rim = c(0x607180)
+  return part(g, (_x, y, _z, nx) =>
+    base.clone().lerp(rim, 0.3 + 0.23 * nx + 0.28 * Math.sin(y * Math.PI)),
+  )
+}
+
 /**
  * 石筍（hanging 時是鐘乳石）：一根主柱旁邊長著一兩根矮的，底部連在一起。
  * 原點在地面（鐘乳石在洞頂），主柱高約 1.6～2.4 m，底部半徑約 0.8 m。

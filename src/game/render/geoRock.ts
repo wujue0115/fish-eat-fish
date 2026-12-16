@@ -1,3 +1,4 @@
+import { STONE_LAYERS } from './caveStone'
 import * as THREE from 'three'
 import { SOLID_LAYER } from './outlinePass'
 import {
@@ -50,9 +51,9 @@ const BUDGET = 1
 const KEEP = 90
 
 const ROCKS: Readonly<Record<string, readonly [THREE.Color, THREE.Color]>> = {
-  cave: [new THREE.Color(0x2e2a2c), new THREE.Color(0x5a5250)],
-  cavern: [new THREE.Color(0x2a2628), new THREE.Color(0x4e4644)],
-  crystal: [new THREE.Color(0x2a2236), new THREE.Color(0x5a4a78)],
+  cave: [new THREE.Color(0x243141), new THREE.Color(0x81766b)],
+  cavern: [new THREE.Color(0x192639), new THREE.Color(0x5d6975)],
+  crystal: [new THREE.Color(0x302248), new THREE.Color(0x79639b)],
   undersea: [new THREE.Color(0x1c2a32), new THREE.Color(0x3c5260)],
   icecave: [new THREE.Color(0x4f8fb4), new THREE.Color(0xc8ecff)],
   outcrop: [new THREE.Color(0x6a6258), new THREE.Color(0x968a7a)],
@@ -95,6 +96,7 @@ function rockMaterial(): THREE.MeshToonMaterial {
         '#include <common>',
         `#include <common>
         varying vec3 vRockPos;
+        ${STONE_LAYERS}
         // 不用 sin 的雜訊：世界座標到深處、遠處有好幾千，手機 GPU 算大數的 sin 精度不夠，
         // 會亂跳成一顆顆彩色的點（燈光照到的地方特別明顯）；格子座標也先折回小範圍
         float rockHash(vec2 p) {
@@ -126,7 +128,10 @@ function rockMaterial(): THREE.MeshToonMaterial {
         float shelf = smoothstep(0.3,0.74,rn);
         float shallow = 1.0 - smoothstep(55.,155.,-rp.y);
         vec3 reef = mix(vec3(0.38,0.62,0.78),vec3(1.04,1.24,1.18),shelf);
-        diffuseColor.rgb *= mix(vec3(0.62 + rn * 0.76),reef,shallow);`,
+        diffuseColor.rgb *= mix(vec3(0.62 + rn * 0.76),reef,shallow);
+        float recess = smoothstep(0.0,10.0,-rp.z);
+        diffuseColor.rgb *= stoneLayers(rp, recess);
+        `,
       )
   }
   mat.customProgramCacheKey = () => 'geo-rock'

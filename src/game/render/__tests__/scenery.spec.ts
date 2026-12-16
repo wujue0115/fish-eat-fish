@@ -5,6 +5,7 @@ import { BIOME_LOOKS, LookBlend } from '../biomeLook'
 import { plateCoralGeometry, ribbonGrassGeometry, ribbonKelpGeometry, withTip } from '../plants'
 import {
   breathingRoots,
+  cavePillarGeometry,
   mangroveBank,
   mangroveLitter,
   mangroveCrown,
@@ -16,6 +17,7 @@ import {
 
 it('造景模型的頂點、法線、色彩和發光資訊完整', () => {
   for (const g of [
+    withTip(cavePillarGeometry(), 0),
     plateCoralGeometry(3),
     ribbonGrassGeometry(47, 0.61, 0.27),
     ribbonGrassGeometry(71, 1.55, -0.18),
