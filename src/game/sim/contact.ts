@@ -24,7 +24,7 @@ class Hull {
 }
 const cache = new WeakMap<Fish, Hull>()
 
-function hull(f: Fish) {
+export function hull(f: Fish) {
   const sp = SPECIES[f.species]!
   const ball = f.puff >= 0.5 && circles[sp.key + '-inflated']
   const local = ball || circles[sp.key]!

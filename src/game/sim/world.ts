@@ -1,3 +1,4 @@
+import { bodySpan } from './terrainContact'
 import { shelterAt } from './habitats'
 import { inKelp, screened } from './kelp'
 import { fitsWater, floorFit, whaleLanding } from './placement'
@@ -5,7 +6,7 @@ import { growSize, habitatFactor, huntFactor, nutrientSize } from './growth'
 export { growSize } from './growth'
 import { Trawl, offshore, trawlLane } from './trawl'
 import { Expedition, eligible } from './expedition'
-import { advancePose, poseOf, type Pose } from './pose'
+import { advancePose, initialPose, poseOf, type Pose } from './pose'
 import { contact, circleContact } from './contact'
 import { profileHalfHeight, snoutReach } from './bodyShape'
 import { dayPhase, daylight } from './daylight'
@@ -1228,9 +1229,14 @@ export class World {
 
     this.rebuildGrid()
     for (const f of this.fish) {
+      const puff = f.puff
       if (f.playerId !== null) this.updatePlayer(f, inputs.get(f.playerId) ?? ZERO_INPUT, dt)
       else if (SPECIES[f.species]!.habitat === 'air') this.updateBird(f, dt)
       else this.updateAI(f, dt)
+      if (f.puff > puff) {
+        bodySpan(f, f.x, f.y, f.squeeze ? SQUEEZE_BODY : 1, span)
+        if (f.y < span[0] || f.y > span[1]) f.puff = puff
+      }
     }
     for (const f of this.fish) {
       this.integrate(f, dt, events)
@@ -1265,14 +1271,25 @@ export class World {
       } else if (this.time >= fall.until) this.expedition.fall = undefined
     }
     for (const f of this.fish) {
-      if (f.alive)
+      if (f.alive) {
+        const style = poseOf(SPECIES[f.species]!)
+        const pose = (f.pose ??= initialPose(f, style))
+        const { yaw, pitch } = pose
         advancePose(
           f,
-          poseOf(SPECIES[f.species]!),
+          style,
           dt,
           f.playerId !== null && isAirborne(f),
           f.targetId >= 0 ? this.getFish(f.targetId) : undefined,
         )
+        if ((pose.yaw !== yaw || pose.pitch !== pitch) && SPECIES[f.species]!.habitat !== 'air') {
+          bodySpan(f, f.x, f.y, f.squeeze ? SQUEEZE_BODY : 1, span)
+          if (f.y < span[0] - 0.001 || f.y > span[1] + 0.001) {
+            pose.yaw = yaw
+            pose.pitch = pitch
+          }
+        }
+      }
     }
     this.rebuildGrid()
     this.huntGiants()
@@ -2412,8 +2429,7 @@ export class World {
       // 扭出來以後還放不下整個身體就繼續縮著（最多 SQUEEZE_MAX 秒）
       f.squeeze = Math.max(0, f.squeeze - dt)
       f.squeezeFor = (f.squeezeFor ?? 0) + dt
-      if (!f.squeeze && f.squeezeFor < SQUEEZE_MAX && this.fits(f.size, f.x, f.y) === 0)
-        f.squeeze = dt
+      if (!f.squeeze && f.squeezeFor < SQUEEZE_MAX && this.swimBounds(f, f.x) === 0) f.squeeze = dt
       if (!f.squeeze) f.squeezeFor = 0
     }
     const push = Math.hypot(input.x, input.y)
@@ -2459,7 +2475,7 @@ export class World {
   /** 舊存檔的位置可能已被新礁體覆蓋。優先沿原位置垂直調整，保留水面跳躍。 */
   fitSavedPosition(f: Fish): void {
     if (f.y >= 0) return
-    const where = this.fits(f.size, f.x, f.y)
+    const where = this.swimBounds(f, f.x)
     if (where === 0) {
       this.relocate(f, Math.PI / 2, 80)
       return
@@ -2477,6 +2493,8 @@ export class World {
         const y = f.y + Math.sin(a) * r
         if (y > -0.5 || this.fits(f.size, x, y) === 0) continue
         if (y < span[0] || y > span[1] || this.trapped(f.size, x, y)) continue
+        bodySpan(f, x, y, 1, span)
+        if (y < span[0] || y > span[1]) continue
         f.x = f.px = x
         f.y = f.py = y
         f.vx = f.vy = 0
@@ -2519,12 +2537,25 @@ export class World {
     for (let i = 0; i < steps; i++) this.swimStep(f, sp, dt / steps, events)
   }
 
+  private swimBounds(f: Fish, x: number): 0 | 1 | 2 {
+    const scale = f.squeeze ? SQUEEZE_BODY : 1
+    bodySpan(f, x, f.y, scale, span)
+    // 保留玩家原本的腹鰭間距和艙門所需淨高，身體傾斜時取更嚴格的輪廓。
+    if (f.playerId !== null) {
+      const [floor, roof] = waterSpan(x, f.y, this.hugSpan)
+      span[0] = Math.max(span[0], floor + f.size * scale * 0.25)
+      if (roof < 0) span[1] = Math.min(span[1], roof - f.size * scale * 0.3)
+    }
+    const cave = Number.isFinite(span[1])
+    if (!cave) span[1] = surfaceTop(f.size * scale)
+    return span[1] < span[0] ? 0 : cave ? 2 : 1
+  }
+
   private swimStep(f: Fish, sp: Species, dt: number, events: WorldEvent[]): void {
     const oldY = f.y
     const nx = f.x + (f.vx + this.stormDrift(f, sp)) * dt
     // 掙扎扭動的時候身體縮得過比較窄的縫
-    const body = f.squeeze ? f.size * SQUEEZE_BODY : f.size
-    const where = this.fits(body, nx, f.y)
+    const where = this.swimBounds(f, nx)
     // 前方的地面（洞裡也看洞頂）比 MAX_CLIMB 還陡就是一面牆：水平方向停住，
     // 不能直接把魚推到牆頂上（看起來像被彈上去）。緩坡照樣順著滑過去
     const climb = Math.abs(nx - f.x) * MAX_CLIMB + 0.01
@@ -2545,11 +2576,12 @@ export class World {
       f.vx = 0
       f.blocked = true
     }
-    const here = this.fits(body, f.x, f.y)
+    const here = f.x === nx && f.y === oldY ? where : this.swimBounds(f, f.x)
     f.y += f.vy * dt
     if (!here) {
-      // 原地也放不下（洞頂往下壓）：寧可貼著地板
-      span[1] = span[0]
+      // A changed pose or a narrow opening must not teleport the body through a wall.
+      this.fits(f.size * (f.squeeze ? SQUEEZE_BODY : 1), f.x, oldY)
+      span[1] = Math.max(span[0], span[1])
     } else if (here === 1) {
       // 往上夠快就能衝出水面（玩家要衝刺、其他魚要全速往上衝），落回水面時也發出水花
       const top = span[1]
@@ -3017,7 +3049,16 @@ export class World {
       if (!fitsWater(x, y, size * 0.56, size * Math.max(0.15, sp.body.height))) return null
     }
     if (!habitatAllows(sp, x, y)) return null
-    return this.spawnFish(species, x, y, size, dir)
+    const f = this.spawnFish(species, x, y, size, dir)
+    if (sp.habitat !== 'air') {
+      bodySpan(f, x, y, 1, span)
+      if (y < span[0] || y > span[1]) {
+        this.fish.pop()
+        this.byId.delete(f.id)
+        return null
+      }
+    }
+    return f
   }
 
   /** 第一位活著、在水裡的玩家（自然奇景、傳說生物以她為中心）。 */
