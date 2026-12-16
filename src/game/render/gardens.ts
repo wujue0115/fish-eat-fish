@@ -193,20 +193,29 @@ export function apron(
     const sc = (0.24 + z * 0.134) * (0.85 + r(k + 25) * 0.47)
     const count = sparse ? 3 : 4
     const hue = Math.floor(r(k + 2) * g.colors.length)
+    if (biome === 'reef') {
+      // Small patches of rubble anchor the polyps. Leave open sand between patches.
+      const side = r(k + 3) < 0.5 ? -1 : 1
+      const spread = side * sc
+      place('gravel', x, z, sc * 0.85, 0xffffff, side * 0.4)
+      if (r(k + 4) < 0.22) continue
+      place(
+        'seagrass',
+        x - spread * 0.48,
+        z - 0.14,
+        sc * 0.55,
+        green[hue % green.length]!,
+        side * 0.3,
+      )
+      const tint = reef[hue]!
+      place('anemone', x + spread * 0.18, z, sc * (0.53 + r(k + 5) * 0.3), tint, side)
+      if (r(k + 6) < 0.6) place('anemone', x + spread * 0.67, z + 0.18, sc * 0.38, tint, -side)
+      continue
+    }
     for (let j = 0; j < count; j++) {
       const id = k + 3 + 5 * j
       const kind =
-        biome === 'reef'
-          ? j === 0
-            ? 'brain'
-            : j === 1
-              ? 'buttons'
-              : j === 2
-                ? 'anemone'
-                : 'table'
-          : j === 0 && biome !== 'meadow'
-            ? 'gravel'
-            : g.skirt[Math.floor(g.skirt.length * r(id))]!
+        j === 0 && biome !== 'meadow' ? 'gravel' : g.skirt[Math.floor(g.skirt.length * r(id))]!
       const px = x + (j - 1.5) * 0.64 + (r(id + 1) - 0.5) * 0.55
       place(
         kind,
