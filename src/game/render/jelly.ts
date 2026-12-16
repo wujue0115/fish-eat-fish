@@ -6,6 +6,7 @@ import { mulberry32 } from '../sim/math'
 const TAU = Math.PI * 2
 const club = new Set([
   'nomura',
+  'tiburonia-granrojo',
   'barrel-jelly',
   'spotted-lagoon-jelly',
   'fried-egg',
@@ -158,6 +159,30 @@ export function medusa(sp: Species, parts: THREE.BufferGeometry[]) {
         2,
       )
     }
+  if (key === 'stygiomedusa-gigantea') {
+    // 四條扁平口腕，沿長軸轉動寬面，末端逐漸收窄。
+    for (let i = 0; i < 4; i++) {
+      const a = (i * TAU) / 4 + 0.42
+      const pts = Array.from({ length: 25 }, (_, j) => {
+        const u = j / 24
+        return radial(a + 0.45 * Math.sin(u * 8 + a), 0.08 - u * (3.9 + i * 0.21), 0.11 + u * 0.61)
+      })
+      const g = tendril(pts, (u) => 0.105 * (1 - u ** 3), 32, 8)
+      const p = g.getAttribute('position')
+      for (let j = 0; j < p.count; j++) {
+        const angle = a - p.getY(j) * 1.2
+        const center = pts[Math.round((Math.floor(j / 9) * 24) / 32)]!
+        const x = p.getX(j) - center.x,
+          z = p.getZ(j) - center.z
+        const d = (x * Math.cos(angle) + z * Math.sin(angle)) * 0.72
+        p.setXYZ(j, p.getX(j) - d * Math.cos(angle), p.getY(j), p.getZ(j) - d * Math.sin(angle))
+      }
+      g.computeVertexNormals()
+      ink(g, bell)
+    }
+    parts.push(finalize(g, null, sp.glow * 0.16))
+    return
+  }
   const n = box
     ? 4
     : key === 'barrel-jelly' || key === 'upside-down-jelly' || egg || key === 'spotted-lagoon-jelly'

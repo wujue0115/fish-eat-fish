@@ -16,7 +16,7 @@ import { REPTILES } from './reptiles'
 import { SHARKS } from './sharks'
 import type { Def } from './types'
 
-const BASE: ReadonlyMap<string, Def> = new Map(
+export const BASE: ReadonlyMap<string, Def> = new Map(
   [
     ...REEF,
     ...PELAGIC,
