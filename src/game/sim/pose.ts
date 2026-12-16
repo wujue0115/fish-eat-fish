@@ -28,7 +28,8 @@ export function poseOf(sp: Species): PoseStyle {
   const b = sp.body
   const kind = b.kind ?? 'fish'
   s = SWIM
-  if (kind === 'penguin') s = { maxPitch: 0.95, roll: 0.32, front: false }
+  if (b.variant === 'bigfin') s = { maxPitch: 0.35, roll: 0, front: false }
+  else if (kind === 'penguin') s = { maxPitch: 0.95, roll: 0.32, front: false }
   else if (kind === 'seal') s = { maxPitch: 0.95, roll: 0.28, front: false }
   else if (sp.key === 'oarfish') s = { maxPitch: 1.52, roll: 0, front: false }
   else if (kind === 'ray') s = { maxPitch: 0.5, roll: 0.75, front: false }

@@ -158,6 +158,12 @@ export const DEFORMS = {
    transformed.y+=sin(phase)*.092*arm+aLimb*.024*sin(aPhase)*step(.1,position.z);
    transformed.x+=cos(phase)*.082*arm;
    transformed.z+=sin(phase*.73)*.036*arm;`,
+  bigfin: `
+  float thread = smoothstep(0.04, 1.1, -position.y);
+  float phase = aPhase * 0.52 + position.y * 6.0 + position.x * 5.0 + position.z * 2.0;
+  transformed.z += thread * (0.075 * sin(phase) + 0.023 * sin(phase * 1.7));
+  transformed.x += thread * 0.052 * cos(phase);
+  transformed.y += thread * 0.022 * cos(phase) + step(1.5, aLimb) * abs(position.x) * sin(aPhase + position.z * 8.0) * 0.46;`,
   trail: `
   float armW = step(0.5, aLimb) * (1.0 - step(1.5, aLimb)) * (0.2 + max(-position.z - 0.05, 0.0) + max(-position.y - 0.15, 0.0));
   transformed.x += sin(aPhase * 0.8 - position.z * 6.0 + position.y * 4.0) * 0.045 * armW;

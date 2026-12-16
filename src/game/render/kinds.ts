@@ -27,6 +27,7 @@ export function deformOf(sp: Species): Deform {
     case 'octopus':
       return 'octopus'
     case 'squid':
+      return sp.body.variant === 'bigfin' ? 'bigfin' : 'trail'
     case 'nautilus':
       return 'trail'
     case 'jelly':

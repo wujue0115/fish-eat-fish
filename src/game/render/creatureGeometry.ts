@@ -1267,24 +1267,33 @@ function squid(sp: Species, parts: Parts): void {
       )
     }
   }
-  // 腕足：魷魚 8 隻腕＋2 隻較長的觸腕；大鰭魷的腕足像細線一樣垂直往下拖
+  // 大鰭魷的腕基先向外張，肘彎以下才是細長的絲。側視時錯開各條絲的投影。
   if (bigfin) {
     for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2
-      const x = Math.cos(a) * W * 0.5
-      const zz = hz - 0.06 + Math.sin(a) * W * 0.3
-      limbs(
-        parts,
-        [
-          v3(x, -H * 0.3, zz),
-          v3(x * 1.8, -0.1, zz - 0.05),
-          v3(x * 1.3, -limb * 0.25, zz - 0.08),
-          v3(x * 1.1, -limb * 0.5, zz - 0.1),
-        ],
-        0.012,
-        0.003,
-        armColor,
-      )
+      const a = ((i + 0.23) * Math.PI) / 5
+      const side = Math.cos(a)
+      const spread = Math.sin(a)
+      const reach = limb * (0.3 + 0.055 * Math.cos(3 * a) + 0.025 * spread)
+      const elbow = v3(0.145 * side, -0.14 + 0.075 * spread, -0.32 - 0.15 * spread)
+      const arm = [
+        v3(0.03 * side, 0.024 * spread, hz - 0.04),
+        v3(0.09 * side, -0.022 + 0.065 * spread, -0.18 - 0.032 * spread),
+        v3(0.13 * side, elbow.y + 0.053, elbow.z + 0.019),
+        elbow,
+      ]
+      limbs(parts, arm, 0.012, 0.006, armColor)
+      const thread = [elbow]
+      for (let j = 1; j <= 10; j++) {
+        const t = j / 10
+        thread.push(
+          v3(
+            elbow.x * (1 - 0.38 * t),
+            elbow.y - reach * t,
+            elbow.z - t * (0.29 + 0.11 * spread) + 0.043 * Math.sin(t * 6 + a) * t,
+          ),
+        )
+      }
+      limbs(parts, thread, 0.006, 0.0045, armColor)
     }
   } else {
     arms(parts, 8, hz - 0.06, W * 0.35, H * 0.35, limb, W * 0.12 + 0.006, armColor, 0.35)
