@@ -1,3 +1,4 @@
+import { AncientChallenges } from './ancientChallenges'
 import { secondWave } from './fauna/lostSea2'
 import { bankFauna } from './fauna/lostSea'
 import { regions, regionAt, nearestRegion } from './lostSea'
@@ -8,7 +9,7 @@ import { SPECIES } from './species'
 import { bearing } from './expedition'
 import type { Fish } from './world'
 
-export const surveyRoutes = { auto: '觀察', fossil: '返程', off: '收起' }
+export const surveyRoutes = { auto: '觀察', giant: '挑戰', fossil: '返程', off: '收起' }
 const duration = 3
 
 const idsOf = (defs: typeof CAMBRIAN) =>
@@ -22,6 +23,7 @@ const rosters = [CAMBRIAN, DEVONIAN, JURASSIC, CRETACEOUS].map((defs, i) => [
 export const indices = rosters.map(idsOf)
 export const ancientIds = indices.flat()
 export class AncientSurvey {
+  readonly challenges = new AncientChallenges()
   region = 0
   get ids() {
     return indices[this.region]!
@@ -40,7 +42,11 @@ export class AncientSurvey {
   target?: Fish
   elapsed = 0
   route: keyof typeof surveyRoutes = 'auto'
+  get subject() {
+    return this.route === 'giant' ? this.challenges.subject : this.target
+  }
   get progress() {
+    if (this.route === 'giant') return this.challenges.progress
     return this.elapsed / duration
   }
   get complete() {
@@ -48,7 +54,8 @@ export class AncientSurvey {
   }
   get journal() {
     return (
-      '失落之海 · ' +
+      this.challenges.journal +
+      '　失落之海 · ' +
       this.completed.size +
       '/' +
       ancientIds.length +
@@ -76,6 +83,7 @@ export class AncientSurvey {
   hint(f: Fish, home: string) {
     if (this.route === 'off') return ''
     if (this.route === 'fossil') return home
+    if (this.route === 'giant') return this.challenges.hint(f, this.region)
     if (this.complete) return home
     const g = this.target
     if (!g?.alive) {

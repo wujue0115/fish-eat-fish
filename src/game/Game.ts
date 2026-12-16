@@ -259,6 +259,7 @@ export interface RunSave {
   explored?: number[]
   /** 探索過的格子（含深度，見 explore.ts 的 cellKey），一樣存成區段。 */
   observations?: string[]
+  ancientChallenges?: number[]
   lostSeaCells?: number[]
   visitedRegions?: number[]
   jurassicCells?: number[]
@@ -624,6 +625,7 @@ export class Game {
     this.ancientExplored.clear()
     this.explored.clear()
     this.revealedAt.x = this.revealedAt.y = Infinity
+    this.world.survey.challenges.restore(save.ancientChallenges ?? [])
     this.world.survey.restore(save.observations ?? [])
     this.world.survey.visited.clear()
     for (const id of save.visitedRegions ?? []) if (regions[id]) this.world.survey.visited.add(id)
@@ -719,6 +721,7 @@ export class Game {
       rerolls: this.rerolls,
       home: { x: SPAWN_POINT.x, y: SPAWN_POINT.y },
       observations: [...this.world.survey.completed],
+      ancientChallenges: [...this.world.survey.challenges.cleared],
       lostSeaCells: packCells(this.ancientExplored),
       visitedRegions: [...this.world.survey.visited],
       exploredCells: packCells(this.explored),
@@ -892,7 +895,8 @@ export class Game {
 
   trackRoute(route: Route): void {
     if (this.world.trail.passage) {
-      if (route === 'auto' || route === 'off' || route === 'fossil') this.world.survey.route = route
+      if (route === 'auto' || route === 'off' || route === 'fossil' || route === 'giant')
+        this.world.survey.route = route
       return
     }
     this.world.expedition.route = route
@@ -930,9 +934,11 @@ export class Game {
         if (ev.type === 'ancientEvent') {
           const name = SPECIES[ev.species]!.name
           this.hooks.onNotice?.(
-            ev.kind === 'migration'
-              ? name + '群遷徙 · 水深 ' + ev.depth + ' m'
-              : name + '群體狩獵 · 注意兩側',
+            ev.kind === 'passage'
+              ? name + '通過 · 靠近伴游 6 秒'
+              : ev.kind === 'migration'
+                ? name + '群遷徙 · 水深 ' + ev.depth + ' m'
+                : name + '群體狩獵 · 注意兩側',
             ev.kind === 'hunt',
           )
         } else if (ev.type === 'eat' && ev.playerId === LOCAL_ID) {

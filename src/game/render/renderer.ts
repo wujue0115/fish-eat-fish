@@ -516,7 +516,7 @@ export class GameRenderer {
       this.uniforms.uTime.value,
       landmarkScale(this.lastFocus.size),
     )
-    const subject = world.survey.target
+    const subject = world.survey.subject
     this.fossils.marker(subject?.alive ? subject : undefined, world.survey.progress, world.time)
     this.fossils.update(world.trail, focusFish, world.time, halfW)
     this.outline.render(this.renderer, this.scene, this.camera)

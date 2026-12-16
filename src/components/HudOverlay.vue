@@ -311,8 +311,26 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
           {{ store.hud.guide }} ▾
         </button>
         <div v-if="guideOpen" class="routes">
+          <div>
+            <button
+              v-for="(label, id) in menuRoutes"
+              :key="id"
+              :aria-pressed="store.hud.route === id"
+              @click.stop="chooseRoute(id)"
+            >
+              {{ label }}
+            </button>
+          </div>
           <template v-if="store.hud.surveyJournal">
             <strong>{{ store.hud.surveyJournal }}</strong>
+            <small
+              >選「挑戰」開始當區任務，每區每局獎勵 4 顆珍珠與 1
+              公分體長。離區或切換導航會中斷挑戰，已完成的紀錄會保留。</small
+            >
+            <small
+              >寒武紀沿海床往同一方向游 40 m。泥盆紀跟隨遷徙的泰坦魚群 4
+              秒。侏羅紀與通過的利茲魚伴游 6 秒。白堊紀潛至 500 m 再返回 80 m 以淺。</small
+            >
             <small
               >從藍色裂谷向左游到白堊紀峽谷，向右經過泥盆紀岩棚可到侏羅紀礁海。自由探索，每區首次到訪獲
               1 顆珍珠。回到裂谷衝刺可返回現代。</small
@@ -335,14 +353,6 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
               種，靠近裂谷衝刺即可往返失落之海。</small
             >
           </template>
-          <button
-            v-for="(label, id) in menuRoutes"
-            :key="id"
-            :aria-pressed="store.hud.route === id"
-            @click.stop="chooseRoute(id)"
-          >
-            {{ label }}
-          </button>
         </div>
       </div>
       <!-- 調整介面時，沒有提示也要有東西可以拖 -->

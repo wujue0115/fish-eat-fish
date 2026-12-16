@@ -6,7 +6,8 @@ import { bodySpan } from './terrainContact'
 import { shelterAt } from './habitats'
 import { inKelp, screened } from './kelp'
 import { fitsWater, floorFit, whaleLanding } from './placement'
-import { growSize, habitatFactor, huntFactor, nutrientSize } from './growth'
+import type { Procession, ProcessionKind } from './ancientChallenges'
+import { bonusSize, growSize, habitatFactor, huntFactor, nutrientSize } from './growth'
 export { growSize } from './growth'
 import { Trawl, offshore, trawlLane } from './trawl'
 import { Expedition, eligible } from './expedition'
@@ -235,7 +236,7 @@ export const MASTERY_GROWTH = 1.1
 const MASTERY_ITEMS = 2
 
 export type WorldEvent =
-  | { type: 'ancientEvent'; kind: 'migration' | 'hunt'; species: number; depth: number }
+  | { type: 'ancientEvent'; kind: ProcessionKind; species: number; depth: number }
   | { type: 'expedition'; playerId: string; pearls: number; label: string; x: number; y: number }
   | {
       type: 'eat'
@@ -949,9 +950,11 @@ export class World {
     this.expedition.event = undefined
     this.expedition.fall = undefined
     this.populationTimer = 0
+    this.challengeBank = -1
     this.procession = undefined
     this.nextProcession = this.time + 14
     this.huntNext = false
+    this.survey.challenges.reset()
     this.survey.resetTarget()
     this.survey.route = 'auto'
     this.passageReady = false
@@ -983,14 +986,10 @@ export class World {
     return true
   }
   private nextProcession = 0
+  private readonly leedsId = indices[2]!.find((id) => SPECIES[id]!.key === 'leedsichthys')!
   private huntNext = false
-  private procession?: {
-    members: Fish[]
-    kind: 'migration' | 'hunt'
-    until: number
-    direction: number
-    depth: number
-  }
+  private procession?: Procession
+  private challengeBank = -1
   get migrants() {
     return this.procession?.kind === 'migration' && this.time < this.procession.until
       ? this.procession.members
@@ -999,6 +998,35 @@ export class World {
   private ancientEvent(f: Fish) {
     if (this.procession && this.time >= this.procession.until) this.procession = undefined
     if (this.time < this.nextProcession || !this.config.targetPopulation) return
+    // Guide a resident across the shelf without spawning a second filter feeder.
+    if (this.challengeBank === 2) {
+      const depth = clamp(-f.y, 18, 30)
+      const dir = f.x > nearestRegion(f.x, 2) ? 1 : -1
+      const giant =
+        this.fish.find((g) => g.playerId === null && g.alive && g.species === this.leedsId) ??
+        this.spawnWild(
+          this.leedsId,
+          f.x - dir * 56,
+          -depth,
+          sizeAt(SPECIES[this.leedsId]!, 0.62),
+          dir,
+        )
+      if (!giant) {
+        this.nextProcession = this.time + 4
+        return
+      }
+      this.procession = {
+        kind: 'passage',
+        origin: 2,
+        members: [giant],
+        depth,
+        direction: giant.x > f.x ? -1 : 1,
+        until: this.time + 40,
+      }
+      this.events.push({ type: 'ancientEvent', kind: 'passage', species: giant.species, depth })
+      this.nextProcession = this.time + 45
+      return
+    }
     const hunt = this.huntNext && this.survey.region >= 2
     // Near a boundary, lead migrating groups from their home shelf into its neighbour.
     const towardEdge = f.x - nearestRegion(f.x, this.survey.region)
@@ -1037,7 +1065,14 @@ export class World {
       return
     }
     const kind = hunt ? 'hunt' : 'migration'
-    this.procession = { members, kind, direction, depth, until: this.time + (hunt ? 10 : 20) }
+    this.procession = {
+      origin: this.survey.region,
+      members,
+      kind,
+      direction,
+      depth,
+      until: this.time + (hunt ? 10 : 20),
+    }
     this.events.push({ type: 'ancientEvent', kind, species, depth: Math.round(depth) })
     this.nextProcession = this.time + (hunt ? 60 : 35)
     this.huntNext = !hunt && this.survey.region >= 2
@@ -1050,7 +1085,20 @@ export class World {
         g.alive = false
     }
     this.removeDead()
-    if (area !== 0 && f.y > -85) this.ancientEvent(f)
+    const bank =
+      this.survey.route === 'giant' &&
+      !this.survey.challenges.cleared.has(area) &&
+      (area === 1 || area === 2)
+        ? area
+        : -1
+    if (bank !== this.challengeBank) {
+      this.challengeBank = bank
+      if (bank !== -1) {
+        const until = this.procession?.members.some((g) => g.alive) ? this.procession.until : 0
+        this.nextProcession = Math.min(this.nextProcession, Math.max(until, this.time + 5))
+      }
+    }
+    if (area !== 0 && f.y >= -85) this.ancientEvent(f)
     else if (this.procession && this.time >= this.procession.until) this.procession = undefined
     const limit = Math.min(this.config.targetPopulation, area >= 2 ? 12 : 20)
     for (let i = 0; i < 5 && this.fish.length <= limit; i++) {
@@ -1488,9 +1536,22 @@ export class World {
           this.survey.visited.add(region)
           this.rewardExplorer(player, 1, '探索失落之海 · ' + regions[region])
         }
+        const challenges = this.survey.challenges
+        if (this.survey.route === 'giant') {
+          const active =
+            this.procession && this.time < this.procession.until ? this.procession : undefined
+          const cleared = challenges.update(player, region, dt, active)
+          if (cleared) {
+            player.size += bonusSize(player.size, 1)
+            this.rewardExplorer(player, 4, cleared + '完成 · 體長 +1 cm')
+          }
+        } else challenges.reset()
         const reward = this.survey.update(player, this.fish, dt)
         if (reward) this.rewardExplorer(player, reward.pearls, reward.label)
-      } else this.survey.resetTarget()
+      } else {
+        this.survey.resetTarget()
+        this.survey.challenges.reset()
+      }
     }
     this.populationTimer -= dt
     if (this.populationTimer <= 0) {
@@ -1966,9 +2027,13 @@ export class World {
         }
       }
     }
-    if (formation && slot >= 0 && formation.kind === 'migration' && !fleeing) {
+    if (formation && slot >= 0 && formation.kind !== 'hunt' && !fleeing) {
       dirX = formation.direction
-      dirY = clamp((-formation.depth + (slot - 1) * 9 - f.y) * 0.13, -0.6, 0.6)
+      dirY = clamp(
+        (-formation.depth + (formation.kind === 'passage' ? 0 : (slot - 1) * 9) - f.y) * 0.13,
+        -0.6,
+        0.6,
+      )
       speed = sp.speed * 0.52
       f.targetId = -1
     } else if (fleeing && threat) {
