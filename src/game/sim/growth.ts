@@ -1,7 +1,7 @@
 import { lerp, smoothstep } from './math'
 
-// 所有體長收益先按基準值計算，再統一調整成長節奏。
-const GROWTH_RATE = 0.8
+// 僅調整玩家捕食的體長收益。
+const PREY_GROWTH_RATE = 0.8
 
 // 每隔玩家體長 10% 的獵物對應的公分收益，在相鄰節點間線性插值。
 const GAINS_CM = [0, 0.02, 0.06, 0.15, 0.3, 0.5, 0.8, 1.2, 1.8, 2.5]
@@ -13,7 +13,7 @@ export function growSize(size: number, prey: number): number {
   const i = Math.min(8, Math.floor(t))
   const cm = lerp(GAINS_CM[i]!, GAINS_CM[i + 1]!, t - i)
   const scale = 0.4 + 0.6 * smoothstep(0, 3, size) + 0.2 * smoothstep(8, 24, size)
-  return size + (Math.max(0.003, cm * scale) * GROWTH_RATE) / 50
+  return size + (Math.max(0.003, cm * scale) * PREY_GROWTH_RATE) / 50
 }
 
 /** 各節點間平滑降速，超過當地門檻四倍後維持三成收益。 */
@@ -43,7 +43,7 @@ export function lengthDisplay(metres: number) {
 
 /** 圖鑑與營養團的固定收益，幼魚依體長縮小，到一公尺取得全額。 */
 export function bonusSize(size: number, cm: number): number {
-  return (Math.min(1, size / 2) * cm * GROWTH_RATE) / 50
+  return (Math.min(1, size / 2) * cm) / 50
 }
 
 export function nutrientSize(size: number): number {

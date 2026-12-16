@@ -35,11 +35,11 @@ it('公分進度與體長同時跨級', () => {
 })
 
 it('首吃、首訪及營養團依體長縮放', () => {
-  expect(bonusSize(0.2, 0.5) * 50).toBeCloseTo(0.04)
-  expect(bonusSize(4, 0.5) * 50).toBeCloseTo(0.4)
-  expect(bonusSize(4, 1) * 50).toBeCloseTo(0.8)
-  expect(nutrientSize(2) * 50).toBeCloseTo(0.16)
-  expect(nutrientSize(10) * 50).toBeCloseTo(0.4)
+  expect(bonusSize(0.2, 0.5) * 50).toBeCloseTo(0.05)
+  expect(bonusSize(4, 0.5) * 50).toBeCloseTo(0.5)
+  expect(bonusSize(4, 1) * 50).toBeCloseTo(1)
+  expect(nutrientSize(2) * 50).toBeCloseTo(0.2)
+  expect(nutrientSize(10) * 50).toBeCloseTo(0.5)
 })
 it('連吃第六隻封頂，稀有倍率優先於掠食者', () => {
   expect(huntFactor(false, false, 1)).toBe(1)

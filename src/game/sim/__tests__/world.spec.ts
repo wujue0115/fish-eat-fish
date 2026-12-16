@@ -855,7 +855,7 @@ describe('道具', () => {
     expect(me.stamina).toBeLessThan(0.2)
     expect(me.vigor).toBeGreaterThan(11)
     expect(me.size).toBeGreaterThan(before)
-    expect((me.size - before) * 50).toBeCloseTo(0.016, 6)
+    expect((me.size - before) * 50).toBeCloseTo(0.02, 6)
   })
 
   it('撿到氧氣泡，氧氣立刻補滿', () => {
