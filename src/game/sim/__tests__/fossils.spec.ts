@@ -1,3 +1,4 @@
+import { devonianGate } from '../ancientSurvey'
 import { afterEach, expect, it, vi } from 'vitest'
 import { World } from '../world'
 import { getMapSeed, setMapSeed } from '../terrain'
@@ -95,7 +96,7 @@ it('tracks the same animal, interrupts on sprint, distance or return, and awards
   expect(s.update(f, animals, 3)?.pearls).toBe(2)
   expect(s.update(f, animals, 3)?.pearls).toBe(6)
   expect(s.update(f, animals, 3)).toBeUndefined()
-  expect(s.hint(f, 'home')).toBe('home')
+  expect(s.hint(f, 'home')).toContain('泥盆紀')
 })
 
 it('pays through the expedition event without leaving modern items in the ancient sea', () => {
@@ -112,4 +113,47 @@ it('pays through the expedition event without leaving modern items in the ancien
     expect.objectContaining({ type: 'expedition', playerId: 'p', pearls: 2 }),
   )
   expect(w.items).toHaveLength(0)
+})
+
+it('requires a complete Cambrian survey, separates eras and remembers the original return point', () => {
+  const w = new World(31),
+    f = w.addPlayer('p')
+  const home = { seed: 37, x: 0, y: -8 }
+  w.restorePassage(home)
+  f.size = 14
+  f.x = devonianGate.x
+  f.y = devonianGate.y
+  w.trail.survey(f)
+  w.crossRift(f, false)
+  expect(w.crossRift(f, true)).toBe(false)
+  w.survey.restore(CAMBRIAN.map((d) => d.key))
+  expect(w.crossRift(f, true)).toBe(true)
+  expect(w.survey.era).toBe('泥盆紀')
+  expect(w.survey.count).toBe(0)
+  expect(w.crossRift(f, true)).toBe(false)
+  for (let i = 0; i < 90; i++) w.step(0.016)
+  const fauna = w.fish.filter((g) => g !== f)
+  expect(fauna.length).toBeGreaterThan(0)
+  for (const g of fauna) expect(w.survey.ids).toContain(g.species)
+  w.survey.completed.add('dunkleosteus')
+  const saved = JSON.parse(JSON.stringify(w.trail.passage))
+  const next = new World(32),
+    me = next.addPlayer('p')
+  next.survey.restore([...w.survey.completed])
+  next.restorePassage(saved)
+  expect(next.survey.count).toBe(1)
+  expect(next.survey.era).toBe('泥盆紀')
+  const subjects = next.survey.ids.map((id) => next.spawnFish(id, me.x + 10, me.y))
+  expect(next.survey.update(me, subjects, 3)?.pearls).toBe(2)
+  expect(next.survey.update(me, subjects, 3)?.pearls).toBe(6)
+  expect(next.survey.update(me, subjects, 3)).toBeUndefined()
+  me.size = 14
+  me.x = 0
+  me.y = -24
+  next.trail.survey(me)
+  next.crossRift(me, false)
+  expect(next.crossRift(me, true)).toBe(true)
+  expect(getMapSeed()).toBe(home.seed)
+  expect(next.trail.passage).toBeUndefined()
+  expect(next.survey.onward).toBe(true)
 })

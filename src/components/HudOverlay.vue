@@ -314,6 +314,9 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
           <template v-if="store.hud.surveyJournal">
             <strong>{{ store.hud.surveyJournal }}</strong>
             <small
+              >完成寒武紀三種觀察後，衝刺穿過金色裂谷前往泥盆紀。藍色裂谷可直接返回現代。</small
+            >
+            <small
               >跟著金色標記，靠近同一隻生物並停止衝刺 3 秒。每種每局可獲 2 顆珍珠，集齊三種再獲 4
               顆。選「返程」可導航回裂谷。</small
             >

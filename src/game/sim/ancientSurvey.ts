@@ -1,3 +1,4 @@
+import { DEVONIAN } from './fauna/devonian'
 import { CAMBRIAN } from './fauna/cambrian'
 import { SPECIES } from './species'
 import { bearing } from './expedition'
@@ -5,8 +6,29 @@ import type { Fish } from './world'
 
 export const surveyRoutes = { auto: '觀察', fossil: '返程', off: '收起' }
 const duration = 3
+export const devonianGate = { x: 86, y: -26, angle: 0, kind: -2 }
+const idsOf = (defs: typeof CAMBRIAN) =>
+  defs.map((d) => SPECIES.findIndex((sp) => sp.key === d.key))
+const first = idsOf(CAMBRIAN),
+  second = idsOf(DEVONIAN)
+export const ancientIds = [...first, ...second]
 export class AncientSurvey {
-  readonly ids = CAMBRIAN.map((d) => SPECIES.findIndex((sp) => sp.key === d.key))
+  devonian = false
+  get ids() {
+    return this.devonian ? second : first
+  }
+  get era() {
+    return this.devonian ? '泥盆紀' : '寒武紀'
+  }
+  get roster() {
+    return this.devonian ? DEVONIAN : CAMBRIAN
+  }
+  get onward() {
+    return !this.devonian && this.complete
+  }
+  get count() {
+    return this.roster.reduce((n, d) => n + Number(this.completed.has(d.key)), 0)
+  }
   readonly completed = new Set<string>()
   target?: Fish
   elapsed = 0
@@ -15,16 +37,17 @@ export class AncientSurvey {
     return this.elapsed / duration
   }
   get complete() {
-    return this.completed.size === this.ids.length
+    return this.count === this.ids.length
   }
   get journal() {
     return (
-      '寒武紀觀察 ' +
-      this.completed.size +
+      this.era +
+      '觀察 ' +
+      this.count +
       '/' +
       this.ids.length +
       ' · ' +
-      CAMBRIAN.map((d) => (this.completed.has(d.key) ? '✓' : '○') + d.name).join('  ')
+      this.roster.map((d) => (this.completed.has(d.key) ? '✓' : '○') + d.name).join('  ')
     )
   }
   resetTarget() {
@@ -33,7 +56,7 @@ export class AncientSurvey {
   }
   restore(keys: string[]) {
     this.completed.clear()
-    for (const d of CAMBRIAN) if (keys.includes(d.key)) this.completed.add(d.key)
+    for (const d of [...CAMBRIAN, ...DEVONIAN]) if (keys.includes(d.key)) this.completed.add(d.key)
     this.resetTarget()
   }
   private near(f: Fish, g: Fish) {
@@ -41,7 +64,15 @@ export class AncientSurvey {
   }
   hint(f: Fish, home: string) {
     if (this.route === 'off') return ''
-    if (this.route === 'fossil' || this.complete) return home
+    if (this.route === 'fossil') return home
+    if (this.onward)
+      return (
+        '泥盆紀 ' +
+        (Math.hypot(f.x - devonianGate.x, f.y - devonianGate.y) <= 7
+          ? '衝刺穿越'
+          : bearing(f, devonianGate))
+      )
+    if (this.complete) return home
     const g = this.target
     if (!g?.alive) return '搜尋古生物…'
     const name = SPECIES[g.species]!.name
@@ -88,7 +119,7 @@ export class AncientSurvey {
     this.resetTarget()
     return {
       pearls: this.complete ? 6 : 2,
-      label: this.complete ? '寒武紀觀察完成 · ' + sp.name : '完成觀察 · ' + sp.name,
+      label: this.complete ? this.era + '觀察完成 · ' + sp.name : '完成觀察 · ' + sp.name,
     }
   }
 }

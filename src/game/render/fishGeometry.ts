@@ -92,6 +92,7 @@ export function buildFishGeometry(sp: Species, opts: FishBuildOptions = {}): THR
     mouthAngles.map((a) => Number(((a + Math.PI * 2) % (Math.PI * 2)).toFixed(4))),
   )
 
+  const armored = sp.key === 'dunkleosteus' || sp.key === 'titanichthys'
   const R = rings.length
   const C = angles.length
   const pos = new Float32Array(R * C * 3)
@@ -121,6 +122,14 @@ export function buildFishGeometry(sp: Species, opts: FishBuildOptions = {}): THR
       const uz = t * 0.5
       c.lerpColors(belly, back3, smoothstep(-0.5, 0.4, uy / 0.5))
       if (patternAt(sp, ux, uy, uz)) c.lerp(patternColor, 0.85)
+      if (armored && t > 0.08) {
+        // 以環帶與斜向接縫切出頭盾和胸甲，保留原來的外輪廓。
+        const seam = t - 0.12 * Math.abs(sa)
+        c.lerp(back3, 0.34)
+        c.multiplyScalar(seam < 0.21 ? 0.68 : seam < 0.46 ? 1.24 : sa > 0.25 ? 0.86 : 1.12)
+        if (Math.abs(seam - 0.46) < 0.032 || Math.abs(seam - 0.21) < 0.032) c.multiplyScalar(0.48)
+        if (sp.key === 'dunkleosteus' && t > 0.83 && sa < 0.04 && sa > -0.3) c.lerp(WHITE, 0.78)
+      }
       if (lineSet.has(t) && Math.abs(sa) < (shark ? 0.5 : 0.75)) c.multiplyScalar(0.6)
       if (!inflated && mouthSet.has(angles[i]!) && t > 1 - mouthLen) c.lerp(MOUTH, 0.9)
       col.set([c.r, c.g, c.b], k)

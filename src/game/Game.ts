@@ -257,6 +257,7 @@ export interface RunSave {
   explored?: number[]
   /** 探索過的格子（含深度，見 explore.ts 的 cellKey），一樣存成區段。 */
   observations?: string[]
+  devonianCells?: number[]
   ancientCells?: number[]
   exploredCells?: number[]
   /** 這一局碰過的遺跡、看過的遺跡、出現過的傳說生物。 */
@@ -489,9 +490,18 @@ export class Game {
   /** 圖鑑集滿的生態域（專精）。 */
   private mastered: ReadonlySet<Biome> = new Set()
   /** 探索過的格子、看過的遺跡、看過的自然奇景。 */
+  private readonly devonianExplored = new Set<number>()
+  private get currentExplored() {
+    return this.world.survey.devonian
+      ? this.devonianExplored
+      : this.world.trail.passage
+        ? this.ancientExplored
+        : this.explored
+  }
   private readonly ancientExplored = new Set<number>()
   private readonly explored = new Set<number>()
   /** 上次記錄探索範圍時的位置。 */
+  private revealedMap?: Set<number>
   private readonly revealedAt = { x: Infinity, y: Infinity }
   private readonly relicsSeen = new Map<number, MapRelic>()
   private wonders: { x: number; y: number; kind: PhenomenonKind }[] = []
@@ -610,10 +620,12 @@ export class Game {
     this.growSteps = growStepsOf(save.size)
     this.rerolls = save.rerolls ?? 0
     this.offer = null
+    this.devonianExplored.clear()
     this.ancientExplored.clear()
     this.explored.clear()
     this.revealedAt.x = this.revealedAt.y = Infinity
     this.world.survey.restore(save.observations ?? [])
+    if (save.devonianCells) unpackCells(save.devonianCells, this.devonianExplored)
     if (save.ancientCells) unpackCells(save.ancientCells, this.ancientExplored)
     if (save.exploredCells) unpackCells(save.exploredCells, this.explored)
     else if (save.explored) {
@@ -689,6 +701,7 @@ export class Game {
       rerolls: this.rerolls,
       home: { x: SPAWN_POINT.x, y: SPAWN_POINT.y },
       observations: [...this.world.survey.completed],
+      devonianCells: packCells(this.devonianExplored),
       ancientCells: packCells(this.ancientExplored),
       exploredCells: packCells(this.explored),
       relicsTaken: [...this.world.relicsTaken],
@@ -718,6 +731,7 @@ export class Game {
     this.perkStage = 0
     this.growSteps = 0
     this.offer = null
+    this.devonianExplored.clear()
     this.ancientExplored.clear()
     this.explored.clear()
     this.revealedAt.x = this.revealedAt.y = Infinity
@@ -825,7 +839,7 @@ export class Game {
   mapData(): MapData {
     const f = this.lastFish
     return {
-      explored: this.world.trail.passage ? this.ancientExplored : this.explored,
+      explored: this.currentExplored,
       cell: EXPLORE_CELL,
       player: { x: f?.x ?? SPAWN_POINT.x, y: f?.y ?? SPAWN_POINT.y },
       home: this.world.trail.passage ? { x: 0, y: -24 } : { x: SPAWN_POINT.x, y: SPAWN_POINT.y },
@@ -1040,7 +1054,9 @@ export class Game {
           this.renderer.resetWorld()
           this.resetJourney()
           this.sfx.unlock()
-          this.hooks.onNotice?.(trail.passage ? '穿越裂谷 · 寒武紀古海' : '已返回現代海域')
+          this.hooks.onNotice?.(
+            trail.passage ? '穿越裂谷 · ' + this.world.survey.era + '古海' : '已返回現代海域',
+          )
           if (!trail.save()) this.hooks.onTip?.('無法儲存化石進度，請檢查瀏覽器儲存空間')
           this.saveNow()
         }
@@ -1153,15 +1169,14 @@ export class Game {
   /** 記下探索過的地方，以及游進雷達範圍的遺跡。 */
   private explore(me: Fish): void {
     // 游動幾公尺才重新算一次看得到的格子
-    if (Math.hypot(me.x - this.revealedAt.x, me.y - this.revealedAt.y) >= 3) {
+    if (
+      this.revealedMap !== this.currentExplored ||
+      Math.hypot(me.x - this.revealedAt.x, me.y - this.revealedAt.y) >= 3
+    ) {
+      this.revealedMap = this.currentExplored
       this.revealedAt.x = me.x
       this.revealedAt.y = me.y
-      revealAround(
-        me.x,
-        me.y,
-        Math.max(40, screenHalfWidth(me.size) * 2.5),
-        this.world.trail.passage ? this.ancientExplored : this.explored,
-      )
+      revealAround(me.x, me.y, Math.max(40, screenHalfWidth(me.size) * 2.5), this.currentExplored)
     }
     if (this.world.trail.passage) return
     const sense = sonarRange(me.size)
@@ -1458,7 +1473,7 @@ export class Game {
       cave: inCave(me.x, me.y),
       wreck: inCave(me.x, me.y) && wreckAt(me.x) !== null,
       biome: this.world.trail.passage
-        ? '寒武紀古海'
+        ? this.world.survey.era + '古海'
         : me.y > 0
           ? '海面上'
           : BIOME_NAMES[biomeHere(me.x, me.y)],

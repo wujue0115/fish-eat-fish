@@ -44,7 +44,7 @@ const deposits: Partial<Record<Biome, number[]>> = {
   seep: [4, 6],
 }
 export type Site = { x: number; y: number; kind: number; angle: number }
-export type Passage = { seed: number; x: number; y: number }
+export type Passage = { devonian?: boolean; seed: number; x: number; y: number }
 const storageKey = 'fish-eat-fish:fossils-v1'
 export class FossilTrail {
   found = new Set<number>()

@@ -1,6 +1,6 @@
 import { FossilTrail, type Passage } from './fossils'
-import { getMapSeed, setMapSeed } from './terrain'
-import { AncientSurvey } from './ancientSurvey'
+import { DEVONIAN_OFFSET, getMapSeed, setMapSeed } from './terrain'
+import { AncientSurvey, ancientIds, devonianGate } from './ancientSurvey'
 import { bodySpan } from './terrainContact'
 import { shelterAt } from './habitats'
 import { inKelp, screened } from './kelp'
@@ -929,7 +929,8 @@ export class World {
   private passageReady = true
   restorePassage(p: Passage) {
     this.trail.passage = p
-    setMapSeed(-1 - p.seed)
+    this.survey.devonian = p.devonian === true
+    setMapSeed(-(this.survey.devonian ? DEVONIAN_OFFSET : 1) - p.seed)
     this.clearVisitors()
   }
   private clearVisitors() {
@@ -950,9 +951,15 @@ export class World {
     const gate = this.trail.gate
     if (!gate || !f.alive || f.playerId === null) return false
     if (!boost) this.passageReady = true
-    if (!boost || !this.passageReady || Math.hypot(f.x - gate.x, f.y - gate.y) > 7) return false
+    if (!boost || !this.passageReady) return false
     const home = this.trail.passage
-    if (home) {
+    const onward =
+      home && this.survey.onward && Math.hypot(f.x - devonianGate.x, f.y - devonianGate.y) <= 7
+    if (onward) {
+      this.restorePassage({ ...home, devonian: true })
+    } else if (Math.hypot(f.x - gate.x, f.y - gate.y) > 7) return false
+    else if (home) {
+      this.survey.devonian = false
       setMapSeed(home.seed)
       this.trail.passage = undefined
       this.clearVisitors()
@@ -961,8 +968,8 @@ export class World {
       this.restorePassage({ seed: getMapSeed(), x: f.x, y: f.y })
       this.trail.unlocked = true
     }
-    f.x = f.px = home?.x ?? 0
-    f.y = f.py = home?.y ?? -24
+    f.x = f.px = onward ? 0 : (home?.x ?? 0)
+    f.y = f.py = onward ? -24 : (home?.y ?? -24)
     f.vx = f.vy = 0
     f.shield = Math.max(f.shield, 3)
     this.fitSavedPosition(f)
@@ -3250,7 +3257,7 @@ export class World {
     SPECIES.forEach((sp, i) => {
       if (
         i === PLAYER_SPECIES ||
-        this.survey.ids.includes(i) ||
+        ancientIds.includes(i) ||
         sp.legend ||
         sp.habitat === 'air' ||
         sp.habitat === 'cave'

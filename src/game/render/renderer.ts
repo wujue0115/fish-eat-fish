@@ -518,7 +518,7 @@ export class GameRenderer {
     )
     const subject = world.survey.target
     this.fossils.marker(subject?.alive ? subject : undefined, world.survey.progress, world.time)
-    this.fossils.update(world.trail, focusFish, world.time, halfW)
+    this.fossils.update(world.trail, focusFish, world.time, halfW, world.survey.onward)
     this.outline.render(this.renderer, this.scene, this.camera)
   }
 

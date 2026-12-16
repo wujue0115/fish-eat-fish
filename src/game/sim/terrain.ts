@@ -22,6 +22,7 @@ import {
  * 出生點附近的安排（淺海珊瑚礁）不看種子，每局都一樣安全。0 是原本的地圖。
  */
 // Normal runs use nonnegative seeds. Reserve a separate cache namespace for the ancient shelf.
+export const DEVONIAN_OFFSET = 2000000
 export function ancientSea() {
   return mapSeed < 0
 }
@@ -101,6 +102,10 @@ export function seabedY(x: number): number {
 
 /** 沒有沉船整平之前的海床（洞窟、沉船的位置都用它來決定，免得互相牽動）。 */
 function baseSeabed(x: number): number {
+  if (mapSeed <= -DEVONIAN_OFFSET) {
+    const shelf = smoothstep(-0.36, 0.36, valueNoise2(x / 110, 0, 470))
+    return -122 + 56 * shelf + 9 * valueNoise2(x / 29, 0, 471) + 3 * valueNoise2(x / 8, 0, 472)
+  }
   if (ancientSea())
     return (
       -67 +
