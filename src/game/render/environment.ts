@@ -1,3 +1,5 @@
+import { patches } from '../sim/habitats'
+import { MOUND_CELL, moundIn } from '../sim/mounds'
 import { Leviathan } from './leviathan'
 import { CLUSTER, kelpBank, kelpHeight } from '../sim/kelp'
 import { openingLight, type Opening } from './caveLight'
@@ -63,6 +65,7 @@ import {
 } from './props'
 import { BIOME_LOOKS, LookBlend } from './biomeLook'
 import {
+  moundGeometry,
   fingerCoralGeometry,
   plateCoralGeometry,
   puffCoralGeometry,
@@ -394,6 +397,8 @@ export class Environment {
     const tree = (geo: THREE.BufferGeometry, tip: number) =>
       new PropKind(scene, withTip(geo, tip), softPlantMaterial(u, 0, true), 80, null)
     this.kinds = {
+      colony: plant(softCoralGeometry(39, { colony: true }), 80),
+      mound: plant(moundGeometry(), 64),
       kelpS: plant(ribbonKelpGeometry(7, 11), 160, 0.05),
       kelpM: plant(ribbonKelpGeometry(13, 23), 160, 0.05),
       kelpL: plant(ribbonKelpGeometry(20, 37), 120, 0.05),
@@ -711,6 +716,24 @@ export class Environment {
       )
     }
 
+    // Reserve instance slots for playable cover before background scenery.
+    const zAxis = new THREE.Vector3(0, 0, 1)
+    const first = Math.floor(((cell - span) * CLUSTER) / MOUND_CELL)
+    const last = Math.ceil(((cell + span + 1) * CLUSTER) / MOUND_CELL)
+    for (let i = first; i < last; i++) {
+      const core = moundIn(i)
+      if (core) {
+        m.makeScale(core.radius, core.height, core.radius * 0.62).setPosition(core.x, core.base, 0)
+        k.mound!.add(m, col.setHex(core.color))
+        shadows.stamp(core.x, 0, core.radius)
+      }
+      for (const patch of patches(i)) {
+        q.setFromAxisAngle(zAxis, patch.angle)
+        const size = patch.scale
+        m.compose(p.set(patch.x, patch.y, -0.21), q, s.set(size, size, size * 0.36))
+        k[patch.kind === 'branch' ? 'colony' : patch.kind]!.add(m, col.setHex(patch.color))
+      }
+    }
     for (let cx = cell - span; cx <= cell + span; cx++) {
       const r = (i: number) => hash2(cx, i, 500 + mapSalt())
       const x0 = (cx + 0.5) * CLUSTER

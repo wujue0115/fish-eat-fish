@@ -1,3 +1,4 @@
+import { moundFloor } from './mounds'
 import { bedRelief, caveDepth } from './relief'
 import {
   geoCaveBiome,
@@ -726,6 +727,12 @@ export function hasRoof(c: Column): boolean {
  * 有岩島的地方，洞窟裡再分成岩島下面 [地板, 岩島底] 和上面 [岩島頂, 洞頂] 兩段。
  */
 export function waterSpan(x: number, y: number, out: [number, number]): [number, number] {
+  rawWaterSpan(x, y, out)
+  if (out[1] === 0) out[0] = moundFloor(x, out[0])
+  return out
+}
+
+export function rawWaterSpan(x: number, y: number, out: [number, number]): [number, number] {
   // 新一代地形（洞窟網路與凸起的岩體）管的地方
   if (geoSpan(x, y, out)) return out
   return columnWaterSpan(x, y, out)

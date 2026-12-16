@@ -61,7 +61,7 @@ export function inKelp(x: number, y: number, size: number): boolean {
 }
 
 export function coverLevel(target: Fish) {
-  if (!target.kelpCover || target.boosting || target.dash > 0 || target.glowTime > 0) return 0
+  if (!target.shelter || target.boosting || target.dash > 0 || target.glowTime > 0) return 0
   // A resting hunter can wait for prey to swim within striking distance.
   const quiet = target.vx ** 2 + target.vy ** 2 < (0.45 + target.size * 0.35) ** 2
   return quiet ? 2 : 1

@@ -1,3 +1,4 @@
+import { shelterAt } from './habitats'
 import { inKelp, screened } from './kelp'
 import { fitsWater, floorFit, whaleLanding } from './placement'
 import { growSize, habitatFactor, huntFactor, nutrientSize } from './growth'
@@ -170,7 +171,7 @@ export interface Fish {
   hurtTimer: number
   /** 血量 0..1：碰到大魚的身體、被刺、被螫都會扣血，扣光就死；沒在衝刺時慢慢回復。 */
   hp: number
-  kelpCover: boolean
+  shelter: string
   /** 這一步正在衝刺（畫面用來畫加速效果）。 */
   boosting: boolean
   /** 爆發衝刺剩餘的秒數，與下次可以衝刺前的冷卻。 */
@@ -1111,7 +1112,7 @@ export class World {
       poison: 0,
       hurtTimer: 0,
       hp: 1,
-      kelpCover: false,
+      shelter: '',
       boosting: false,
       dash: 0,
       dashCooldown: 0,
@@ -1222,7 +1223,7 @@ export class World {
     for (const f of this.fish) {
       f.px = f.x
       f.py = f.y
-      f.kelpCover = inKelp(f.x, f.y, f.size)
+      f.shelter = inKelp(f.x, f.y, f.size) ? '巨藻' : shelterAt(f.x, f.y, f.size)
     }
 
     this.rebuildGrid()
@@ -2508,7 +2509,7 @@ export class World {
       const top = surfaceTop(f.size)
       const wasAir = f.y > top
       f.x += f.vx * dt
-      f.y = clamp(f.y + f.vy * dt, floorY(f.x) + f.size * 0.3, 30)
+      f.y = clamp(f.y + f.vy * dt, waterSpan(f.x, -0.1, span)[0] + f.size * 0.3, 30)
       if (wasAir !== f.y > top)
         events.push({ type: 'splash', x: f.x, size: f.size, speed: Math.abs(f.vy) })
       return

@@ -136,7 +136,7 @@ export interface HudState {
   haste: number
   vigor: number
   guard: number
-  kelpCover?: number
+  shelter?: string
   glow: number
   /** 中毒中（變慢、不能衝刺），與中毒還剩幾成（0..1，畫面邊緣的紫色跟著慢慢淡掉）。 */
   poison: boolean
@@ -1362,6 +1362,7 @@ export class Game {
     const depth = Math.max(0, -me.y)
     const form = formOf(this.loadout.form)
     const cd = form.cooldown * (me.mods?.cooldown ?? 1)
+    const cover = coverLevel(me)
     this.hooks.onHud({
       growthRate: habitatFactor(me.size, growthCapAt(me.x, depth)),
       recentGain: this.recentGain,
@@ -1403,7 +1404,7 @@ export class Game {
       haste: Math.ceil(me.haste),
       vigor: Math.ceil(me.vigor),
       guard: me.guard ? Math.ceil(me.guardTime) : 0,
-      kelpCover: coverLevel(me),
+      shelter: cover === 2 ? '藏身伏擊' : cover ? me.shelter + '遮蔽' : '',
       glow: Math.ceil(me.glowTime),
       poison: me.poison > 0,
       poisonLeft: clamp(me.poison / POISON_FULL, 0, 1),

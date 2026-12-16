@@ -1,3 +1,4 @@
+import { moundFloor } from '../sim/mounds'
 import { ROCK_POSITION, STONE_LAYERS } from './caveStone'
 import * as THREE from 'three'
 import { SOLID_LAYER } from './outlinePass'
@@ -593,6 +594,14 @@ function buildFloorLine(x0: number): THREE.BufferGeometry {
   const col: Column = newColumn()
   // 沉船另畫實體輪廓，海床線只接到船身兩端。
   let previous = false
+  let onMound = false
+  function append(x: number, y: number) {
+    const a = side.length
+    pos.push(x, y, 0.05, x, y, 0.05)
+    side.push(-0.5, 0.5)
+    if (previous) idx.push(a - 2, a, a - 1, a - 1, a, a + 1)
+    previous = true
+  }
   for (let i = 0; i <= n; i++) {
     let x = x0 + i * STEP
     const w = wreckAt(x)
@@ -614,11 +623,16 @@ function buildFloorLine(x0: number): THREE.BufferGeometry {
         continue
       }
     }
-    const a = side.length
-    pos.push(x, y, 0.05, x, y, 0.05)
-    side.push(-0.5, 0.5)
-    if (previous) idx.push(a - 2, a, a - 1, a - 1, a, a + 1)
-    previous = true
+    const top = w || col.cave ? y : moundFloor(x, y)
+    // Refine only at the curved reef edge, including transitions back to sand.
+    if (previous && !w && !col.cave && (top > y || onMound)) {
+      for (let j = 1; j < 8; j++) {
+        const px = x - STEP + (j * STEP) / 8
+        append(px, moundFloor(px, seabedY(px)))
+      }
+    }
+    append(x, top)
+    onMound = top > y
   }
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))

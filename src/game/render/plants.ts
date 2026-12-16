@@ -1,3 +1,4 @@
+import { dome } from '../sim/mounds'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { mulberry32 } from '../sim/math'
@@ -74,7 +75,7 @@ const joint = (r: number, p: THREE.Vector3, w = 6, h = 4) =>
  */
 export function softCoralGeometry(
   seed: number,
-  opts: { depth?: number; flat?: number; glowTips?: boolean } = {},
+  opts: { depth?: number; flat?: number; glowTips?: boolean; colony?: boolean } = {},
 ): THREE.BufferGeometry {
   const rand = mulberry32(seed)
   const depth = opts.depth ?? 6
@@ -99,17 +100,29 @@ export function softCoralGeometry(
     grow(b, ang - sp + lean, len * (0.78 + rand() * 0.1), r * 0.76, d - 1)
     grow(b, ang + sp + lean, len * (0.78 + rand() * 0.1), r * 0.76, d - 1)
   }
-  grow(new THREE.Vector3(), (rand() - 0.5) * 0.15, 0.5, 0.1, depth)
+  if (opts.colony) {
+    // Short lateral branches grow from a shared foot, with open gaps between fans.
+    for (let i = -2; i <= 2; i++) {
+      const n = Math.abs(i)
+      grow(
+        new THREE.Vector3(i * 0.045, 0, 0),
+        i * 0.49 + (rand() - 0.5) * 0.14,
+        0.47 - n * 0.058,
+        0.084 - n * 0.012,
+        n === 0 ? 4 : 3,
+      )
+    }
+  } else grow(new THREE.Vector3(), (rand() - 0.5) * 0.15, 0.5, 0.1, depth)
   limbs.unshift(new THREE.SphereGeometry(0.13, 8, 5).scale(1, 0.6, 1))
   const shade: Fn = (_x, y) => 0.62 + 0.38 * Math.min(1, y / top)
-  const tip: Fn = (_x, y) => Math.pow(Math.max(0, y) / top, 1.6) * 0.17
+  const tip: Fn = (_x, y) => Math.pow(Math.max(0, y) / top, 1.6) * (opts.colony ? 0.52 : 0.17)
   return merge([
     ...limbs.map((g) => soft(g, shade, tip)),
     ...polyps.map((g) =>
       soft(
         g,
         () => 1,
-        () => 0.31,
+        () => (opts.colony ? 0.84 : 0.31),
         opts.glowTips ? 1 : 0.015,
       ),
     ),
@@ -361,4 +374,27 @@ export function withTip(g: THREE.BufferGeometry, k = 0.2): THREE.BufferGeometry 
   for (let i = 0; i < pos.count; i++) tips[i] = Math.pow((pos.getY(i) - lo) / span, 1.5) * k
   g.setAttribute('aTip', new THREE.Float32BufferAttribute(tips, 1))
   return g
+}
+
+// Rings share the profile of the playable reef. Fluting recedes behind the two
+// silhouette edges, leaving the contact line untouched.
+export function moundGeometry() {
+  const points: THREE.Vector2[] = []
+  for (let i = 0; i <= 32; i++) points.push(new THREE.Vector2(i / 32, dome(i / 32)))
+  const g = new THREE.LatheGeometry(points, 48)
+  const p = g.attributes.position!
+  for (let i = 0; i < p.count; i++) {
+    const z = p.getZ(i)
+    p.setZ(i, z * (1 + 0.05 * Math.sin(14 * Math.atan2(z, p.getX(i)) + p.getY(i) * 3)))
+  }
+  g.computeVertexNormals()
+  return soft(
+    g,
+    (x, y, z) =>
+      0.39 +
+      0.46 * y +
+      0.08 * Math.sin(14 * Math.atan2(z, x) + y * 3) +
+      0.09 * Math.sin(32 * x + Math.cos(18 * y)) * Math.cos(31 * z),
+    (_, y) => 0.09 * y,
+  )
 }
