@@ -1,3 +1,4 @@
+import { grounded } from './ground'
 import * as THREE from 'three'
 import type { Relic } from '../sim/relics'
 import { haloTexture } from './style'
@@ -39,6 +40,7 @@ export class RelicView {
   private readonly stones: THREE.InstancedMesh
   private readonly runes: THREE.InstancedMesh
   private readonly halos: THREE.InstancedMesh
+  private readonly colScale = new THREE.Vector3()
   private readonly m = new THREE.Matrix4()
   private readonly col = new THREE.Color()
 
@@ -72,13 +74,22 @@ export class RelicView {
   }
 
   /** scale：鏡頭拉遠時石碑跟著畫大一點，才看得到。 */
-  update(relics: readonly Relic[], taken: ReadonlySet<number>, time: number, scale: number): void {
+  update(
+    relics: readonly Relic[],
+    taken: ReadonlySet<number>,
+    time: number,
+    requestedScale: number,
+  ): void {
     let n = 0
     let h = 0
     for (const r of relics) {
       if (n >= CAP) break
       const done = taken.has(r.id)
-      this.m.makeScale(scale, scale, scale).setPosition(r.x, r.y - 1.2, -0.8)
+      const site = grounded(r, 1.2, 0.8, 2.4, 1)
+      const scale = Math.min(site.max, requestedScale)
+      const angle = Math.atan(site.slope)
+      const base = r.y - 1.2 + site.lift
+      this.m.makeRotationZ(angle).scale(this.colScale.setScalar(scale)).setPosition(r.x, base, -0.1)
       this.stones.setMatrixAt(n, this.m)
       this.runes.setMatrixAt(n, this.m)
       const pulse = done ? 1 : 0.75 + 0.25 * Math.sin(time * 2 + r.id)
@@ -86,7 +97,13 @@ export class RelicView {
       n++
       if (!done) {
         const s = 7 * scale * pulse
-        this.m.makeScale(s, s, 1).setPosition(r.x, r.y - 1.2 + 1.4 * scale, -1)
+        this.m
+          .makeScale(s, s, 1)
+          .setPosition(
+            r.x - Math.sin(angle) * 1.4 * scale,
+            base + Math.cos(angle) * 1.4 * scale,
+            -1,
+          )
         this.halos.setMatrixAt(h, this.m)
         this.halos.setColorAt(h, this.col.setHex(RUNE_LIVE).multiplyScalar(0.55 * pulse))
         h++

@@ -1,3 +1,4 @@
+import { waterSpan } from '../sim/terrain'
 import * as THREE from 'three'
 import { springsIn, type Spring } from '../sim/oxygen'
 import { haloTexture } from './style'
@@ -14,6 +15,7 @@ const NEAR_DIST = 8
 const RANGE = 90
 
 interface Built {
+  rise: number
   spring: Spring
   points: THREE.Points
   glow: THREE.Sprite
@@ -70,12 +72,13 @@ export class Springs {
     this.time += dt
     for (const b of this.built.values()) {
       const { x, y } = b.spring
+      const drift = Math.min(k, b.rise / RISE, 1)
       for (let i = 0; i < BUBBLES; i++) {
         // 每顆的相位不同，往上越飄越快、越晃越大
         const t = (this.time * 0.35 + i / BUBBLES + Math.sin(i * 12.9) * 0.1) % 1
-        const sway = Math.sin(this.time * 3 + i * 1.7) * 0.25 * t * k
-        b.pos[i * 3] = x + Math.sin(i * 7.3) * 0.35 * k + sway
-        b.pos[i * 3 + 1] = y + t * t * RISE * k
+        const sway = Math.sin(this.time * 3 + i * 1.7) * 0.25 * t * drift
+        b.pos[i * 3] = x + Math.sin(i * 7.3) * 0.35 * drift + sway
+        b.pos[i * 3 + 1] = y + t * t * Math.min(RISE * k, b.rise)
         b.pos[i * 3 + 2] = Math.cos(i * 5.1) * 0.4
       }
       b.points.geometry.getAttribute('position').needsUpdate = true
@@ -95,7 +98,13 @@ export class Springs {
     glow.position.set(s.x, s.y + 0.6, -0.5)
     glow.scale.setScalar(4)
     this.scene.add(points, glow)
-    this.built.set(s.id, { spring: s, points, glow, pos })
+    let rise = Infinity
+    for (const dx of [-0.6, -0.3, 0, 0.3, 0.6]) {
+      const [lo, hi] = waterSpan(s.x + dx, s.y, [0, 0])
+      rise = Math.min(rise, hi - s.y - 0.15)
+      if (lo > s.y) rise = 0
+    }
+    this.built.set(s.id, { rise: Math.max(0, rise), spring: s, points, glow, pos })
   }
 
   dispose(): void {

@@ -1,3 +1,4 @@
+import { grounded, floatingScale } from './ground'
 import * as THREE from 'three'
 import { ITEM_KINDS, type Item, type ItemKind } from '../sim/items'
 import { haloTexture } from './style'
@@ -168,7 +169,7 @@ export class ItemView {
     for (const kind of ITEM_KINDS) this.sprites.set(kind, batch(itemTexture(kind), CAP))
   }
 
-  update(items: readonly Item[], time: number, scale: number): void {
+  update(items: readonly Item[], time: number, requestedScale: number): void {
     for (const mesh of this.sprites.values()) mesh.count = 0
     this.halos.count = 0
     for (const it of items) {
@@ -177,10 +178,16 @@ export class ItemView {
       if (mesh.count >= CAP) continue
       const wave = Math.sin(time * 1.6 + it.id)
       const shell = it.kind === 'shell'
-      const y = it.y + (shell ? 0 : wave * 0.1 * scale)
+      const site = shell ? grounded(it, 0.3, 0.65, 1.15, 0.7) : null
+      const scale = site ? Math.min(requestedScale, site.max) : floatingScale(it, requestedScale)
+      const y = site
+        ? it.y - 0.3 + site.lift + 0.55 * scale * Math.hypot(1, site.slope)
+        : it.y + wave * 0.1 * scale
       const size = 1.45 * scale
       const squash = it.kind === 'air' ? wave * 0.06 : 0
-      const roll = shell ? -0.12 : Math.sin(time + it.id) * (it.kind === 'glowalgae' ? 0.18 : 0.09)
+      const roll = site
+        ? Math.atan(site.slope)
+        : Math.sin(time + it.id) * (it.kind === 'glowalgae' ? 0.18 : 0.09)
       this.m
         .makeRotationZ(roll)
         .scale(this.scale.set(size * (1 + squash), size * (1 - squash), 1))

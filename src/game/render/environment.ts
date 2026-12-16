@@ -1,3 +1,4 @@
+import { floorFit } from '../sim/placement'
 import { GeoRock } from './geoRock'
 import * as THREE from 'three'
 import { SNOW_TEMP, type Weather } from '../sim/weather'
@@ -557,6 +558,14 @@ export class Environment {
     const span = Math.ceil(PROP_RANGE / CLUSTER)
     const pick = <T>(arr: readonly T[], t: number): T => arr[Math.floor(t * arr.length)]!
 
+    const up = new THREE.Vector3(0, 1, 0)
+    const normal = new THREE.Vector3()
+    const yaw = new THREE.Quaternion()
+    const align = (dx: number, dz: number, rot: number) => {
+      normal.set(-dx, 1, -dz).normalize()
+      q.setFromUnitVectors(up, normal).multiply(yaw.setFromAxisAngle(up, rot))
+    }
+
     /** 放一個造景；room 是可用高度（例如水深），放不下就不放。回傳是否放了。 */
     const place = (
       kind: PropKind,
@@ -569,7 +578,24 @@ export class Environment {
     ): boolean => {
       const y = this.groundY(x, z)
       if (y === null) return false
-      q.setFromEuler(e.set(0, rotY, 0))
+      // 貼底的小物沿著沙面的兩個方向傾斜。直立的海藻、樹幹保留生長方向。
+      if (
+        kind === k.shell ||
+        kind === k.starfish ||
+        kind === k.urchin ||
+        kind === k.leafLitter ||
+        kind === k.gravel
+      ) {
+        const r = Math.max(0.2, 0.5 * scale.x)
+        const left = this.groundY(x - r, z),
+          right = this.groundY(x + r, z)
+        const back = this.groundY(x, z - r),
+          front = this.groundY(x, z + r)
+        if (left === null || right === null || back === null || front === null) return false
+        if (Math.abs(left + right - 2 * y) > 0.3 || Math.abs(front + back - 2 * y) > 0.3)
+          return false
+        align((right - left) / (2 * r), (front - back) / (2 * r), rotY)
+      } else q.setFromEuler(e.set(0, rotY, 0))
       m.compose(p.set(x, y - sink, z), q, scale)
       kind.add(m, color)
       if (kind !== k.leafLitter)
@@ -590,7 +616,38 @@ export class Environment {
       color?: THREE.Color,
       rotY = 0,
     ) => {
-      q.setFromEuler(e.set(0, rotY, 0))
+      if (kind === k.whale) {
+        // 骨架橫跨二十多公尺，區分背景海床與洞室內的實際水層。
+        const cave = z > -10
+        const bounds: [number, number] = [0, 0]
+        const ground = (dx: number) =>
+          cave ? waterSpan(x + dx, y + 2, bounds)[0] : this.groundY(x + dx, z)
+        const r = 10 * scale.x
+        const left = ground(-r),
+          right = ground(r)
+        if (left === null || right === null) return
+        const slope = (right - left) / (2 * r)
+        if (Math.abs(slope) > 0.9) return
+        let base = -Infinity
+        for (let i = -10; i <= 12; i++) {
+          const dx = i * scale.x
+          const h = ground(dx)
+          if (
+            h === null ||
+            Math.abs(h - y - dx * slope) > 1.1 ||
+            (cave && bounds[1] - h < 4 * scale.y)
+          )
+            return
+          base = Math.max(base, h - dx * slope)
+        }
+        y = base
+        align(slope, 0, rotY)
+      } else if (kind === k.shell) {
+        const fit = floorFit(x, y, 0.55 * scale.x, 0.4 * scale.y)
+        if (!fit) return
+        align(fit.slope, 0, rotY)
+        y += fit.lift
+      } else q.setFromEuler(e.set(0, rotY, 0))
       m.compose(p.set(x, y, z), q, scale)
       kind.add(m, color)
     }
@@ -1563,7 +1620,7 @@ export class Environment {
           placeAt(
             k.shell!,
             x,
-            lo + 0.05,
+            lo,
             Math.max(back, -0.8 - r(14) * 3),
             s.setScalar(0.5 + r(15) * 0.6),
             undefined,

@@ -1,3 +1,4 @@
+import { floorFit } from './placement'
 import {
   biomeAt,
   caveBiomeAt,
@@ -105,7 +106,7 @@ function vitalInCell(cell: number, kind: VitalKind): Vital | null {
     for (let k = 0; k < 16 && !vital; k++) {
       const x = (cell + 0.05 + mapHash(cell * 32 + k, salt + 1) * 0.9) * VITAL_CELL
       const y = siteAt(x, kind)
-      if (y !== null) vital = { id, kind, x, y }
+      if (y !== null && floorFit(x, y - 0.9, 0.9 * 0.65, 1.85 * 0.65)) vital = { id, kind, x, y }
     }
   }
   if (cache.size > 2000) cache.clear()

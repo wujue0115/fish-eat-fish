@@ -1,9 +1,11 @@
+import { floorFit } from './placement'
 import { systemsIn, type CaveSystem } from './geo'
 import {
   CAVE_CELL,
   caveOfCell,
   caveDarkness,
   column,
+  newColumn,
   getMapSeed,
   hasRoof,
   inCave,
@@ -49,24 +51,29 @@ export interface Spring {
 const cache = new Map<number, Spring[]>()
 let cacheSeed = Number.NaN
 
-/** 一個洞窟格子裡的湧流口：在黑暗的那一段，大約每 110 m 一處（位置跟著地圖種子）。 */
-function springsInCell(c: number): Spring[] {
+function checkSeed() {
   if (cacheSeed !== getMapSeed()) {
     cache.clear()
+    geoCache.clear()
     cacheSeed = getMapSeed()
   }
+}
+
+/** 一個洞窟格子裡的湧流口：在黑暗的那一段，大約每 110 m 一處（位置跟著地圖種子）。 */
+function springsInCell(c: number): Spring[] {
+  checkSeed()
   const hit = cache.get(c)
   if (hit) return hit
   const out: Spring[] = []
   const b = caveOfCell(c)
   if (b) {
-    const col = column(b.x0)
+    const col = newColumn()
     for (let k = 0, x = b.x0 + 60; x < b.x1 - 60; k++, x += 110) {
       const sx = x + (mapHash(c * 64 + k, 1401) - 0.5) * 60
       if (caveDarkness(sx) < 0.4) continue
       column(sx, col)
       if (!col.cave || !hasRoof(col) || col.isle || col.ceil - col.floor < 3) continue
-      out.push({ id: c * 64 + k, x: sx, y: col.floor + 0.6 })
+      if (floorFit(sx, col.floor, 0.35, 1)) out.push({ id: c * 64 + k, x: sx, y: col.floor + 0.6 })
     }
   }
   if (cache.size > 2000) cache.clear()
@@ -83,11 +90,7 @@ const geoCache = new Map<number, Spring[]>()
  * 系統又深又長，沒有它們游不到深處。
  */
 function springsInSystem(sys: CaveSystem): Spring[] {
-  if (cacheSeed !== getMapSeed()) {
-    cache.clear()
-    geoCache.clear()
-    cacheSeed = getMapSeed()
-  }
+  checkSeed()
   const hit = geoCache.get(sys.id)
   if (hit) return hit
   const out: Spring[] = []
@@ -96,7 +99,7 @@ function springsInSystem(sys: CaveSystem): Spring[] {
   const add = (k: number, x: number, y: number) => {
     const [lo, hi] = waterSpan(x, y, span)
     if (hi - lo < 3 || !inCave(x, lo + 0.6) || caveDarkness(x, lo + 0.6) < 0.4) return
-    out.push({ id: id(k), x, y: lo + 0.6 })
+    if (floorFit(x, lo, 0.35, 1)) out.push({ id: id(k), x, y: lo + 0.6 })
   }
   sys.nodes.forEach((n, k) => {
     if (n.room) add(k, n.x + (mapHash(id(k), 1402) - 0.5) * n.room.rx, n.y)

@@ -2,7 +2,6 @@ import * as THREE from 'three'
 import { SOLID_LAYER } from './outlinePass'
 import { clamsIn, type Clam } from '../sim/clams'
 import { lerp } from '../sim/math'
-import { seabedY } from '../sim/terrain'
 import { haloTexture, softGradient } from './style'
 
 /**
@@ -18,7 +17,7 @@ const SZ = 0.55
 /** 放射肋的數目。 */
 const RIBS = 6
 /** 巨蚌在遊玩平面後面一點，魚游過去時在殼的前面。 */
-const CLAM_Z = -0.6
+const CLAM_Z = -0.08
 /** 多遠以內才建出來。 */
 const RANGE = 140
 /** 掀開的角度（弧度）；平常就微張，露出外套膜。 */
@@ -169,9 +168,13 @@ export class Clams {
     // 鉸合在左右其中一邊，殼的中心對準撞擊點
     const flip = c.look > 0.5 ? -1 : 1
     group.scale.set(size * flip, size, size)
-    group.position.set(c.x - SX * size * flip, c.y + SY * size * 0.6, CLAM_Z)
-    const slope = c.slope ?? (seabedY(c.x + 1) - seabedY(c.x - 1)) / 2
-    group.rotation.z = Math.atan(slope) * flip
+    // 先把殼底中心移到原點，左右翻轉只改鉸鏈方向。
+    for (const part of group.children) {
+      part.position.x -= SX
+      part.position.y += SY
+    }
+    group.position.set(c.x, c.y + c.lift, CLAM_Z)
+    group.rotation.z = Math.atan(c.slope)
     this.scene.add(group)
     this.built.set(c.id, {
       group,

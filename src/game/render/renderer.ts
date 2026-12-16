@@ -1,3 +1,4 @@
+import { WHALE_SIZE } from '../sim/placement'
 import { TrawlerView } from './trawler'
 import * as THREE from 'three'
 import { boltX } from '../sim/weather'
@@ -622,10 +623,13 @@ export class GameRenderer {
       const sm = this.meshFor(this.whale)
       if (sm && sm.count < sm.capacity) {
         const i = sm.count++
-        this.m.makeRotationY(Math.PI / 2).multiply(this.r.makeRotationZ(Math.PI))
-        this.m.scale(this.s.setScalar(32)).setPosition(fall.x, fall.y, -3)
+        this.m
+          .makeRotationZ(fall.angle ?? 0)
+          .multiply(this.r.makeRotationY(Math.PI / 2))
+          .multiply(this.r.makeRotationZ(Math.PI))
+        this.m.scale(this.s.setScalar(WHALE_SIZE)).setPosition(fall.x, fall.y, 0)
         sm.mesh.setMatrixAt(i, this.m)
-        sm.phase.setX(i, 0)
+        sm.phase.setX(i, -1)
       }
     }
     for (const sm of this.allMeshes) {

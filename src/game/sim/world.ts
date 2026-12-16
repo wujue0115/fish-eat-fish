@@ -1,3 +1,4 @@
+import { fitsWater, floorFit, whaleLanding } from './placement'
 import { growSize, habitatFactor, huntFactor, nutrientSize } from './growth'
 export { growSize } from './growth'
 import { Trawl, offshore, trawlLane } from './trawl'
@@ -1182,13 +1183,26 @@ export class World {
   ): Fish {
     const existing = this.playerFish(playerId)
     if (existing) return existing
-    const f = this.spawnFish(
-      formSpecies(form) ?? PLAYER_SPECIES,
-      pos.x + (this.rng() - 0.5) * 20,
-      pos.y,
-      PLAYER_START_SIZE,
-      1,
-    )
+    const candidate = pos.x + (this.rng() - 0.5) * 20
+    const radius = PLAYER_START_SIZE * 0.6
+    const half = PLAYER_START_SIZE * 0.3
+    let x = candidate
+    let y = pos.y
+    if (!fitsWater(x, y, radius, half)) {
+      // 隨機偏移落進礁岩時，從原出生點往兩側找可容納整條魚的水域。
+      x = SPAWN_POINT.x
+      y = SPAWN_POINT.y
+      for (let i = 0; i <= 40; i++) {
+        const px = pos.x + Math.ceil(i / 2) * (i % 2 ? 1 : -1)
+        const [lo, hi] = waterSpan(px, pos.y, span)
+        const py = clamp(pos.y, lo + radius, hi - radius)
+        if (!fitsWater(px, py, radius, half)) continue
+        x = px
+        y = py
+        break
+      }
+    }
+    const f = this.spawnFish(formSpecies(form) ?? PLAYER_SPECIES, x, y, PLAYER_START_SIZE, 1)
     f.vx = f.vy = 0
     f.playerId = playerId
     f.shield = SPAWN_SHIELD
@@ -2311,7 +2325,8 @@ export class World {
       const y = (c.floor + c.isleBottom) / 2
       if (this.items.some((it) => Math.abs(it.x - x) < 15 && Math.abs(it.y - y) < 6)) continue
       const kind: ItemKind = this.rng() < 0.75 ? 'glowalgae' : 'nutrient'
-      this.items.push({ id: this.nextItemId++, kind, x, y, alive: true })
+      if (fitsWater(x, y, 0.45, 0.55))
+        this.items.push({ id: this.nextItemId++, kind, x, y, alive: true })
     }
   }
 
@@ -2346,8 +2361,12 @@ export class World {
         break
       }
     }
-    if (kind === 'shell') y = lo + 0.3
+    if (kind === 'shell') {
+      if (!floorFit(x, lo, 0.65 * 0.7, 1.15 * 0.7)) return false
+      y = lo + 0.3
+    }
     if (kind === 'bubbles' && biome === 'vents') y = lo + 2
+    if (kind !== 'shell' && !fitsWater(x, y, 0.45, 0.55)) return false
     this.items.push({ id: this.nextItemId++, kind, x, y, alive: true })
     return true
   }
@@ -2994,7 +3013,15 @@ export class World {
     size: number,
     dir?: number,
   ): Fish | null {
-    if (!habitatAllows(SPECIES[species]!, x, y)) return null
+    const sp = SPECIES[species]!
+    if (sp.habitat !== 'air') {
+      if (sp.bottom) {
+        const [lo] = waterSpan(x, y, span)
+        y = lo + size * 0.45
+      }
+      if (!fitsWater(x, y, size * 0.56, size * Math.max(0.15, sp.body.height))) return null
+    }
+    if (!habitatAllows(sp, x, y)) return null
     return this.spawnFish(species, x, y, size, dir)
   }
 
@@ -3085,6 +3112,7 @@ export class World {
       const iy = clamp(y + (this.rng() - 0.5) * r, lo + 0.6, hi - 0.6)
       if (this.items.some((it) => it.alive && (it.x - ix) ** 2 + (it.y - iy) ** 2 < ITEM_GAP ** 2))
         continue
+      if (!fitsWater(ix, iy, 0.45, 0.55)) continue
       this.items.push({ id: this.nextItemId++, kind, x: ix, y: iy, alive: true })
       placed++
     }
@@ -3139,10 +3167,9 @@ export class World {
     if (kind === 'eruption' && biomeAt(x) !== 'vents') return null
     if (kind === 'spawning' && !['reef', 'rocky', 'kelp', 'meadow'].includes(biomeAt(x)))
       return null
+    if (kind === 'carcass') return whaleLanding(x)?.bottom ?? null
     if (kind === 'snowfall' && !SNOW_FLOORS.has(biomeAt(x))) return null
-    return kind === 'eruption' || kind === 'carcass' || kind === 'snowfall'
-      ? lo + 4
-      : clamp(y, lo + 3, hi - 3)
+    return kind === 'eruption' || kind === 'snowfall' ? lo + 4 : clamp(y, lo + 3, hi - 3)
   }
 
   private startPhenomenon(kind: PhenomenonKind, px: number, py: number, playerId: string): void {
@@ -3198,9 +3225,13 @@ export class World {
       this.scatterItems('bubbles', 6, x, y + 3, 14 + size * 3)
       this.scatterItems('nutrient', 2, x, y + 3, 14 + size * 3)
     } else {
+      const landing = whaleLanding(x)
+      if (!landing) return
+      y = landing.bottom
       this.expedition.fall = {
+        angle: landing.angle,
         x,
-        y: Math.min(-8, Math.max(y + 48, a.y + 20)),
+        y: Math.min(-22, Math.max(y + 48, a.y + 20)),
         bottom: y,
         until: Infinity,
       }

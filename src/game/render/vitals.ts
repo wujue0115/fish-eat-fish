@@ -1,3 +1,4 @@
+import { grounded } from './ground'
 import * as THREE from 'three'
 import type { Vital, VitalKind } from '../sim/vitals'
 import { haloTexture } from './style'
@@ -134,7 +135,12 @@ export class VitalView {
     this.scene.add(group)
     return { group, moving, halo, kind: v.kind }
   }
-  update(vitals: readonly Vital[], taken: ReadonlySet<number>, time: number, scale: number): void {
+  update(
+    vitals: readonly Vital[],
+    taken: ReadonlySet<number>,
+    time: number,
+    requestedScale: number,
+  ): void {
     const keep = new Set<number>()
     for (const v of vitals) {
       if (taken.has(v.id)) continue
@@ -144,8 +150,11 @@ export class VitalView {
         s = this.build(v)
         this.shown.set(v.id, s)
       }
-      const bob = Math.sin(time * 1.2 + v.id) * 0.08
-      s.group.position.set(v.x, v.y - 0.9 + bob, -0.6)
+      const site = grounded(v, 0.9, 0.9, 1.85, 0.65)
+      const scale = Math.min(site.max, requestedScale)
+      s.group.position.set(v.x, v.y - 0.9 + site.lift - 0.06 * scale, -0.08)
+      s.group.rotation.order = 'ZYX'
+      s.group.rotation.z = Math.atan(site.slope)
       s.group.scale.setScalar(scale)
       s.group.rotation.y = Math.sin(time * 0.7 + v.id) * 0.35
       if (s.kind === 'heart') {

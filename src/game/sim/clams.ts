@@ -1,3 +1,4 @@
+import { floorFit } from './placement'
 import { systemsIn, type CaveSystem } from './geo'
 import {
   biomeAt,
@@ -23,8 +24,9 @@ export interface Clam {
   y: number
   /** 外觀：0..1，決定大小與顏色。 */
   look: number
-  /** 底下地面的坡度（洞窟裡的；沒有就看海床）。 */
-  slope?: number
+  /** 殼底兩端的地面坡度。 */
+  slope: number
+  lift: number
 }
 
 export const CLAM_CELL = 260
@@ -51,11 +53,16 @@ const CLAM_CHANCE: Partial<Record<Biome, number>> = {
 const cache = new Map<number, Clam | null>()
 let cacheSeed = Number.NaN
 
-export function clamInCell(c: number): Clam | null {
+function checkSeed() {
   if (cacheSeed !== getMapSeed()) {
     cache.clear()
+    geoCache.clear()
     cacheSeed = getMapSeed()
   }
+}
+
+export function clamInCell(c: number): Clam | null {
+  checkSeed()
   const hit = cache.get(c)
   if (hit !== undefined) return hit
   const clam = makeClam(c)
@@ -71,7 +78,10 @@ function makeClam(c: number): Clam | null {
   // 洞窟裡、太陡的地方都不放
   if (hasRoof(column(x))) return null
   if (Math.abs(seabedY(x + 1.5) - seabedY(x - 1.5)) > 2) return null
-  return { id: c, x, y: seabedY(x), look: mapHash(c, 1303) }
+  const y = seabedY(x)
+  const fit = floorFit(x, y, 1, 2)
+  if (!fit || waterSpan(x, y + 0.5, [0, 0])[1] < 0) return null
+  return { id: c, x, y, look: mapHash(c, 1303), ...fit }
 }
 
 /** 洞窟系統裡的巨蚌編號從這裡開始（不和海底的重複）。 */
@@ -83,11 +93,7 @@ const geoCache = new Map<number, Clam[]>()
  * 讓游進洞窟除了最深處的寶藏，一路上也有東西可以撿。
  */
 function clamsInSystem(sys: CaveSystem): Clam[] {
-  if (cacheSeed !== getMapSeed()) {
-    cache.clear()
-    geoCache.clear()
-    cacheSeed = getMapSeed()
-  }
+  checkSeed()
   const hit = geoCache.get(sys.id)
   if (hit) return hit
   const out: Clam[] = []
@@ -99,11 +105,9 @@ function clamsInSystem(sys: CaveSystem): Clam[] {
     const x = n.x + (mapHash(id, 1305) - 0.5) * n.room.rx
     const [lo, hi] = waterSpan(x, n.y, span)
     if (hi - lo < 4 || hi >= 0) return
-    const [l1] = waterSpan(x + 1, lo + 1, span)
-    const [l0] = waterSpan(x - 1, lo + 1, span)
-    const slope = (l1 - l0) / 2
-    if (Math.abs(slope) > 1) return
-    out.push({ id, x, y: lo, look: mapHash(id, 1303), slope })
+    const fit = floorFit(x, lo, 1, 2)
+    if (!fit) return
+    out.push({ id, x, y: lo, look: mapHash(id, 1303), ...fit })
   })
   if (geoCache.size > 50) geoCache.clear()
   geoCache.set(sys.id, out)
@@ -124,5 +128,5 @@ export function clamsIn(x0: number, x1: number): Clam[] {
 
 /** 撞的那一點：殼的中心，在海床上面一點。 */
 export function clamCenter(c: Clam): { x: number; y: number } {
-  return { x: c.x, y: c.y + 0.45 }
+  return { x: c.x, y: c.y + c.lift + 0.45 }
 }

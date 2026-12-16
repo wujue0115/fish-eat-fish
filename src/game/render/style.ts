@@ -104,10 +104,13 @@ export const DEFORMS = {
    transformed.x+=sin(aPhase*.68+position.z*5.)*tail*.13;
    transformed.y+=cos(aPhase*.68+position.z*5.)*tail*.036+sin(aPhase*.6)*aLimb*.04;`,
   /** 鯨豚、比目魚：尾巴上下擺，鰭狀肢跟著上下划。 */
+  // 負相位保留給鯨落，連相位 0 都會把尾鰭往下擺。
   undulate: `
+  if(aPhase >= 0.0){
   float tailW = clamp(-position.z * 1.6 + 0.2, 0.0, 1.0);
   transformed.y += sin(aPhase * 0.8 - position.z * 4.0) * (0.01 + 0.1 * tailW * tailW);
-  transformed.y += clamp(aLimb, 0.0, 1.0) * sin(aPhase * 0.6) * abs(position.x) * 0.35;`,
+  transformed.y += clamp(aLimb, 0.0, 1.0) * sin(aPhase * 0.6) * abs(position.x) * 0.35;
+  }`,
   /** 魟：胸鰭從前往後一波一波地拍，尾巴左右甩。 */
   ray: `
   float wingO = abs(position.x);

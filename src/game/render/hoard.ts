@@ -8,7 +8,7 @@ import { softGradient } from './style'
  * 寶箱沿用沉船寶箱的模型（關著時蓋縫透出金光，打開時蓋子往後掀）。
  */
 
-const HOARD_Z = -1.1
+const HOARD_Z = -0.15
 const RANGE = 120
 /** 石台的高度。 */
 const PLINTH_H = 0.45
@@ -72,7 +72,8 @@ export class Hoards {
     chest.group.position.y = PLINTH_H
     chest.group.scale.setScalar(0.85)
     group.add(plinth, chest.group)
-    group.position.set(h.x, h.y - 0.1, HOARD_Z)
+    group.rotation.z = Math.atan(h.slope)
+    group.position.set(h.x, h.y + h.lift, HOARD_Z)
     this.scene.add(group)
     this.built.set(h.id, { group, chest, open: this.taken.has(h.id) ? 1 : 0 })
   }

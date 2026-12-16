@@ -1,3 +1,4 @@
+import { floorFit } from './placement'
 import { systemsIn, type CaveSystem } from './geo'
 import {
   biomeAt,
@@ -33,6 +34,14 @@ const RELIC_CELL = 650
 const cache = new Map<number, Relic | null>()
 let cacheSeed = -1
 
+function checkSeed() {
+  if (cacheSeed !== getMapSeed()) {
+    cache.clear()
+    geoCache.clear()
+    cacheSeed = getMapSeed()
+  }
+}
+
 /** 某個位置的遺跡屬於哪一卷；不是特別的地方就是 null。 */
 function siteAt(x: number): { site: RelicSite; y: number } | null {
   // 沉船上的遺跡另外安排（船殼裡外都不是放石碑的地方）
@@ -56,10 +65,7 @@ function siteAt(x: number): { site: RelicSite; y: number } | null {
 }
 
 function relicInCell(cell: number): Relic | null {
-  if (cacheSeed !== getMapSeed()) {
-    cache.clear()
-    cacheSeed = getMapSeed()
-  }
+  checkSeed()
   const hit = cache.get(cell)
   if (hit !== undefined) return hit
   let relic: Relic | null = null
@@ -70,7 +76,7 @@ function relicInCell(cell: number): Relic | null {
       // 出生的珊瑚礁附近不放
       if (Math.abs(x) < 500) continue
       const s = siteAt(x)
-      if (s) relic = { id: cell, x, y: s.y, site: s.site }
+      if (s && floorFit(x, s.y - 1.2, 0.8, 2.4)) relic = { id: cell, x, y: s.y, site: s.site }
     }
   }
   if (cache.size > 2000) cache.clear()
@@ -87,11 +93,7 @@ const geoCache = new Map<number, Relic | null>()
  * 游到一半就讀得到一段洞窟的記憶。
  */
 function relicInSystem(sys: CaveSystem): Relic | null {
-  if (cacheSeed !== getMapSeed()) {
-    cache.clear()
-    geoCache.clear()
-    cacheSeed = getMapSeed()
-  }
+  checkSeed()
   const hit = geoCache.get(sys.id)
   if (hit !== undefined) return hit
   let relic: Relic | null = null
@@ -107,7 +109,8 @@ function relicInSystem(sys: CaveSystem): Relic | null {
     const span: [number, number] = [0, 0]
     const x = pick.x + (mapHash(id, 914) - 0.5) * pick.room!.rx * 0.6
     const [lo, hi] = waterSpan(x, pick.y, span)
-    if (hi - lo > 5 && hi < 0) relic = { id, x, y: lo + 1.2, site: 'caves' }
+    if (hi - lo > 5 && hi < 0 && floorFit(x, lo, 0.8, 2.4))
+      relic = { id, x, y: lo + 1.2, site: 'caves' }
   }
   if (geoCache.size > 50) geoCache.clear()
   geoCache.set(sys.id, relic)

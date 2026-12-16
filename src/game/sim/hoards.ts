@@ -1,9 +1,11 @@
+import { floorFit } from './placement'
 import { systemsIn, type CaveSystem } from './geo'
 import {
   CAVE_CELL,
   caveDarkness,
   caveOfCell,
   column,
+  newColumn,
   getMapSeed,
   hasRoof,
   mapHash,
@@ -21,6 +23,8 @@ export interface Hoard {
   x: number
   /** 洞底的高度。 */
   y: number
+  slope: number
+  lift: number
   pearls: number
 }
 
@@ -31,11 +35,17 @@ export const HOARD_RADIUS = 1
 const cache = new Map<number, Hoard | null>()
 let cacheSeed = Number.NaN
 
-export function hoardInCell(c: number): Hoard | null {
+function checkSeed() {
   if (cacheSeed !== getMapSeed()) {
     cache.clear()
+    geoCache.clear()
+    cacheCache.clear()
     cacheSeed = getMapSeed()
   }
+}
+
+export function hoardInCell(c: number): Hoard | null {
+  checkSeed()
   const hit = cache.get(c)
   if (hit !== undefined) return hit
   const h = makeHoard(c)
@@ -48,7 +58,7 @@ function makeHoard(c: number): Hoard | null {
   const b = caveOfCell(c)
   if (!b || mapHash(c, 1501) > CHANCE) return null
   // 在最黑的那一段裡挑一處洞底夠寬、上面有空間的地方
-  const col = column(b.x0)
+  const col = newColumn()
   const start = mapHash(c, 1502)
   const n = 24
   for (let k = 0; k < n; k++) {
@@ -62,7 +72,9 @@ function makeHoard(c: number): Hoard | null {
     column(x - 1, col)
     if (Math.abs(flat - col.floor) > 0.8) continue
     column(x, col)
-    return { id: c, x, y: col.floor, pearls: 3 + Math.floor(mapHash(c, 1503) * 3) }
+    const fit = floorFit(x, col.floor, 1.3, 2.5)
+    if (!fit) continue
+    return { id: c, x, y: col.floor, ...fit, pearls: 3 + Math.floor(mapHash(c, 1503) * 3) }
   }
   return null
 }
@@ -76,11 +88,7 @@ const geoCache = new Map<number, Hoard | null>()
  * 而且份量多一點（4～6 顆珍珠）：要游過很長、很深的通道才拿得到。
  */
 function hoardInSystem(sys: CaveSystem): Hoard | null {
-  if (cacheSeed !== getMapSeed()) {
-    cache.clear()
-    geoCache.clear()
-    cacheSeed = getMapSeed()
-  }
+  checkSeed()
   const hit = geoCache.get(sys.id)
   if (hit !== undefined) return hit
   let h: Hoard | null = null
@@ -93,7 +101,9 @@ function hoardInSystem(sys: CaveSystem): Hoard | null {
     if (room) {
       const span: [number, number] = [0, 0]
       const [lo, hi] = waterSpan(room.x, room.y, span)
-      if (hi - lo > 4) h = { id, x: room.x, y: lo, pearls: 4 + Math.floor(mapHash(id, 1505) * 3) }
+      const fit = floorFit(room.x, lo, 1.3, 2.5)
+      if (hi - lo > 4 && fit)
+        h = { ...fit, id, x: room.x, y: lo, pearls: 4 + Math.floor(mapHash(id, 1505) * 3) }
     }
   }
   if (geoCache.size > 50) geoCache.clear()
@@ -110,12 +120,7 @@ const cacheCache = new Map<number, Hoard[]>()
  * 繞進岔路不會白跑一趟，也讓玩家有理由把整個洞窟系統游遍。
  */
 function cachesInSystem(sys: CaveSystem): Hoard[] {
-  if (cacheSeed !== getMapSeed()) {
-    cache.clear()
-    geoCache.clear()
-    cacheCache.clear()
-    cacheSeed = getMapSeed()
-  }
+  checkSeed()
   const hit = cacheCache.get(sys.id)
   if (hit) return hit
   const out: Hoard[] = []
@@ -126,7 +131,8 @@ function cachesInSystem(sys: CaveSystem): Hoard[] {
     if (mapHash(id, 1506) > 0.7) return
     const [lo, hi] = waterSpan(n.x, n.y, span)
     if (hi - lo < 2.5 || hi >= 0) return
-    out.push({ id, x: n.x, y: lo, pearls: 2 })
+    const fit = floorFit(n.x, lo, 1.3, 2.5)
+    if (fit) out.push({ ...fit, id, x: n.x, y: lo, pearls: 2 })
   })
   if (cacheCache.size > 50) cacheCache.clear()
   cacheCache.set(sys.id, out)

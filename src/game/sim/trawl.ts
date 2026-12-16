@@ -1,3 +1,4 @@
+import { fitsWater } from './placement'
 import { biomeHere, waterSpan } from './terrain'
 import { SPECIES, sizeAt } from './species'
 import type { Fish, World } from './world'
@@ -37,13 +38,10 @@ export class Trawl {
       const species = schools[i % schools.length]!
       const u = -20 + (i % 8) * 2.25 + rng() * 1.5
       const y = this.y + (Math.floor(i / 8) - 1 + (rng() - 0.5) * 0.7) * netRadius(u) * 0.56
-      const f = w.spawnFish(
-        species,
-        this.x + u * this.dir,
-        y,
-        Math.min(2.4, sizeAt(SPECIES[species]!, rng())),
-        this.dir,
-      )
+      const x = this.x + u * this.dir
+      const size = Math.min(2.4, sizeAt(SPECIES[species]!, rng()))
+      if (!fitsWater(x, y, size * 0.56, size * 0.25)) continue
+      const f = w.spawnFish(species, x, y, size, this.dir)
       this.catchIds.add(f.id)
     }
   }

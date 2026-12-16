@@ -40,7 +40,7 @@ export class Expedition {
   following = 0
   seconds = 0
   event?: Point & { kind: PhenomenonKind; until: number }
-  fall?: Point & { bottom: number; until: number }
+  fall?: Point & { angle?: number; bottom: number; until: number }
   private hints: Record<Route, string> = {
     auto: '',
     food: '',
