@@ -1068,6 +1068,11 @@ export class World {
       const pick = Math.floor(this.rng() * (ids.length - (origin >= 2 ? 1 : 0)))
       const id = missing ?? ids[origin >= 2 && pick >= 2 ? pick + 1 : pick]!
       const sp = SPECIES[id]!
+      if (
+        missing === undefined &&
+        (sp.key === 'leedsichthys' || sp.key === 'archelon' || sp.key === 'xiphactinus')
+      )
+        continue
       const apex = origin >= 2 && id === ids[2]
       const floor = waterSpan(x, 0, span)[0]
       const low = Math.max(floor + 4, f.y - 68)
@@ -1075,7 +1080,7 @@ export class World {
       if (low >= high) continue
       const y = sp.bottom
         ? floor + 1
-        : sp.key === 'opabinia' || sp.key === 'waptia'
+        : sp.key === 'opabinia' || sp.key === 'waptia' || sp.key === 'hurdia'
           ? floor + 2 + this.rng() * 6
           : low + this.rng() * (high - low)
       const clearance = Math.max(

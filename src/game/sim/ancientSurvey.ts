@@ -1,3 +1,4 @@
+import { secondWave } from './fauna/lostSea2'
 import { bankFauna } from './fauna/lostSea'
 import { regions, regionAt, nearestRegion } from './lostSea'
 import { JURASSIC, CRETACEOUS } from './fauna/mesozoic'
@@ -16,6 +17,7 @@ const idsOf = (defs: typeof CAMBRIAN) =>
 const rosters = [CAMBRIAN, DEVONIAN, JURASSIC, CRETACEOUS].map((defs, i) => [
   ...defs,
   ...bankFauna[i]!,
+  ...secondWave[i]!,
 ])
 export const indices = rosters.map(idsOf)
 export const ancientIds = indices.flat()
@@ -137,7 +139,7 @@ export class AncientSurvey {
     const done = count === indices[origin]!.length
     this.resetTarget()
     return {
-      pearls: count === 3 ? 6 : done ? 4 : 2,
+      pearls: count === 3 ? 6 : count === 5 ? 4 : done ? 6 : 2,
       label: this.complete
         ? '失落之海全觀察 · ' + sp.name
         : done

@@ -5,6 +5,7 @@ import { World, canEat } from '../world'
 import { getMapSeed, setMapSeed, seabedY } from '../terrain'
 import { FossilTrail } from '../fossils'
 import { SPECIES } from '../species'
+import { secondWave } from '../fauna/lostSea2'
 import { bankFauna } from '../fauna/lostSea'
 
 afterEach(() => {
@@ -99,6 +100,10 @@ it('tracks the same animal, interrupts on sprint, distance or return, and awards
   expect(s.update(f, animals, 3)).toBeUndefined() // fifth is still 14 units away
   f.x += 2
   expect(s.update(f, animals, 3)?.pearls).toBe(4)
+  expect(s.update(f, animals, 3)?.pearls).toBe(2)
+  expect(s.update(f, animals, 3)).toBeUndefined()
+  f.x += 2
+  expect(s.update(f, animals, 3)?.pearls).toBe(6)
   expect(s.update(f, animals, 3)).toBeUndefined()
   expect(s.hint(f, 'home')).toContain('泥盆紀')
 })
@@ -215,7 +220,7 @@ it('keeps identity and passage through a swimming boundary crossing and pays onc
   expect(events.filter((e) => e.type === 'expedition')).toHaveLength(2)
   expect(getMapSeed()).toBe(-9)
 })
-it('awards all twenty observations once in arbitrary order', () => {
+it('awards all twenty-eight observations once in arbitrary order', () => {
   const w = new World(88),
     f = w.addPlayer('p')
   w.restorePassage({ seed: 13, x: 0, y: -8 })
@@ -230,7 +235,7 @@ it('awards all twenty observations once in arbitrary order', () => {
       expect(w.survey.update(f, [g], 3)).toBeUndefined()
     }
   }
-  expect(pearls).toBe(64)
+  expect(pearls).toBe(96)
   expect(w.survey.complete).toBe(true)
   expect(w.survey.hint(f, 'home')).toBe('home')
 })
@@ -269,6 +274,21 @@ it('starts a Titanichthys migration with a full Devonian population', () => {
   )
 })
 
+it('preserves twenty observations and pays only for new discoveries', () => {
+  const w = new World(3),
+    f = w.addPlayer('p')
+  w.restorePassage({ seed: 7, x: 0, y: -8 })
+  expect(SPECIES[837]!.key).toBe('enchodus')
+  w.survey.restore(indices.flatMap((ids) => ids.slice(0, 5).map((id) => SPECIES[id]!.key)))
+  expect(w.survey.journal).toContain('20/28')
+  for (const ids of indices) {
+    const animals = ids.map((id) => w.spawnFish(id, f.x + 8, f.y))
+    expect(w.survey.update(f, animals, 3)?.pearls).toBe(2)
+    expect(w.survey.update(f, animals, 3)?.pearls).toBe(6)
+    expect(w.survey.update(f, animals, 3)).toBeUndefined()
+  }
+  expect(w.survey.complete).toBe(true)
+})
 it('keeps original catalogue IDs and pays only outstanding rewards on a twelve-species save', () => {
   const w = new World(3),
     f = w.addPlayer('p')
@@ -277,11 +297,13 @@ it('keeps original catalogue IDs and pays only outstanding rewards on a twelve-s
   expect(SPECIES[829]!.key).toBe('mosasaurus')
   s.restore(indices.flatMap((ids) => ids.slice(0, 3).map((id) => SPECIES[id]!.key)))
   expect(s.completed.size).toBe(12)
-  expect(s.journal).toContain('12/20')
+  expect(s.journal).toContain('12/28')
   for (const ids of indices) {
     const animals = ids.map((id) => w.spawnFish(id, f.x + 8, f.y))
     expect(s.update(f, animals, 3)?.pearls).toBe(2)
     expect(s.update(f, animals, 3)?.pearls).toBe(4)
+    expect(s.update(f, animals, 3)?.pearls).toBe(2)
+    expect(s.update(f, animals, 3)?.pearls).toBe(6)
   }
   expect(s.complete).toBe(true)
 })
@@ -293,13 +315,16 @@ it.each([0, 1, 2, 3])('seeds local prey schools in bank %i within population lim
   f.x = f.px = legacyOffsets[region]!
   f.y = f.py = -24
   f.shield = 100
-  const keys = bankFauna[region]!.map((d) => d.key)
+  const keys = [...bankFauna[region]!, ...secondWave[region]!].map((d) => d.key)
   const seen = new Set<string>()
   let school = false
   for (let i = 0; i < 240; i++) {
     w.step(1 / 60)
     const locals = w.fish.filter((g) => g !== f)
     expect(locals.length).toBeLessThanOrEqual(region >= 2 ? 12 : 20)
+    for (const key of ['archelon', 'xiphactinus', 'leedsichthys']) {
+      expect(locals.filter((g) => SPECIES[g.species]!.key === key).length).toBeLessThanOrEqual(1)
+    }
     for (const g of locals) {
       const sp = SPECIES[g.species]!
       if (!keys.includes(sp.key)) continue

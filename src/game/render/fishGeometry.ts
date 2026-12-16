@@ -292,17 +292,35 @@ export function buildFishGeometry(sp: Species, opts: FishBuildOptions = {}): THR
       -1,
     )
   } else if (shark) {
-    // 鯊魚：高聳的三角形背鰭，後緣內凹；小小的第二背鰭和臀鰭
-    finStrip(
-      [
-        [zAt(b, 0.2), 0],
-        [zAt(b, 0.02), dorsal * 0.75],
-        [zAt(b, -0.12), dorsal],
-        [zAt(b, -0.14), dorsal * 0.45],
-        [zAt(b, -0.2), 0],
-      ],
-      1,
-    )
+    if (sp.key === 'stethacanthus') {
+      const z = zAt(b, 0)
+      const base = upper(z) * 0.85
+      const crown = new THREE.CylinderGeometry(0.11, 0.037, dorsal * 0.54, 10)
+        .scale(0.36, 1, 1)
+        .translate(0, base + dorsal * 0.73, z)
+      finStrip(
+        [
+          [z + 0.08, 0],
+          [z + 0.038, dorsal * 0.6],
+          [z - 0.038, dorsal * 0.6],
+          [z - 0.084, 0],
+        ],
+        1,
+      )
+      parts.push(finalize(crown, fin.clone().lerp(back3, 0.46), 0, 1))
+    } else {
+      // 鯊魚：高聳的三角形背鰭，後緣內凹；小小的第二背鰭和臀鰭
+      finStrip(
+        [
+          [zAt(b, 0.2), 0],
+          [zAt(b, 0.02), dorsal * 0.75],
+          [zAt(b, -0.12), dorsal],
+          [zAt(b, -0.14), dorsal * 0.45],
+          [zAt(b, -0.2), 0],
+        ],
+        1,
+      )
+    }
     finStrip(
       finAlong(-0.6, -0.75, 2, (u) => dorsal * 0.28 * Math.sin(Math.PI * u)),
       1,

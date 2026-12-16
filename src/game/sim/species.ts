@@ -1,3 +1,4 @@
+import { secondWave } from './fauna/lostSea2'
 import { bankFauna } from './fauna/lostSea'
 import { JURASSIC, CRETACEOUS } from './fauna/mesozoic'
 import { DEVONIAN } from './fauna/devonian'
@@ -474,6 +475,7 @@ export const SPECIES: readonly Species[] = [
   ...JURASSIC,
   ...CRETACEOUS,
   ...bankFauna.flat(),
+  ...secondWave.flat(),
 ].map(define)
 
 export function hasTrait(sp: Species, t: Trait): boolean {

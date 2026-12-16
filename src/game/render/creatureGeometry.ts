@@ -77,7 +77,9 @@ export function buildCreatureGeometry(sp: Species): THREE.BufferGeometry {
       break
     case 'lobster':
     case 'shrimp':
-      if (sp.key === 'anomalocaris' || sp.key === 'opabinia') cambrianSwimmer(sp, parts)
+      if (sp.key === 'naraoia') naraoia(sp, parts)
+      else if (sp.key === 'hurdia' || sp.key === 'anomalocaris' || sp.key === 'opabinia')
+        cambrianSwimmer(sp, parts)
       else if (b.variant === 'isopod' && sp.key !== 'ice-amphipod') {
         isopod(sp, parts)
         if (sp.key === 'olenoides')
@@ -1948,12 +1950,46 @@ function seahorse(sp: Species, parts: Parts): void {
   }
 }
 
+function naraoia(sp: Species, parts: Parts) {
+  const shell = col(sp.color),
+    edge = col(sp.fin)
+  parts.push(
+    finalize(ellipsoid(0.19, 0.066, 0.2, 0, 0, 0.25), shell, 0, 1),
+    finalize(ellipsoid(0.175, 0.056, 0.29, 0, 0, -0.21), shell.clone().lerp(edge, 0.36), 0, 1),
+    finalize(ellipsoid(0.043, 0.027, 0.24, 0, 0.04, -0.18), edge, 0, 1),
+  )
+  for (const side of [-1, 1]) {
+    limbs(
+      parts,
+      [v3(side * 0.06, 0, 0.36), v3(side * 0.14, 0, 0.46), v3(side * 0.23, 0.02, 0.5)],
+      0.012,
+      0.003,
+      edge,
+    )
+    for (let i = 0; i < 9; i++) {
+      const z = 0.24 - i * 0.075
+      const x = side * (0.21 - 0.06 * (i / 9) ** 3)
+      limbs(
+        parts,
+        [v3(0, -0.026, z), v3(x, -0.045, z - 0.03), v3(x, -0.079, z - 0.063)],
+        0.015,
+        0.004,
+        edge,
+      )
+    }
+  }
+}
 function cambrianSwimmer(sp: Species, parts: Parts) {
   const long = sp.key === 'opabinia'
   const shell = col(sp.color),
     edge = col(sp.fin),
     tip = col(sp.belly)
   const head = long ? 0.14 : 0.27
+  if (sp.key === 'hurdia') {
+    parts.push(finalize(ellipsoid(0.13, 0.062, 0.18, 0, 0.055, 0.325), shell, 0, 1))
+    for (const side of [-1, 1])
+      parts.push(finalize(ellipsoid(0.04, 0.055, 0.15, side * 0.115, 0.005, 0.315), edge, 0, 1))
+  }
   parts.push(finalize(ellipsoid(0.12, 0.09, 0.17, 0, 0, head), shell, 0, 1))
   for (let i = 0; i < 12; i++) {
     const t = i / 11,
