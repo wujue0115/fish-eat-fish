@@ -1,3 +1,5 @@
+import { Leviathan } from './leviathan'
+import { CLUSTER, kelpBank, kelpHeight } from '../sim/kelp'
 import { openingLight, type Opening } from './caveLight'
 import { floorFit } from '../sim/placement'
 import { GeoRock } from './geoRock'
@@ -121,8 +123,7 @@ const MOON = new THREE.Color(0x9fb8ff)
 
 const SNOW_COUNT = 1400
 const RAY_COUNT = 7
-/** 造景以「聚落」為單位擺放，每格一個主題，比隨機撒更有構圖感。 */
-const CLUSTER = 28
+
 const PROP_RANGE = 230
 
 const CORAL_COLORS = [0xf65e59, 0xff9743, 0xd886af, 0xffbf51, 0x53b8ad, 0xca604a].map(
@@ -313,6 +314,7 @@ export class Environment {
   private sampleX = Infinity
   private sampleY = Infinity
   private readonly rays: THREE.InstancedMesh
+  private readonly giant: Leviathan
   private readonly backdrop: Backdrop
   private readonly surface: WaterSurface
   private readonly fogColor = new THREE.Color()
@@ -337,6 +339,7 @@ export class Environment {
     this.clams = new Clams(scene)
     this.springs = new Springs(scene)
     this.hoards = new Hoards(scene)
+    this.giant = new Leviathan(scene)
     this.backdrop = new Backdrop(scene, u)
     this.surface = new WaterSurface(scene, u)
 
@@ -567,6 +570,7 @@ export class Environment {
    */
   /** 換了地圖：海床、造景、遠景都依新的地形重建。 */
   resetTerrain(): void {
+    this.giant.reset()
     this.opening = null
     this.sampleX = Infinity
     this.lastCell = Number.NaN
@@ -951,24 +955,14 @@ export class Environment {
         for (let i = 0; i < kelpN; i++) {
           if (biome !== 'kelp' && r(1) > 0.5) break
           const nearRock = biome === 'kelp' && i % 4 === 0 && i < 12
-          const j = i / 4
-          const x = nearRock ? bankX(j, 3) : jitter(10 + i, 24)
-          const z = nearRock
-            ? Math.min(-5, -3.4 - bankScale(j))
-            : i % 4 === 0
-              ? -5 - r(20 + i) * 2
-              : lerp(-32, -12, r(20 + i))
-          const room = -backdropFloorY(x, z) - 2
-          const sc = 0.76 + r(30 + i) * 0.49
-          const t = r(40 + i)
+          const stem = nearRock ? kelpBank(cx).find((stem) => stem.index === i) : undefined
+          if (nearRock && !stem) continue
+          const x = stem?.x ?? jitter(10 + i, 24)
+          const z = stem?.z ?? (i % 4 === 0 ? -5 - r(20 + i) * 2 : lerp(-32, -12, r(20 + i)))
+          const sc = stem?.scale ?? 0.76 + r(30 + i) * 0.49
+          const height = stem?.height ?? kelpHeight((-backdropFloorY(x, z) - 2) / sc, r(40 + i))
           const kind =
-            room > 20 * sc && t < 0.45
-              ? k.kelpL!
-              : room > 13 * sc && t < 0.8
-                ? k.kelpM!
-                : room > 7 * sc
-                  ? k.kelpS!
-                  : null
+            height === 20 ? k.kelpL : height === 13 ? k.kelpM : height === 7 ? k.kelpS : null
           if (kind)
             place(
               kind,
@@ -2029,6 +2023,7 @@ export class Environment {
     this.snowMat.size = lerp(0.16, 0.26, deep) * L.particleSize
     this.snowMat.opacity = Math.min(1, lerp(0.55, 0.85, deep) * L.particleAmount)
 
+    this.giant.update(now, focus.x, focus.y, cave, stableW, stableH, dist)
     this.backdrop.update(this.fogColor, deep, focus.x)
     WATER_CLIP_CAM.value.copy(camera.position)
     this.surface.update(

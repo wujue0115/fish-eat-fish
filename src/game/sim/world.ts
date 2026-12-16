@@ -1,3 +1,4 @@
+import { inKelp, screened } from './kelp'
 import { fitsWater, floorFit, whaleLanding } from './placement'
 import { growSize, habitatFactor, huntFactor, nutrientSize } from './growth'
 export { growSize } from './growth'
@@ -169,6 +170,7 @@ export interface Fish {
   hurtTimer: number
   /** 血量 0..1：碰到大魚的身體、被刺、被螫都會扣血，扣光就死；沒在衝刺時慢慢回復。 */
   hp: number
+  kelpCover: boolean
   /** 這一步正在衝刺（畫面用來畫加速效果）。 */
   boosting: boolean
   /** 爆發衝刺剩餘的秒數，與下次可以衝刺前的冷卻。 */
@@ -1109,6 +1111,7 @@ export class World {
       poison: 0,
       hurtTimer: 0,
       hp: 1,
+      kelpCover: false,
       boosting: false,
       dash: 0,
       dashCooldown: 0,
@@ -1219,6 +1222,7 @@ export class World {
     for (const f of this.fish) {
       f.px = f.x
       f.py = f.y
+      f.kelpCover = inKelp(f.x, f.y, f.size)
     }
 
     this.rebuildGrid()
@@ -1537,6 +1541,7 @@ export class World {
         t.alive &&
         t.playerId !== null &&
         canEat(f, t) &&
+        !screened(f, t, Math.hypot(t.x - f.x, t.y - f.y)) &&
         habitatAllows(sp, t.x, t.y) &&
         Math.hypot(t.x - f.x, t.y - f.y) <= sonarRange(t.size) * 1.2 &&
         f.stalkTime <= STALK_GIVE_UP
@@ -1558,7 +1563,7 @@ export class World {
       // 躲在海底：有一部分機會沒被注意到
       if (this.hugsFloor(p) && this.roll(f, 5) < FLOOR_HIDE_SKIP) continue
       const d = Math.hypot(p.x - f.x, p.y - f.y)
-      if (d > sonarRange(p.size) || d >= bestD) continue
+      if (d > sonarRange(p.size) || d >= bestD || screened(f, p, d)) continue
       let watchers = 0
       for (const o of this.fish) if (o.stalkId === p.id) watchers++
       if (watchers >= STALK_MAX) continue
@@ -1607,6 +1612,7 @@ export class World {
       const ox = o.x - f.x
       const oy = o.y - f.y
       const d = Math.hypot(ox, oy)
+      if (screened(f, o, d)) continue
       const osp = SPECIES[o.species]!
       // 只怕真的吞得下自己的：體型差不多、嘴巴太小或濾食的大魚都不怕
       const mouth = o.playerId !== null ? (o.mods?.mouth ?? 0.9) : preyRatio(osp)
@@ -1930,7 +1936,12 @@ export class World {
     const prey = f.targetId >= 0 ? this.byId.get(f.targetId) : undefined
     // 鳥只衝進水面下幾公尺就浮上來，不會在水裡游來游去
     const dive = Math.min(sp.dive ?? 1, BIRD_DIVE_MAX)
-    const preyOk = !!prey && prey.alive && prey.y > -dive - 1 && canEat(f, prey)
+    const preyOk =
+      !!prey &&
+      prey.alive &&
+      prey.y > -dive - 1 &&
+      canEat(f, prey) &&
+      !screened(f, prey, Math.hypot(prey.x - f.x, prey.y - f.y))
     if (underwater) {
       // 剛衝進水裡：還有一點時間追獵物
       if (preyOk && f.leap > 0 && f.y > -dive) {
@@ -1985,6 +1996,7 @@ export class World {
     for (const o of this.grid.query(f.x, f.y - reach * 0.5, reach, this.queryBuf)) {
       if (SPECIES[o.species]!.habitat === 'air') continue
       if (o.y < -Math.min(sp.dive ?? 1, BIRD_DIVE_MAX) || o.y > 0.5 || !canEat(f, o)) continue
+      if (screened(f, o, Math.hypot(o.x - f.x, o.y - f.y))) continue
       const d = Math.abs(o.x - f.x) + Math.abs(o.y - f.y) * 0.5
       if (d < bestD) {
         bestD = d

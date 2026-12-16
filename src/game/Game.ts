@@ -1,3 +1,4 @@
+import { coverLevel } from './sim/kelp'
 import { bonusSize, habitatFactor } from './sim/growth'
 import { Sfx, type EerieKind, type MoodName } from './audio'
 import type { ItemKind } from './sim/items'
@@ -135,6 +136,7 @@ export interface HudState {
   haste: number
   vigor: number
   guard: number
+  kelpCover?: number
   glow: number
   /** 中毒中（變慢、不能衝刺），與中毒還剩幾成（0..1，畫面邊緣的紫色跟著慢慢淡掉）。 */
   poison: boolean
@@ -1401,6 +1403,7 @@ export class Game {
       haste: Math.ceil(me.haste),
       vigor: Math.ceil(me.vigor),
       guard: me.guard ? Math.ceil(me.guardTime) : 0,
+      kelpCover: coverLevel(me),
       glow: Math.ceil(me.glowTime),
       poison: me.poison > 0,
       poisonLeft: clamp(me.poison / POISON_FULL, 0, 1),

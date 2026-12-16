@@ -10,7 +10,7 @@ export const BIOME_INTRO: Readonly<Record<Biome, string>> = {
   sargassum: '漂浮的馬尾藻海，藏著許多偽裝高手',
   coldcoral: '黑暗冰冷的深處也有珊瑚林',
   seep: '海底滲出甲烷，細菌養活了一整群生物',
-  kelp: '高聳的巨藻像海底森林，光線從葉縫灑下',
+  kelp: '躲進巨藻，停下來等獵物靠近。衝刺或發光會暴露位置',
   meadow: '一大片海草原，海龜和海牛在這裡吃草',
   rocky: '岩縫裡躲著章魚、海鱔和龍蝦',
   sand: '平坦的沙地，花園鰻從沙裡探出頭',

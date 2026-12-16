@@ -230,6 +230,7 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
           store.hud.guard ||
           store.hud.haste ||
           store.hud.vigor ||
+          store.hud.kelpCover ||
           store.hud.glow
         "
         class="effects"
@@ -252,6 +253,9 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
           ><UiIcon name="bolt" :size="11" />加速
           <span class="num">{{ store.hud.haste }}</span></span
         >
+        <span v-if="store.hud.kelpCover" class="fx glow">{{
+          store.hud.kelpCover === 2 ? '藏身伏擊' : '巨藻遮蔽'
+        }}</span>
         <span v-if="store.hud.glow" class="fx glow"
           ><UiIcon name="sparkle" :size="11" />發光
           <span class="num">{{ store.hud.glow }}</span></span
