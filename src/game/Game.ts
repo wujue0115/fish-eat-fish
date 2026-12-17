@@ -1108,7 +1108,14 @@ export class Game {
       this.checkGrowth(focus)
       this.checkPerk(focus)
     }
-    this.renderer.render(this.world, focus, dt, this.acc / STEP, !this.active)
+    this.renderer.render(
+      this.world,
+      focus,
+      dt,
+      this.acc / STEP,
+      !this.active,
+      this.active ? this.unlocked : undefined,
+    )
 
     if (focus) this.updateAudio(focus, dt)
 
@@ -1637,9 +1644,10 @@ export class Game {
     }
     const range = sonarRange(me.size)
     const scale = (r - 4) / range
-    // 紅色是吃得下你的，其他都是白色；點的大小照體型（看得出比你大多少）。
+    // 未收錄的魚用青色，紅色警示優先。
     // 每隻魚只判斷一次，同色的點合成一條路徑一次畫完，危險的（紅）畫在最上層
     const white = new Path2D()
+    const unseen = new Path2D()
     const red = new Path2D()
     const r2 = range * range
     const maxDot = r * 0.3
@@ -1651,12 +1659,19 @@ export class Game {
       const x = r + dx * scale
       const y = r - dy * scale
       const rad = clamp(f.size * scale * 0.55, 1.3, maxDot)
-      const path = threatOf(f, me) === 'eats-you' ? red : white
+      const path =
+        threatOf(f, me) === 'eats-you'
+          ? red
+          : f.playerId === null && !this.unlocked.has(f.species)
+            ? unseen
+            : white
       path.moveTo(x + rad, y)
       path.arc(x, y, rad, 0, Math.PI * 2)
     }
     ctx.fillStyle = SONAR_WHITE
     ctx.fill(white)
+    ctx.fillStyle = '#24ffe1'
+    ctx.fill(unseen)
     ctx.fillStyle = SONAR_RED
     ctx.fill(red)
     // 道具：小小的彩色菱形

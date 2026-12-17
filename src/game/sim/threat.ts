@@ -8,8 +8,8 @@ import type { Fish } from './world'
  * 一隻生物對玩家來說是什麼：
  * - eats-you：會吃魚，而且大到吃得下你（紅）
  * - poison：有毒，碰到會被螫（紫）
- * - hunter：會吃魚，但現在吃不下你（黃）
- * - prey：比你小，吃得下（雷達上標綠色）
+ * - hunter：會吃魚，但現在吃不下你
+ * - prey：比你小，吃得下
  * - neutral：不吃魚、也吃不下
  */
 export type Threat = 'eats-you' | 'poison' | 'hunter' | 'prey' | 'neutral'

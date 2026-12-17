@@ -17,13 +17,10 @@ defineProps<{ isTouch: boolean }>()
         <p><b>紅圈大魚</b>捕獵時會靠近再加速追咬。休息時不會追你或吞掉你，但撞到牠仍會扣血。</p>
       </li>
       <li>
-        <span class="ico dots"><i class="r" /><i class="y" /><i class="p" /></span>
+        <span class="ico dots"><i class="r" /><i class="cyan" /><i class="p" /></span>
         <p>
-          魚身上有光圈要小心：<b class="red">紅</b> 吃得下你、<b class="yel">黃</b> 會吃魚、<b
-            class="pur"
-            >紫</b
-          >
-          有毒。
+          <b class="cyan">青色外框</b>表示圖鑑尚未收錄。<b class="red">紅色光圈</b
+          >表示牠吃得下你，<b class="pur">紫色光圈</b>表示有毒。
         </p>
       </li>
     </ol>
@@ -104,8 +101,8 @@ defineProps<{ isTouch: boolean }>()
 .dots .r {
   background: #ff3b3b;
 }
-.dots .y {
-  background: #ffc21a;
+.dots .cyan {
+  background: #24ffe1;
 }
 .dots .p {
   background: #b04dff;
@@ -113,8 +110,8 @@ defineProps<{ isTouch: boolean }>()
 b.red {
   color: #ff6b6b;
 }
-b.yel {
-  color: #ffc21a;
+b.cyan {
+  color: #24ffe1;
 }
 b.pur {
   color: var(--poison);

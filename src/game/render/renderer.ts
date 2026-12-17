@@ -43,6 +43,7 @@ const CAPACITY = 240
 const SIM_STEP = 1 / 60
 
 interface SpeciesMesh {
+  markUnseen(unseen: boolean): void
   mesh: THREE.InstancedMesh
   /** 畫進外框遮罩圖的剪影（共用幾何與 instanceMatrix）。 */
   mask: THREE.InstancedMesh
@@ -75,22 +76,12 @@ const BOOST_FOV = 5
 
 /** 危險標示的顏色。 */
 const WARN_POISON = new THREE.Color(0xb04dff)
-const WARN_HUNTER = new THREE.Color(0xffc21a)
+const UNSEEN = new THREE.Color(0x24ffe1)
 const WARN_EATS_YOU = new THREE.Color(0xff2a2a)
 
-/**
- * 光暈的顏色：只有會吃魚的掠食者分兩級（黃：會吃魚、紅：吃得下你），有毒的是紫色；
- * 一般的生物不發光。和雷達用同一套判斷（threatOf）。
- */
-function warningOf(f: Fish, me: Fish | undefined): THREE.Color | null {
+function warningOf(f: Fish, me: Fish | undefined) {
   const t = threatOf(f, me)
-  return t === 'eats-you'
-    ? WARN_EATS_YOU
-    : t === 'poison'
-      ? WARN_POISON
-      : t === 'hunter'
-        ? WARN_HUNTER
-        : null
+  return t === 'eats-you' ? WARN_EATS_YOU : t === 'poison' ? WARN_POISON : null
 }
 
 function createSpeciesMesh(
@@ -160,11 +151,11 @@ function createSpeciesMesh(
     : sp.glow > 0
       ? new THREE.Color(sp.fin).multiplyScalar(1.2)
       : new THREE.Color(sp.color).lerp(new THREE.Color(0x7fd8ff), 0.6).multiplyScalar(0.8)
-  const mask = new THREE.InstancedMesh(
-    geo,
-    fishMaskMaterial(u, isPlayer ? OUTLINE_PLAYER : OUTLINE_DARK, deepOutline, deform),
-    capacity,
-  )
+  // The shader keeps these colour references even across catalogue updates.
+  const normal = isPlayer ? OUTLINE_PLAYER : OUTLINE_DARK
+  const shallow = normal.clone(),
+    deep = deepOutline.clone()
+  const mask = new THREE.InstancedMesh(geo, fishMaskMaterial(u, shallow, deep, deform), capacity)
   mask.instanceMatrix = mesh.instanceMatrix
   mask.frustumCulled = false
   mask.count = 0
@@ -172,6 +163,10 @@ function createSpeciesMesh(
   return {
     mesh,
     mask,
+    markUnseen(unseen) {
+      shallow.copy(unseen ? UNSEEN : normal)
+      deep.copy(unseen ? UNSEEN : deepOutline)
+    },
     phase,
     capacity,
     count: 0,
@@ -215,7 +210,7 @@ export class GameRenderer {
   private readonly allMeshes: SpeciesMesh[] = []
   private readonly halos: THREE.InstancedMesh
   /**
-   * 危險標示的光暈：有毒的紫色、會攻擊的黃色（吃得下你時轉紅）。一般的生物沒有光暈。
+   * 紫色光暈代表有毒，紅色代表吃得下玩家。
    * 一般混色，淺海的亮背景上也看得出顏色。
    */
   private readonly lockHalos: THREE.InstancedMesh
@@ -430,6 +425,7 @@ export class GameRenderer {
     alpha = 1,
     /** 首頁時不畫玩家的魚，鏡頭仍跟著它，標題後面才不會有一條魚擋著。 */
     hideFocus = false,
+    unlocked?: ReadonlySet<number>,
   ): void {
     this.alpha = alpha
     this.uniforms.uTime.value += dt
@@ -455,7 +451,7 @@ export class GameRenderer {
       this.cave * 0.8,
       (1 - world.light) * 0.6,
     )
-    this.updateFish(world, dt, hideFocus ? focusFish : undefined, focusFish)
+    this.updateFish(world, dt, hideFocus ? focusFish : undefined, focusFish, unlocked)
     const [halfW, halfH] = this.updateCamera(dt)
     this.view.x = this.camLook.x
     this.view.y = this.camLook.y
@@ -522,7 +518,13 @@ export class GameRenderer {
     this.outline.render(this.renderer, this.scene, this.camera)
   }
 
-  private updateFish(world: World, dt: number, hidden?: Fish, me?: Fish): void {
+  private updateFish(
+    world: World,
+    dt: number,
+    hidden?: Fish,
+    me?: Fish,
+    unlocked?: ReadonlySet<number>,
+  ): void {
     for (const sm of this.allMeshes) sm.count = 0
     const time = this.uniforms.uTime.value
     const deep = this.uniforms.uDeep.value
@@ -541,6 +543,7 @@ export class GameRenderer {
       const sm = ball ?? (mine ? this.playerMeshFor(f.species) : this.meshFor(f.species))
       if (!sm || sm.count >= sm.capacity) continue
       const i = sm.count++
+      if (i === 0 && !mine) sm.markUnseen(!!unlocked && !unlocked.has(f.species))
       const style = poseOf(SPECIES[f.species]!)
 
       const pose = f.pose ?? initialPose(f, style)
@@ -563,7 +566,7 @@ export class GameRenderer {
       this.m.setPosition(x, y, 0)
       sm.mesh.setMatrixAt(i, this.m)
 
-      // 危險的生物帶一圈光：有毒紫色、會攻擊黃色，吃得下你的轉紅並閃得更快
+      // 危險光暈獨立於圖鑑外框，紅色閃得更快。
       const warn = f.playerId === null ? warningOf(f, me) : null
       if (warn && lockN < HALO_CAP) {
         const pulse = 0.85 + 0.15 * Math.sin(time * (warn === WARN_EATS_YOU ? 7 : 3) + f.id)
