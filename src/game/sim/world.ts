@@ -982,6 +982,7 @@ export class World {
     f.vx = f.vy = 0
     f.shield = Math.max(f.shield, 3)
     this.fitSavedPosition(f)
+    if (!home) this.seedAncientPopulation(f)
     this.trail.survey(f)
     return true
   }
@@ -995,7 +996,7 @@ export class World {
       ? this.procession.members
       : undefined
   }
-  private ancientEvent(f: Fish) {
+  private ancientEvent(f: Fish, entry: number) {
     if (this.procession && this.time >= this.procession.until) this.procession = undefined
     if (this.time < this.nextProcession || !this.config.targetPopulation) return
     // Guide a resident across the shelf without spawning a second filter feeder.
@@ -1006,7 +1007,7 @@ export class World {
         this.fish.find((g) => g.playerId === null && g.alive && g.species === this.leedsId) ??
         this.spawnWild(
           this.leedsId,
-          f.x - dir * 56,
+          f.x - dir * entry,
           -depth,
           sizeAt(SPECIES[this.leedsId]!, 0.62),
           dir,
@@ -1015,16 +1016,20 @@ export class World {
         this.nextProcession = this.time + 4
         return
       }
+      const duration = Math.max(
+        40,
+        Math.abs(giant.x - f.x) / (SPECIES[giant.species]!.speed * 0.52) + 10,
+      )
       this.procession = {
         kind: 'passage',
         origin: 2,
         members: [giant],
         depth,
         direction: giant.x > f.x ? -1 : 1,
-        until: this.time + 40,
+        until: this.time + duration,
       }
       this.events.push({ type: 'ancientEvent', kind: 'passage', species: giant.species, depth })
-      this.nextProcession = this.time + 45
+      this.nextProcession = this.time + duration + 5
       return
     }
     const hunt = this.huntNext && this.survey.region >= 2
@@ -1047,14 +1052,16 @@ export class World {
       return
     }
     const depth = clamp(-f.y, 18, 30)
+    // Account for travel from the radar edge before the encounter timer expires.
+    const duration = (hunt ? 10 : 20) + Math.max(0, entry - 56) / (sp.speed * 0.52)
     const members: Fish[] = []
     for (let i = 0; i < (hunt ? 2 : 3); i++) {
       const dir = hunt && i === 1 ? -direction : direction
-      const x = f.x - dir * (hunt ? 56 : 42 + i * 14)
+      const x = f.x - dir * (entry + (hunt ? 0 : i * 14))
       const y = -depth + (hunt ? i * 12 - 6 : (i - 1) * 9)
       const g = this.spawnWild(species, x, y, sizeAt(sp, 0.62), dir)
       if (g) {
-        g.restTime = hunt ? 0 : 20
+        g.restTime = hunt ? 0 : duration
         members.push(g)
       }
     }
@@ -1071,18 +1078,21 @@ export class World {
       kind,
       direction,
       depth,
-      until: this.time + (hunt ? 10 : 20),
+      until: this.time + duration,
     }
     this.events.push({ type: 'ancientEvent', kind, species, depth: Math.round(depth) })
-    this.nextProcession = this.time + (hunt ? 60 : 35)
+    this.nextProcession =
+      this.time +
+      (hunt ? Math.max(duration, 60) : this.challengeBank === 1 ? Math.max(duration, 35) : 35)
     this.huntNext = !hunt && this.survey.region >= 2
   }
   private ancientPopulation(f: Fish) {
     const area = regionAt(f.x)
     this.survey.region = area
+    const [inner, outer, despawn] = this.populationRadii(f.size)
+    const entry = inner + 2
     for (const g of this.fish) {
-      if (g.playerId === null && (Math.abs(g.x - f.x) > 96 || Math.abs(g.y - f.y) > 145))
-        g.alive = false
+      if (g.playerId === null && (g.x - f.x) ** 2 + (g.y - f.y) ** 2 > despawn ** 2) g.alive = false
     }
     this.removeDead()
     const bank =
@@ -1098,12 +1108,32 @@ export class World {
         this.nextProcession = Math.min(this.nextProcession, Math.max(until, this.time + 5))
       }
     }
-    if (area !== 0 && f.y >= -85) this.ancientEvent(f)
+    if (area !== 0 && f.y >= -85) this.ancientEvent(f, entry)
     else if (this.procession && this.time >= this.procession.until) this.procession = undefined
+    this.fillAncientBand(f, entry, outer, 5)
+  }
+  // Seed nearby residents only before the first rendered frame, as in the modern sea.
+  seedAncientPopulation(f: Fish) {
+    if (!this.trail.passage) return
+    this.survey.region = regionAt(f.x)
+    this.fillAncientBand(f, f.size + 4, screenHalfWidth(f.size) * 1.8, 30)
+    this.rebuildGrid()
+  }
+  private fillAncientBand(f: Fish, entry: number, outer: number, budget: number) {
+    const area = this.survey.region
+    const inBand = (x: number, y: number) => {
+      const d2 = (x - f.x) ** 2 + (y - f.y) ** 2
+      return d2 >= entry ** 2 && d2 <= outer ** 2
+    }
     const limit = Math.min(this.config.targetPopulation, area >= 2 ? 12 : 20)
-    for (let i = 0; i < 5 && this.fish.length <= limit; i++) {
+    for (let i = 0; i < budget && this.fish.length <= limit; i++) {
       // Choose the roster at the actual spawn point. A boundary can host both rosters.
-      const x = f.x + (this.rng() * 2 - 1) * 72
+      const side = Math.abs(f.vx) > 1 ? Math.sign(f.vx) : this.rng() < 0.5 ? -1 : 1
+      const radius = entry + this.rng() * Math.max(0, outer - entry)
+      // Below the lip, enter down the shaft when the lateral band is solid rock.
+      let x = f.x + side * radius
+      const vertical = f.y < -radius && waterSpan(x, 0, span)[0] > f.y + 68
+      if (vertical) x = f.x + side * this.rng() * screenHalfWidth(f.size)
       const origin = regionAt(x)
       const ids = indices[origin]!
       const hasGiant =
@@ -1121,30 +1151,25 @@ export class World {
         (sp.key === 'leedsichthys' || sp.key === 'archelon' || sp.key === 'xiphactinus')
       )
         continue
-      const apex = origin >= 2 && id === ids[2]
       const floor = waterSpan(x, 0, span)[0]
-      const low = Math.max(floor + 4, f.y - 68)
-      const high = Math.min(-5, f.y + 68)
+      const low = Math.max(floor + 4, vertical ? f.y + radius : f.y - 68)
+      const high = Math.min(-5, vertical ? low + 8 : f.y + 68)
       if (low >= high) continue
       const y = sp.bottom
         ? floor + 1
         : sp.key === 'opabinia' || sp.key === 'waptia' || sp.key === 'hurdia'
           ? floor + 2 + this.rng() * 6
           : low + this.rng() * (high - low)
-      const clearance = Math.max(
-        f.size * 0.8 + sp.maxSize * 0.65,
-        apex ? 42 : origin >= 2 ? 20 : 12,
-      )
-      if (Math.hypot(x - f.x, y - f.y) <= clearance) continue
+      if (!inBand(x, y) || Math.hypot(x - f.x, y - f.y) < f.size + sp.maxSize) continue
       const dir = x > f.x ? -1 : 1
       const leader = this.spawnWild(id, x, y, sizeAt(sp, this.rng()), dir)
       if (!leader || !sp.school) continue
       // Stagger the followers within schooling range. Charge them to both spawn budgets.
       const gap = Math.max(0.55, sp.maxSize * 1.25)
-      for (let k = 1; k <= 2 && this.fish.length <= limit && i < 4; k++) {
+      for (let k = 1; k <= 2 && this.fish.length <= limit && i + 1 < budget; k++) {
         const px = x - dir * k * gap,
           py = y + (k === 1 ? 1 : -1) * gap * 0.52
-        if (regionAt(px) !== origin || Math.hypot(px - f.x, py - f.y) <= clearance) continue
+        if (regionAt(px) !== origin || !inBand(px, py)) continue
         if (this.spawnWild(id, px, py, sizeAt(sp, this.rng()), dir)) i++
       }
     }
@@ -2016,19 +2041,21 @@ export class World {
     const slot = formation ? formation.members.indexOf(f) : -1
     // A hunting pair converges from opposite sides, retaining normal shields,
     // cover, pursuit speed limits and mouth contact checks.
+    let approaching = false
     if (formation && slot >= 0 && formation.kind === 'hunt' && canHunt) {
       const focus = this.wonderAnchor()?.fish
       if (focus && canEat(f, focus)) {
         const d = Math.hypot(focus.x - f.x, focus.y - f.y)
-        if (d < 90 && !screened(f, focus, d)) {
+        if (d >= 90) approaching = true
+        else if (!screened(f, focus, d)) {
           stalk = null
           prey = focus
           preyD = d
         }
       }
     }
-    if (formation && slot >= 0 && formation.kind !== 'hunt' && !fleeing) {
-      dirX = formation.direction
+    if (formation && slot >= 0 && (formation.kind !== 'hunt' || approaching) && !fleeing) {
+      dirX = approaching && slot === 1 ? -formation.direction : formation.direction
       dirY = clamp(
         (-formation.depth + (formation.kind === 'passage' ? 0 : (slot - 1) * 9) - f.y) * 0.13,
         -0.6,

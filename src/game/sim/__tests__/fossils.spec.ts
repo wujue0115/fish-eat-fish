@@ -1,7 +1,7 @@
 import { indices } from '../ancientSurvey'
 import { regionAt, legacyOffsets, regionWidth } from '../lostSea'
 import { afterEach, expect, it, vi } from 'vitest'
-import { World, canEat } from '../world'
+import { World, canEat, spawnRange } from '../world'
 import { getMapSeed, setMapSeed, seabedY } from '../terrain'
 import { FossilTrail } from '../fossils'
 import { SPECIES } from '../species'
@@ -44,6 +44,7 @@ it.each([0, 37, 456789])(
     f.size = 14
     expect(w.crossRift(f, true)).toBe(true)
     expect(getMapSeed()).toBeLessThan(0)
+    expect(w.fish.length).toBeGreaterThan(1)
     expect(w.crossRift(f, true)).toBe(false)
     for (let i = 0; i < 40; i++) w.step(0.016)
     expect(w.fish.length).toBeGreaterThan(1)
@@ -183,10 +184,13 @@ it.each([2, 3])('stages a migration and a coordinated hunt in age %i', (stage) =
     expect.objectContaining({ type: 'ancientEvent', kind: 'migration' }),
   )
   expect(w.fish.filter((g) => g.species === w.survey.ids[1]).length).toBeGreaterThanOrEqual(3)
+  for (const g of w.migrants!) expect(Math.abs(g.x - f.x)).toBeGreaterThan(spawnRange(f.size))
+  const existing = new Set(w.fish)
   w.time = 51
   const events = Array.from({ length: 20 }, () => w.step(0.016)).flat()
   expect(events).toContainEqual(expect.objectContaining({ type: 'ancientEvent', kind: 'hunt' }))
-  const predators = w.fish.filter((g) => g.species === w.survey.ids[2])
+  const predators = w.fish.filter((g) => !existing.has(g) && g.species === w.survey.ids[2])
+  for (const g of predators) expect(Math.abs(g.x - f.x)).toBeGreaterThan(spawnRange(f.size))
   expect(predators.some((g) => g.x < f.x && canEat(g, f))).toBe(true)
   expect(predators.some((g) => g.x > f.x && canEat(g, f))).toBe(true)
   expect(w.fish.every((g) => g === f || w.survey.ids.includes(g.species))).toBe(true)
@@ -342,4 +346,55 @@ it.each([0, 1, 2, 3])('seeds local prey schools in bank %i within population lim
   }
   expect(seen).toEqual(new Set(keys))
   expect(school).toBe(true)
+})
+
+it.each([0, 1, 2, 3])(
+  'keeps Lost Sea schools and replacements outside radar in bank %i',
+  (area) => {
+    for (const size of [14, 24]) {
+      const w = new World(19),
+        f = w.addPlayer('p')
+      w.restorePassage({ seed: 38, x: 0, y: -8 })
+      f.x = f.px = legacyOffsets[area]!
+      f.y = f.py = -24
+      f.size = size
+      f.shield = 100
+      const [inner, outer, despawn] = w.populationRadii(size)
+      const nearby = w.spawnFish(indices[area]![0]!, f.x + 110, f.y)
+      const far = w.spawnFish(indices[area]![0]!, f.x + despawn + 20, f.y)
+      let spawned = 0
+      for (let i = 0; i < 120; i++) {
+        if (i === 60) for (const g of w.fish) if (g !== f && g !== nearby) g.alive = false
+        const before = new Set(w.fish)
+        w.step(1 / 60)
+        for (const g of w.fish)
+          if (!before.has(g)) {
+            const d = Math.hypot(g.x - f.x, g.y - f.y)
+            expect(d).toBeGreaterThan(inner)
+            expect(d).toBeLessThanOrEqual(outer)
+            spawned++
+          }
+        if (i === 0) {
+          expect(nearby.alive).toBe(true)
+          expect(far.alive).toBe(false)
+        }
+        if (i === 59) {
+          expect(spawned).toBeGreaterThan(0)
+          spawned = 0
+        }
+      }
+      expect(spawned).toBeGreaterThan(0)
+    }
+  },
+)
+it('populates a deep canyon from above when both sides are blocked', () => {
+  const w = new World(19),
+    f = w.addPlayer('p')
+  w.restorePassage({ seed: 38, x: 0, y: -8 })
+  f.x = f.px = -800
+  f.y = f.py = -800
+  f.size = 14
+  w.step(0.016)
+  expect(w.fish.length).toBeGreaterThan(1)
+  for (const g of w.fish) if (g !== f) expect(g.y - f.y).toBeGreaterThan(spawnRange(f.size))
 })

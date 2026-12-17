@@ -1,5 +1,5 @@
 import { surveyRoutes } from './sim/ancientSurvey'
-import { regionAt, legacyOffsets, regions } from './sim/lostSea'
+import { legacyOffsets, regions } from './sim/lostSea'
 import { fossils, type Passage } from './sim/fossils'
 import { coverLevel } from './sim/kelp'
 import { bonusSize, habitatFactor } from './sim/growth'
@@ -693,10 +693,10 @@ export class Game {
     for (const k of save.legends ?? []) this.world.legendsMet.add(k)
     const f = this.world.respawnPlayer(LOCAL_ID, loadout.form, this.mods(loadout.form, this.perks))
     f.x = f.px = save.x + legacyShift
-    if (this.world.trail.passage) this.world.survey.region = regionAt(f.x)
     f.y = f.py = save.y
     f.size = save.size
     this.world.fitSavedPosition(f)
+    if (this.world.trail.passage) this.world.seedAncientPopulation(f)
     f.hp = Math.max(0.2, save.hp)
     f.shield = SPAWN_SHIELD
     const ps = this.world.players.get(LOCAL_ID)
