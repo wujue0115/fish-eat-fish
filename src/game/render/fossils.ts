@@ -117,8 +117,8 @@ export class FossilView {
       sprite.material.rotation = s.angle
       sprite.visible = true
       const gate = s.kind < 0
-      const size = gate ? 16 + 0.45 * Math.sin(time * 2) : 2.9
-      const h = gate ? 0 : 1.14
+      const size = gate ? 16 + 0.45 * Math.sin(time * 2) : 2.9 * (s.scale ?? 1)
+      const h = gate ? 0 : 1.14 * (s.scale ?? 1)
       sprite.position.set(
         s.x - h * Math.sin(s.angle),
         s.y + h * Math.cos(s.angle),

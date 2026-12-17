@@ -7,6 +7,7 @@ import {
   wreckEdges,
   wreckS,
   wreckChest,
+  WRECK_CHEST_SCALE,
   wreckKeel,
   wrecksIn,
   wreckX,
@@ -289,7 +290,12 @@ export class Wrecks {
       mesh = new THREE.Mesh(hull, this.mat),
       chest = buildChest(w.kind)
     const c = wreckChest(w)
-    chest.group.position.set(wreckS(w, c.x), c.y - wreckKeel(w, c.x) - 0.6, -1.4)
+    chest.group.scale.setScalar(WRECK_CHEST_SCALE)
+    chest.group.position.set(
+      wreckS(w, c.x),
+      c.y - wreckKeel(w, c.x) - 0.6 * WRECK_CHEST_SCALE,
+      -1.4,
+    )
     mask.layers.set(SOLID_LAYER)
     group.add(mesh, mask, chest.group)
     const dir = w.bowRight ? 1 : -1

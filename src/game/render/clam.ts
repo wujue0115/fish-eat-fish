@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { SOLID_LAYER } from './outlinePass'
-import { clamsIn, type Clam } from '../sim/clams'
+import { clamSize, clamsIn, type Clam } from '../sim/clams'
 import { lerp } from '../sim/math'
 import { haloTexture, softGradient } from './style'
 
@@ -150,7 +150,7 @@ export class Clams {
   }
 
   private build(c: Clam): void {
-    const size = 0.7 + c.look * 0.35
+    const size = clamSize(c)
     const kind = Math.floor(c.look * 97) % 4
     const shellMat = this.shellMats[kind]!
     const group = new THREE.Group()

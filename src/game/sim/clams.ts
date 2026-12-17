@@ -1,4 +1,4 @@
-import { floorFit } from './placement'
+import { floorFit, grounded } from './placement'
 import { systemsIn, type CaveSystem } from './geo'
 import {
   ancientSea,
@@ -32,7 +32,9 @@ export interface Clam {
 
 export const CLAM_CELL = 260
 /** 撞開要多近（殼的半徑，公尺）。 */
-export const CLAM_RADIUS = 0.75
+export function clamSize(c: Clam) {
+  return Math.min((0.7 + c.look * 0.35) * 1.6, grounded(c, 0, 1, 2, 1).max)
+}
 /** 出生點附近不放：一開局就有珍珠太容易了。 */
 const SPAWN_CLEAR = 300
 
@@ -130,5 +132,6 @@ export function clamsIn(x0: number, x1: number): Clam[] {
 
 /** 撞的那一點：殼的中心，在海床上面一點。 */
 export function clamCenter(c: Clam): { x: number; y: number } {
-  return { x: c.x, y: c.y + c.lift + 0.45 }
+  const h = (0.4 * clamSize(c)) / Math.hypot(1, c.slope)
+  return { x: c.x - h * c.slope, y: c.y + c.lift + h }
 }

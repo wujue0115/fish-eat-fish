@@ -60,7 +60,7 @@ const OUTLINE_DARK = new THREE.Color(0x0c1828)
 const OUTLINE_PLAYER = new THREE.Color(0xfff1c2)
 const HALO_CAP = 400
 /** 一般與永久道具共用的顯示倍率，不影響拾取範圍。 */
-const PICKUP_VISUAL_SCALE = 0.65
+const PICKUP_VISUAL_SCALE = 0.49
 /** 鏡頭的拉近比例：小於 1 時畫面上的魚比較大。 */
 const ZOOM = 0.62
 /** 直立的手機螢幕比較窄，再拉近一點，魚才不會小到要瞇著眼睛看。 */
@@ -519,7 +519,7 @@ export class GameRenderer {
       world.trail.passage ? [] : relicsIn(this.view.x - halfW * 1.6, this.view.x + halfW * 1.6),
       world.relicsTaken,
       this.uniforms.uTime.value,
-      landmarkScale(this.lastFocus.size),
+      landmarkScale(this.lastFocus.size) * 1.4,
     )
     const subject = world.survey.subject
     this.fossils.marker(subject?.alive ? subject : undefined, world.survey.progress, world.time)

@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { hoardsIn, type Hoard } from '../sim/hoards'
+import { HOARD_SCALE, hoardsIn, type Hoard } from '../sim/hoards'
 import { buildChest, type ChestView } from './chest'
 import { softGradient } from './style'
 
@@ -70,7 +70,7 @@ export class Hoards {
     const plinth = new THREE.Mesh(this.plinthGeo, this.plinthMat)
     const chest = buildChest('galleon')
     chest.group.position.y = PLINTH_H
-    chest.group.scale.setScalar(0.85)
+    chest.group.scale.setScalar(HOARD_SCALE)
     group.add(plinth, chest.group)
     group.rotation.z = Math.atan(h.slope)
     group.position.set(h.x, h.y + h.lift, HOARD_Z)

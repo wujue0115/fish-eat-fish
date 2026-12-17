@@ -44,7 +44,7 @@ const deposits: Partial<Record<Biome, number[]>> = {
   bluehole: [1, 5],
   seep: [4, 6],
 }
-export type Site = { x: number; y: number; kind: number; angle: number }
+export type Site = { scale?: number; x: number; y: number; kind: number; angle: number }
 export type Passage = { stage?: number; devonian?: boolean; seed: number; x: number; y: number }
 const storageKey = 'fish-eat-fish:fossils-v1'
 export class FossilTrail {
@@ -171,9 +171,16 @@ export class FossilTrail {
       const choices = deposits[cave ? caveBiomeAt(x, y + 2) : biome]
       if (!choices || y > -10) continue
       const kind = choices[Math.floor(hash2(k, 2, this.seed) * choices.length)]!
-      const fit = floorFit(x, y, 1.2, 2.5)
+      const larger = floorFit(x, y, 1.8, 3.75)
+      const fit = larger ?? floorFit(x, y, 1.2, 2.5)
       if (!fit || !fitsWater(x, y + 5, 4, 2.5)) continue
-      this.sites.push({ x, y: y + fit.lift, kind, angle: Math.atan(fit.slope) })
+      this.sites.push({
+        scale: larger ? 1.5 : 1,
+        x,
+        y: y + fit.lift,
+        kind,
+        angle: Math.atan(fit.slope),
+      })
     }
   }
   hint(f: Fish, locate = false) {

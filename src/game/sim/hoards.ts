@@ -30,7 +30,12 @@ export interface Hoard {
 
 const CHANCE = 0.5
 /** 碰到要多近。 */
-export const HOARD_RADIUS = 1
+export const HOARD_SCALE = 1.25
+export const HOARD_RADIUS = 0.85 * HOARD_SCALE
+export function hoardCenter(h: Hoard) {
+  const y = (0.45 + 0.6 * HOARD_SCALE) / Math.hypot(1, h.slope)
+  return { x: h.x - h.slope * y, y: h.y + h.lift + y }
+}
 
 const cache = new Map<number, Hoard | null>()
 let cacheSeed = Number.NaN

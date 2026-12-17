@@ -6,7 +6,7 @@ import { AncientSurvey, ancientIds, indices } from './ancientSurvey'
 import { bodySpan } from './terrainContact'
 import { shelterAt } from './habitats'
 import { inKelp, screened } from './kelp'
-import { fitsWater, floorFit, whaleLanding } from './placement'
+import { grounded, fitsWater, floorFit, whaleLanding } from './placement'
 import type { Procession, ProcessionKind } from './ancientChallenges'
 import { bonusSize, growSize, habitatFactor, huntFactor, nutrientSize } from './growth'
 export { growSize } from './growth'
@@ -31,8 +31,8 @@ import { clamp, hash2, lerp, mulberry32, smoothstep } from './math'
 import { hasTrait, PACE, PLAYER_SPECIES, sizeAt, SPECIES, type Species } from './species'
 import { SpatialHash } from './spatialHash'
 import { ESCAPES } from './escape'
-import { clamCenter, clamsIn, CLAM_RADIUS } from './clams'
-import { hoardsIn, HOARD_RADIUS } from './hoards'
+import { clamCenter, clamsIn, clamSize } from './clams'
+import { hoardsIn, HOARD_RADIUS, hoardCenter } from './hoards'
 import { HYPOXIA_DAMAGE, HYPOXIA_KILLER, oxygenRate, SPRING_RADIUS, springsIn } from './oxygen'
 import {
   GLOW_TIME,
@@ -59,6 +59,7 @@ import {
   SPAWN_POINT,
   waterSpan,
   wreckChest,
+  WRECK_CHEST_SCALE,
   wrecksIn,
   type WreckKind,
 } from './terrain'
@@ -2475,7 +2476,11 @@ export class World {
       const rr = f.size * 1.5 + 2 * L
       for (const relic of relicsIn(f.x - rr, f.x + rr)) {
         if (this.relicsTaken.has(relic.id)) continue
-        if (!touchesBody(f, relic.x, relic.y - 1.2 + 1.2 * L, 0.9 * L)) continue
+        const site = grounded(relic, 1.2, 0.8, 2.4, 1)
+        const size = Math.min(site.max, L * 1.4)
+        const h = (1.2 * size) / Math.hypot(1, site.slope)
+        if (!touchesBody(f, relic.x - site.slope * h, relic.y - 1.2 + site.lift + h, 0.9 * size))
+          continue
         this.relicsTaken.add(relic.id)
         events.push({
           type: 'relic',
@@ -2507,7 +2512,7 @@ export class World {
       for (const w of wrecksIn(f.x - rr, f.x + rr)) {
         if (this.chestsTaken.has(w.seed)) continue
         const c = wreckChest(w)
-        if (!touchesBody(f, c.x, c.y, 0.85)) continue
+        if (!touchesBody(f, c.x, c.y, 0.85 * WRECK_CHEST_SCALE)) continue
         if (!this.crackOpen(f, this.chestsOpen, w.seed, 'chest', c.x, c.y, events)) continue
         this.chestsTaken.add(w.seed)
         ps.score += 300
@@ -2525,8 +2530,9 @@ export class World {
       // 洞窟深處的寶藏：一樣先撞開，再游過去拿
       for (const h of hoardsIn(f.x - rr, f.x + rr)) {
         if (this.hoardsTaken.has(h.id)) continue
-        if (!touchesBody(f, h.x, h.y + 0.6, HOARD_RADIUS)) continue
-        if (!this.crackOpen(f, this.hoardsOpen, h.id, 'hoard', h.x, h.y + 0.6, events)) continue
+        const center = hoardCenter(h)
+        if (!touchesBody(f, center.x, center.y, HOARD_RADIUS)) continue
+        if (!this.crackOpen(f, this.hoardsOpen, h.id, 'hoard', center.x, center.y, events)) continue
         this.hoardsTaken.add(h.id)
         ps.score += 500
         this.scatterItems('glowalgae', 1, h.x, h.y + 1, 1)
@@ -2543,7 +2549,7 @@ export class World {
       for (const clam of clamsIn(f.x - rr, f.x + rr)) {
         if (this.clamsTaken.has(clam.id)) continue
         const c = clamCenter(clam)
-        if (!touchesBody(f, c.x, c.y, CLAM_RADIUS)) continue
+        if (!touchesBody(f, c.x, c.y, 0.8 * clamSize(clam))) continue
         if (!this.clamsOpen.has(clam.id) && !f.boosting) continue
         if (!this.crackOpen(f, this.clamsOpen, clam.id, 'clam', c.x, c.y, events)) continue
         this.clamsTaken.add(clam.id)
