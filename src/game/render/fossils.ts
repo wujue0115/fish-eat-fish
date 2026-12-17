@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import type { FossilTrail, Site } from '../sim/fossils'
 import type { Fish } from '../sim/world'
 
-// Bake each mark once. The rift uses the same plane with a slow pulse.
+// Bake each mark once. Current chevrons point along the shaft.
 function mark(kind: number) {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 256
@@ -20,11 +20,13 @@ function mark(kind: number) {
   if (gate) {
     c.shadowBlur = 12
     c.shadowColor = '#55ffe6'
-    for (let i = 0; i < 9; i++) {
+    c.strokeStyle = '#99ffec'
+    c.lineWidth = 6
+    for (const y of [-42, 0, 42]) {
       c.beginPath()
-      c.ellipse(0, 0, 29 + i * 3, 84 + i * 3, (i - 4) * 0.04, i * 2, i * 2 + 4)
-      c.strokeStyle = i % 2 ? '#b2fff5' : '#6fafff'
-      c.lineWidth = (i % 3) + 1
+      c.moveTo(-32, y - 10)
+      c.lineTo(0, y + 10)
+      c.lineTo(32, y - 10)
       c.stroke()
     }
     for (let i = 0; i < 48; i++) {
@@ -95,7 +97,7 @@ export class FossilView {
     this.ring.scale.setScalar(Math.max(1.25, f.size * 0.85) + 0.06 * Math.sin(time * 4))
     this.progressRing!.geometry.setDrawRange(0, Math.floor(progress * 64) * 6)
   }
-  update(t: FossilTrail, f: Fish | undefined, time: number, range: number) {
+  update(t: FossilTrail, f: Fish | undefined, time: number, range: number, returning = false) {
     let count = 0
     const show = (s: Site) => {
       if (!f || Math.abs(s.x - f.x) > range + 10 || Math.abs(s.y - f.y) > range * 4 + 15) return
@@ -125,7 +127,35 @@ export class FossilView {
       sprite.scale.setScalar(size)
     }
     if (f && f.size >= 8) for (const s of t.sites) if (!t.found.has(s.kind)) show(s)
-    if (t.gate && f && (f.size >= 12 || t.passage)) show(t.gate)
+    if (t.gate && f && (f.size >= 12 || t.passage)) {
+      const up = t.passage
+        ? (returning && f.y <= t.gate.y) || f.vy > 0
+        : f.vy > 0 || !t.canEnter(f.size)
+      const gate = t.gate
+      if (t.passage && Math.abs(f.x - gate.x) < 200) {
+        for (const side of [-1, 1]) {
+          for (let y = -510; y <= -60; y += 50) {
+            if (Math.abs(y - f.y) < range * 4 + 15)
+              show({ ...gate, x: gate.x + side * 130, y, angle: returning ? 0 : Math.PI })
+          }
+        }
+      }
+      if (t.passage && f.y < -430) {
+        for (const side of [-1, 1]) {
+          for (const offset of [32, 75, 110, 130]) {
+            const angle =
+              (offset === 130 ? Math.PI : (side * Math.PI) / 2) + (returning ? Math.PI : 0)
+            show({ ...gate, x: gate.x + side * offset, y: -560, angle })
+          }
+        }
+      }
+      const first = Math.max(t.passage ? -3 : 0, Math.ceil((f.y - range * 4 - 15 - gate.y) / 50))
+      const last = Math.min(t.passage ? 1 : 68, Math.floor((f.y + range * 4 + 15 - gate.y) / 50))
+      for (let i = first; i <= last; i++) {
+        const y = gate.y + i * 50
+        show({ ...gate, y, angle: up ? Math.PI : 0 })
+      }
+    }
     for (let i = count; i < this.pool.length; i++) this.pool[i]!.visible = false
   }
   dispose() {

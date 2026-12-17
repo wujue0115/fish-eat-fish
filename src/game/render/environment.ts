@@ -1,3 +1,4 @@
+import { faultAt, FAULT_DEPTH, SHAFT_X, SHAFT_DEPTH } from '../sim/fault'
 import { fossilGeometry, lostGarden } from './lostGardens'
 import { regionBlend, regionWidth } from '../sim/lostSea'
 import { PropKind } from './propKind'
@@ -255,6 +256,7 @@ const ROCK_DEPTH = 1.45
 const ROCK_GAP = 1
 
 const weatherTmp = new THREE.Color()
+const FAULT_WATER = new THREE.Color(0x040e21)
 const FLASH_WATER = new THREE.Color(0xb8d4ff)
 
 interface LostProp {
@@ -2157,6 +2159,14 @@ export class Environment {
     weatherTmp.setRGB(lum * 0.55, lum * 0.68, lum * 0.8)
     this.fogColor.lerp(weatherTmp, gloom * 0.45)
     this.fogColor.lerp(FLASH_WATER, flash * (1 - smoothstep(0, 80, depth)) * (1 - cave) * 0.35)
+    const faultDistance = Math.abs(focus.x - (ancientSea() ? SHAFT_X : faultAt(focus.x)))
+    if (faultDistance < 145) {
+      const level = depth - (ancientSea() ? SHAFT_DEPTH : FAULT_DEPTH)
+      this.fogColor.lerp(
+        FAULT_WATER,
+        (1 - smoothstep(60, 145, faultDistance)) * smoothstep(-160, -45, level),
+      )
+    }
     const fog = this.scene.fog as THREE.Fog
     fog.color.copy(this.fogColor)
     fog.near = dist * lerp(0.85, 0.9, cave)

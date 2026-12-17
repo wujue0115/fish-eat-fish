@@ -1,3 +1,4 @@
+import { faultAt, FAULT_DEPTH, SHAFT_X, SHAFT_DEPTH } from './sim/fault'
 import { surveyRoutes } from './sim/ancientSurvey'
 import { legacyOffsets, regions } from './sim/lostSea'
 import { fossils, type Passage } from './sim/fossils'
@@ -92,6 +93,7 @@ export interface HudState {
   growthRate: number
   recentGain: number
   journal?: string
+  localDepth?: number
   surveyJournal?: string
   fossilJournal?: string
   guide?: string
@@ -182,6 +184,7 @@ export interface MapRelic {
 
 /** 探索地圖需要的資料。 */
 export interface MapData {
+  fault?: { x: number; y: number; confirmed: boolean }
   lostRegions?: number[]
   /** 探索過的格子（水平、深度都是 EXPLORE_CELL 公尺一格，見 explore.ts 的 cellKey）。 */
   explored: ReadonlySet<number>
@@ -872,11 +875,21 @@ export class Game {
   mapData(): MapData {
     const f = this.lastFish
     return {
+      fault:
+        f && !this.world.trail.passage && (f.size >= 12 || this.world.trail.found.size >= 3)
+          ? {
+              x: faultAt(f.x),
+              y: -FAULT_DEPTH,
+              confirmed: f.size >= 12 && this.world.trail.found.size >= 5,
+            }
+          : undefined,
       lostRegions: this.world.trail.passage ? [...this.world.survey.visited] : undefined,
       explored: this.currentExplored,
       cell: EXPLORE_CELL,
       player: { x: f?.x ?? SPAWN_POINT.x, y: f?.y ?? SPAWN_POINT.y },
-      home: this.world.trail.passage ? { x: 0, y: -24 } : { x: SPAWN_POINT.x, y: SPAWN_POINT.y },
+      home: this.world.trail.passage
+        ? { x: SHAFT_X, y: -SHAFT_DEPTH }
+        : { x: SPAWN_POINT.x, y: SPAWN_POINT.y },
       relics: this.world.trail.passage ? [] : [...this.relicsSeen.values()],
       wonders: this.world.trail.passage ? [] : this.wonders,
     }
@@ -1095,11 +1108,13 @@ export class Game {
           if (!trail.save()) this.hooks.onTip?.('無法儲存化石進度，請檢查瀏覽器儲存空間')
           this.saveNow()
         }
-        if (this.world.crossRift(focus, !!this.inputs.get(LOCAL_ID)?.boost)) {
-          this.renderer.resetWorld()
+        const oldX = focus.x,
+          oldY = focus.y
+        if (this.world.crossFault(focus)) {
+          this.renderer.followFault(focus.x - oldX, focus.y - oldY)
           this.resetJourney()
           this.sfx.unlock()
-          this.hooks.onNotice?.(trail.passage ? '穿越裂谷 · 失落之海' : '已返回現代海域')
+          this.hooks.onNotice?.(trail.passage ? '穿越遠古斷層 · 失落之海' : '已返回現代海域')
           if (!trail.save()) this.hooks.onTip?.('無法儲存化石進度，請檢查瀏覽器儲存空間')
           this.saveNow()
         }
@@ -1415,7 +1430,10 @@ export class Game {
     const [, hi] = waterSpan(me.x, me.y, this.span)
     const dark = hi < 0 ? caveDarkness(me.x, me.y) : 0
     const biome = biomeHere(me.x, me.y)
-    this.sfx.music.setMood(moodFor(biome, -me.y, dark))
+    const shaft = this.world.trail.passage
+      ? Math.abs(me.x - SHAFT_X) < 155 && me.y < -340
+      : Math.abs(me.x - faultAt(me.x)) < 90 && me.y < -3300
+    this.sfx.music.setMood(shaft ? 'depths' : moodFor(biome, -me.y, dark))
     if (!this.active) {
       this.lastSize = me.size
       return
@@ -1513,6 +1531,7 @@ export class Game {
       }
     }
     const depth = Math.max(0, -me.y)
+    const absoluteDepth = this.world.trail.passage ? depth + FAULT_DEPTH - SHAFT_DEPTH : depth
     const form = formOf(this.loadout.form)
     const cd = form.cooldown * (me.mods?.cooldown ?? 1)
     const cover = coverLevel(me)
@@ -1532,7 +1551,8 @@ export class Game {
         ? this.world.survey.journal + this.world.trail.badges
         : undefined,
       guide: this.world.trail.passage
-        ? this.world.survey.hint(me, this.world.trail.hint(me))
+        ? (this.world.survey.route === 'auto' && this.world.trail.galleryHint(me)) ||
+          this.world.survey.hint(me, this.world.trail.hint(me))
         : this.world.expedition.text,
       route: this.world.trail.passage ? this.world.survey.route : this.world.expedition.route,
       mastery: this.world.players.get(LOCAL_ID)?.mastery ?? false,
@@ -1541,8 +1561,9 @@ export class Game {
       size: realLength(me.size),
       score: ps?.score ?? 0,
       kills: ps?.kills ?? 0,
-      depth,
-      zone: zoneIndexAt(depth),
+      depth: absoluteDepth,
+      localDepth: this.world.trail.passage ? depth : undefined,
+      zone: zoneIndexAt(absoluteDepth),
       cave: inCave(me.x, me.y),
       wreck: inCave(me.x, me.y) && wreckAt(me.x) !== null,
       biome: this.world.trail.passage

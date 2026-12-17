@@ -1,3 +1,4 @@
+import { reserved, faultAt } from './fault'
 import { clamp, lerp, smoothstep } from './math'
 import {
   bareBiomeAt,
@@ -100,7 +101,7 @@ function checkSeed(): void {
 
 /** 第 c 格的岩體。 */
 export function outcropInCell(c: number): Outcrop | null {
-  if (getMapSeed() < 0) return null
+  if (getMapSeed() < 0 || reserved(c, OUTCROP_CELL)) return null
   checkSeed()
   const hit = outcropCache.get(c)
   if (hit !== undefined) return hit
@@ -394,6 +395,7 @@ function makeSystem(c: number): CaveSystem | null {
   const span = 700 + h(1) * 900
   const x0 = c * SYSTEM_CELL + 150 + h(2) * (SYSTEM_CELL - span - 300)
   const x1 = x0 + span
+  if (Math.abs(x0 + span / 2 - faultAt(x0 + span / 2)) < span / 2 + 680) return null
   if (x1 > -600 && x0 < 600) return null
   const nodes: CaveNode[] = []
   const levelOf = new Map<number, number>()

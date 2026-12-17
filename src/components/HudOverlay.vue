@@ -218,6 +218,9 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
       </div>
       <div class="meta">
         <span class="num">{{ Math.round(store.hud.depth) }} m</span>
+        <span class="num" v-if="store.hud.localDepth !== undefined"
+          >· 海內 {{ Math.round(store.hud.localDepth) }} m</span
+        >
         <span v-if="store.hud.biome">· {{ store.hud.biome }}</span>
         <span class="num" title="水溫">· {{ store.hud.temp }}°C</span>
         <span :title="store.hud.weatherName"
@@ -329,16 +332,17 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
             >
             <small
               >寒武紀沿海床往同一方向游 40 m。泥盆紀跟隨遷徙的泰坦魚群 4
-              秒。侏羅紀與通過的利茲魚伴游 6 秒。白堊紀潛至 500 m 再返回 80 m 以淺。</small
+              秒。侏羅紀與通過的利茲魚伴游 6 秒。白堊紀依海內深度潛至 500 m 再返回 80 m
+              以淺。</small
             >
             <small
-              >從藍色裂谷向左游到白堊紀峽谷，向右經過泥盆紀岩棚可到侏羅紀礁海。自由探索，每區首次到訪獲
-              1 顆珍珠。回到裂谷衝刺可返回現代。</small
+              >從海底水道向左游到白堊紀峽谷，向右經過泥盆紀岩棚可到侏羅紀礁海。自由探索，每區首次到訪獲
+              1 顆珍珠。沿原水道向上游可返回現代。</small
             >
             <small
               >跟著金色標記，靠近同一隻生物並停止衝刺 3 秒。每種每局可獲 2 顆珍珠，每區觀察滿 3
               種加贈 4 顆，滿 5 種加贈 2 顆，集齊 7 種再加贈 4 顆。目擊遷徙或單局觀察完 12
-              種可獲永久徽章。選「返程」可導航回裂谷。</small
+              種可獲永久徽章。選「返程」可導航回水道。</small
             >
           </template>
           <template v-else>
@@ -349,8 +353,8 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
             >
             <small>{{ store.hud.fossilJournal }}</small>
             <small
-              >4 m 起收集化石，6 m 可看見裂谷。達到 7 m 並集滿 5
-              種，靠近裂谷衝刺即可往返失落之海。</small
+              >4 m 起收集化石，6 m 可定位遠古斷層。達到 7 m 並集滿 5 種，沿斷層下潛至 4,100 m
+              即可進入失落之海。</small
             >
           </template>
         </div>

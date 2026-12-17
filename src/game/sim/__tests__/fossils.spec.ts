@@ -1,3 +1,4 @@
+import { SHAFT_X, SHAFT_DEPTH, FAULT_DEPTH, faultAt } from '../fault'
 import { indices } from '../ancientSurvey'
 import { regionAt, legacyOffsets, regionWidth } from '../lostSea'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -35,22 +36,25 @@ it.each([0, 37, 456789])(
     expect(t.found.size).toBe(5)
     expect(t.hint(f)).toContain('6 m')
     f.size = 12
-    expect(t.hint(f)).toContain('裂谷')
+    expect(t.hint(f)).toContain('斷層')
     const gate = t.gate!
     f.x = gate.x
     f.y = gate.y
     f.size = 13.99
-    expect(w.crossRift(f, true)).toBe(false)
+    expect(w.crossFault(f)).toBe(false)
     f.size = 14
-    expect(w.crossRift(f, true)).toBe(true)
+    expect(w.crossFault(f)).toBe(true)
     expect(getMapSeed()).toBeLessThan(0)
-    expect(w.fish.length).toBeGreaterThan(1)
-    expect(w.crossRift(f, true)).toBe(false)
+    expect(w.fish).toEqual([f])
+    expect(f.x).toBe(SHAFT_X)
+    expect(f.y).toBe(-SHAFT_DEPTH)
+    expect(w.crossFault(f)).toBe(false)
     for (let i = 0; i < 40; i++) w.step(0.016)
     expect(w.fish.length).toBeGreaterThan(1)
-    for (const g of w.fish) if (g !== f) expect(indices[0]!.includes(g.species)).toBe(true)
-    w.crossRift(f, false)
-    expect(w.crossRift(f, true)).toBe(true)
+    f.x = SHAFT_X
+    f.y = -SHAFT_DEPTH
+    f.vy = 3
+    expect(w.crossFault(f)).toBe(true)
     expect(getMapSeed()).toBe(seed)
     expect(f.x).toBe(gate.x)
     let data = ''
@@ -125,7 +129,7 @@ it('pays through the expedition event without leaving modern items in the ancien
   expect(w.items).toHaveLength(0)
 })
 
-it('crosses every bank without a survey or a seed change, and exits only at the blue rift', () => {
+it('crosses every bank without a survey or a seed change, and exits only by ascending the shaft', () => {
   const w = new World(31),
     f = w.addPlayer('p')
   w.restorePassage({ seed: 37, x: 0, y: -8 })
@@ -138,11 +142,13 @@ it('crosses every bank without a survey or a seed change, and exits only at the 
     expect(w.survey.region).toBe(i)
     expect(getMapSeed()).toBe(-38)
     expect(w.survey.completed.size).toBe(0)
-    w.crossRift(f, false)
-    if (i !== 0) expect(w.crossRift(f, true)).toBe(false)
+    if (i !== 0) expect(w.crossFault(f)).toBe(false)
   }
   expect(w.survey.visited.size).toBe(4)
-  expect(w.crossRift(f, true)).toBe(true)
+  f.x = SHAFT_X
+  f.y = -SHAFT_DEPTH
+  f.vy = 1
+  expect(w.crossFault(f)).toBe(true)
   expect(getMapSeed()).toBe(37)
 })
 it('credits a moving animal to its home roster, even after crossing into another region', () => {
@@ -397,4 +403,99 @@ it('populates a deep canyon from above when both sides are blocked', () => {
   w.step(0.016)
   expect(w.fish.length).toBeGreaterThan(1)
   for (const g of w.fish) if (g !== f) expect(g.y - f.y).toBeGreaterThan(spawnRange(f.size))
+})
+
+it.each([0, 42, 8541])(
+  'swims through the fault without boosting or losing momentum on seed %i',
+  (seed) => {
+    setMapSeed(seed)
+    const w = new World(seed, { targetPopulation: 0 }),
+      f = w.addPlayer('p')
+    const x = faultAt(300) + 8
+    f.size = 14
+    f.shield = 200
+    f.x = f.px = x
+    f.y = f.py = -FAULT_DEPTH + 125
+    w.trail.found = new Set([0, 1, 2, 3])
+    const input = { x: 0, y: -1, boost: false }
+    const inputs = new Map([['p', input]])
+    for (let i = 0; i < 400; i++) {
+      w.step(1 / 60, inputs)
+      expect(w.crossFault(f)).toBe(false)
+    }
+    expect(f.y).toBeGreaterThan(-FAULT_DEPTH)
+    w.trail.found.add(4)
+    for (const dir of [-1, 1]) {
+      input.y = dir
+      let crossed = false
+      for (let i = 0; i < 700; i++) {
+        w.step(1 / 60, inputs)
+        const before = { x: f.x, y: f.y, vy: f.vy, dy: f.y - f.py }
+        if (!w.crossFault(f)) continue
+        expect(f.x - before.x).toBeCloseTo(dir * (faultAt(300) - SHAFT_X))
+        expect(f.y - before.y).toBeCloseTo(-dir * (FAULT_DEPTH - SHAFT_DEPTH))
+        expect(f.vy).toBe(before.vy)
+        expect(f.y - f.py).toBeCloseTo(before.dy)
+        crossed = true
+        break
+      }
+      expect(crossed).toBe(true)
+    }
+  },
+)
+
+it.each([-1, 1])('swims out under the rock lip and back through mouth %i', (side) => {
+  const w = new World(77, { targetPopulation: 0 }),
+    f = w.addPlayer('p')
+  w.restorePassage({ seed: 42, x: faultAt(0), y: -FAULT_DEPTH })
+  f.size = 14
+  f.shield = 500
+  f.x = f.px = SHAFT_X
+  f.y = f.py = -405
+  const input = { x: 0, y: 0, boost: false },
+    inputs = new Map([['p', input]])
+  for (const [dx, y] of [
+    [0, -560],
+    [130, -560],
+    [130, -85],
+    [130, -560],
+    [0, -560],
+    [0, -390],
+  ] as const) {
+    for (let i = 0; i < 5000; i++) {
+      const vx = SHAFT_X + dx * side - f.x,
+        vy = y - f.y,
+        d = Math.hypot(vx, vy)
+      if (d < 6) break
+      input.x = vx / d
+      input.y = vy / d
+      w.step(1 / 60, inputs)
+      if (w.crossFault(f)) break
+    }
+    if (!w.trail.passage) break
+    expect(
+      Math.hypot(f.x - SHAFT_X - dx * side, f.y - y),
+      JSON.stringify([dx, y, f.x, f.y]),
+    ).toBeLessThan(6)
+  }
+  expect(w.trail.passage).toBeUndefined()
+})
+
+it('routes a legacy visitor back to the nearest modern fault', () => {
+  const w = new World(42, { targetPopulation: 0 }),
+    f = w.addPlayer('p')
+  w.restorePassage({ seed: 12, x: -6500, y: -115, stage: 3 })
+  f.size = 14
+  f.x = 0
+  f.y = -24
+  w.trail.survey(f)
+  expect(w.trail.gate?.x).toBe(SHAFT_X)
+  expect(w.trail.hint(f)).toContain('返程水道')
+  f.x = SHAFT_X + 6
+  f.y = -SHAFT_DEPTH + 1
+  f.vy = 2
+  expect(w.crossFault(f)).toBe(true)
+  expect(f.x).toBe(-12000 + 6)
+  expect(f.y).toBe(-FAULT_DEPTH + 1)
+  expect(getMapSeed()).toBe(12)
 })

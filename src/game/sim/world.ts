@@ -1,3 +1,4 @@
+import { faultAt, FAULT_DEPTH, SHAFT_X, SHAFT_DEPTH } from './fault'
 import { regionAt, regions, nearestRegion, regionWidth } from './lostSea'
 import { FossilTrail, type Passage } from './fossils'
 import { ancientSea, getMapSeed, setMapSeed } from './terrain'
@@ -934,7 +935,6 @@ export class World {
   readonly expedition = new Expedition()
   readonly trail = new FossilTrail()
   readonly survey = new AncientSurvey()
-  private passageReady = true
   restorePassage(p: Passage) {
     this.trail.passage = { seed: p.seed, x: p.x, y: p.y }
     this.survey.region = 0
@@ -957,34 +957,57 @@ export class World {
     this.survey.challenges.reset()
     this.survey.resetTarget()
     this.survey.route = 'auto'
-    this.passageReady = false
     this.rebuildGrid()
   }
-  crossRift(f: Fish, boost: boolean) {
-    const gate = this.trail.gate
-    if (!gate || !f.alive || f.playerId === null) return false
-    if (!boost) this.passageReady = true
-    if (!boost || !this.passageReady) return false
+  // Change local coordinates in the overlapping throat. Shift both interpolation
+  // samples together so crossing preserves the exact path and momentum.
+  crossFault(f: Fish) {
+    if (!f.alive || f.playerId === null) return false
     const home = this.trail.passage
-    if (Math.hypot(f.x - gate.x, f.y - gate.y) > 7) return false
+    const center = faultAt(home?.x ?? f.x)
+    const dx = SHAFT_X - center,
+      dy = FAULT_DEPTH - SHAFT_DEPTH
     if (home) {
+      if (
+        Math.abs(f.x - SHAFT_X) > 65 ||
+        f.y < -SHAFT_DEPTH ||
+        f.y > -SHAFT_DEPTH + 20 ||
+        f.vy <= 0
+      )
+        return false
       this.survey.region = 0
       setMapSeed(home.seed)
       this.trail.passage = undefined
       this.clearVisitors()
     } else {
-      if (!this.trail.canEnter(f.size)) return false
-      this.restorePassage({ seed: getMapSeed(), x: f.x, y: f.y })
+      if (Math.abs(f.x - center) > 65 || f.y > -FAULT_DEPTH || !this.trail.canEnter(f.size))
+        return false
+      this.restorePassage({ seed: getMapSeed(), x: center, y: -FAULT_DEPTH })
       this.trail.unlocked = true
     }
-    f.x = f.px = home?.x ?? 0
-    f.y = f.py = home?.y ?? -24
-    f.vx = f.vy = 0
+    const sign = home ? -1 : 1
+    f.x += sign * dx
+    f.px += sign * dx
+    f.y += sign * dy
+    f.py += sign * dy
     f.shield = Math.max(f.shield, 3)
-    this.fitSavedPosition(f)
-    if (!home) this.seedAncientPopulation(f)
     this.trail.survey(f)
+    // Leave the throat empty. New arrivals must swim in from beyond sonar.
+    this.rebuildGrid()
     return true
+  }
+  private faultCurrent(f: Fish, input: PlayerInput) {
+    const home = this.trail.passage
+    if (home) {
+      if (Math.abs(f.x - SHAFT_X) < 35 && f.y < -SHAFT_DEPTH && input.y > 0.4)
+        f.vy = Math.max(f.vy, 24)
+      return
+    }
+    if (Math.abs(f.x - faultAt(f.x)) > 80 || f.y > -600) return
+    if (f.y < -FAULT_DEPTH + 100 && !this.trail.canEnter(f.size)) {
+      f.vy = Math.max(f.vy, 14)
+    } else if (input.y > 0.4) f.vy = Math.max(f.vy, 42)
+    else if (input.y < -0.4) f.vy = Math.min(f.vy, -32)
   }
   private nextProcession = 0
   private readonly leedsId = indices[2]!.find((id) => SPECIES[id]!.key === 'leedsichthys')!
@@ -1484,8 +1507,11 @@ export class World {
     this.rebuildGrid()
     for (const f of this.fish) {
       const puff = f.puff
-      if (f.playerId !== null) this.updatePlayer(f, inputs.get(f.playerId) ?? ZERO_INPUT, dt)
-      else if (SPECIES[f.species]!.habitat === 'air') this.updateBird(f, dt)
+      if (f.playerId !== null) {
+        const input = inputs.get(f.playerId) ?? ZERO_INPUT
+        this.updatePlayer(f, input, dt)
+        this.faultCurrent(f, input)
+      } else if (SPECIES[f.species]!.habitat === 'air') this.updateBird(f, dt)
       else this.updateAI(f, dt)
       if (f.puff > puff) {
         bodySpan(f, f.x, f.y, f.squeeze ? SQUEEZE_BODY : 1, span)

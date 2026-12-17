@@ -377,6 +377,15 @@ export class GameRenderer {
     this.camReady = false
   }
 
+  // Keep camera lag, zoom, animation phase and heading across a chunk boundary.
+  followFault(dx: number, dy: number) {
+    this.env.resetTerrain()
+    this.camPos.x += dx
+    this.camPos.y += dy
+    this.camLook.x += dx
+    this.camLook.y += dy
+  }
+
   setMobileRatio(limit: number): void {
     const ratio = Math.min(window.devicePixelRatio, limit)
     if (ratio === this.renderer.getPixelRatio()) return
@@ -514,7 +523,7 @@ export class GameRenderer {
     )
     const subject = world.survey.subject
     this.fossils.marker(subject?.alive ? subject : undefined, world.survey.progress, world.time)
-    this.fossils.update(world.trail, focusFish, world.time, halfW)
+    this.fossils.update(world.trail, focusFish, world.time, halfW, world.survey.route === 'fossil')
     this.outline.render(this.renderer, this.scene, this.camera)
   }
 

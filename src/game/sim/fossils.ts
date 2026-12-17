@@ -1,3 +1,4 @@
+import { faultAt, FAULT_DEPTH, SHAFT_X, SHAFT_DEPTH } from './fault'
 import {
   biomeAt,
   caveBiomeAt,
@@ -92,6 +93,16 @@ export class FossilTrail {
       return false
     }
   }
+  // Direction changes at the bottom of the shaft and again at each side mouth.
+  galleryHint(f: Fish) {
+    if (!this.passage) return ''
+    const dx = Math.abs(f.x - SHAFT_X)
+    if (dx > 156 || f.y > -350) return ''
+    if (dx < 45 && f.y > -526) return '沿斷層下潛 ↓ 至水道底部'
+    if (dx < 120)
+      return dx < 18 ? '沿岩頂下方往左或右游' : f.x > SHAFT_X ? '往右游出水道 →' : '往左游出水道 ←'
+    return '沿外壁上浮 ↑ 進入淺海'
+  }
   get journal() {
     return (
       '化石 ' +
@@ -137,9 +148,10 @@ export class FossilTrail {
       this.origin = Infinity
     }
     if (this.passage) {
-      this.gate = { x: 0, y: -24, angle: 0, kind: -1 }
+      this.gate = { x: SHAFT_X, y: -SHAFT_DEPTH, angle: 0, kind: -1 }
       return
     }
+    this.gate = { x: faultAt(f.x), y: -FAULT_DEPTH, kind: -1, angle: 0 }
     if (Math.abs(cell - this.origin) > 8) {
       this.origin = cell
       this.cursor = 0
@@ -152,13 +164,6 @@ export class FossilTrail {
       if (wreckAt(x)) continue
       const floor = waterSpan(x, 0, this.span)[0]
       const biome = biomeAt(x)
-      if (
-        floor < -90 &&
-        ['slope', 'bluehole', 'hadal', 'coldcoral', 'sponge'].includes(biome) &&
-        (!this.gate || Math.abs(x - f.x) < Math.abs(this.gate.x - f.x)) &&
-        fitsWater(x, floor + 20, 12, 12)
-      )
-        this.gate = { x, y: floor + 20, kind: -1, angle: 0 }
       if (this.sites.some((s) => s.x === x)) continue
       const c = column(x)
       const cave = hasRoof(c) && c.ceil - c.floor > 14
@@ -179,17 +184,28 @@ export class FossilTrail {
       ' ' +
       Math.round(distance(p)) +
       ' m'
+    if (
+      !this.passage &&
+      this.gate &&
+      Math.abs(f.x - this.gate.x) < 80 &&
+      f.y < -3800 &&
+      !this.canEnter(f.size)
+    )
+      return '上升流阻擋 · 需 7 m 與 5 種化石'
     if (this.passage || this.found.size >= required || locate) {
-      if (!this.passage && f.size < 12) return '化石已足夠 · 6 m 定位裂谷'
-      if (!this.gate) return '搜尋遠古裂谷…'
-      const name = this.passage ? '返回現代' : f.size < 14 ? '裂谷 · 7 m 進入' : '遠古裂谷'
-      return (
-        name +
-        ' ' +
-        (distance(this.gate) < 7 && (this.passage || this.canEnter(f.size))
-          ? '衝刺穿越'
-          : bearing(this.gate))
-      )
+      if (!this.passage && f.size < 12) return '化石已足夠 · 6 m 定位斷層'
+      if (!this.gate) return '搜尋遠古斷層…'
+      const dx = f.x - this.gate.x
+      if (this.passage) {
+        if (Math.abs(dx) < 40)
+          return f.y > -SHAFT_DEPTH ? '下潛至水道後折返 ↓' : '返回現代 · 沿上升流 ↑'
+        const side = Math.sign(dx)
+        const via = f.y > -530 || Math.abs(dx) > 145 ? 130 : 0
+        return '返程水道 ' + bearing({ ...this.gate, x: SHAFT_X + side * via, y: -555 })
+      }
+      const name = f.size < 14 ? '斷層 · 7 m 進入' : '遠古斷層'
+      if (Math.abs(dx) < 40) return name + ' ↓ ' + Math.max(0, Math.round(f.y + FAULT_DEPTH)) + ' m'
+      return name + ' ' + bearing({ ...this.gate, y: Math.max(f.y, -100) })
     }
     let target: Site | undefined
     for (const s of this.sites)

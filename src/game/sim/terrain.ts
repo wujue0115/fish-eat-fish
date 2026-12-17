@@ -1,3 +1,4 @@
+import { trenchBed, shaftBed, reserved, SHAFT_X } from './fault'
 import { regionAt, regionBlend, regionWidth } from './lostSea'
 import { moundFloor } from './mounds'
 import { bedRelief, caveDepth } from './relief'
@@ -123,6 +124,10 @@ function ancientBed(x: number, tile: number) {
 
 /** 沒有沉船整平之前的海床（洞窟、沉船的位置都用它來決定，免得互相牽動）。 */
 function baseSeabed(x: number): number {
+  const bed = naturalBed(x)
+  return ancientSea() ? shaftBed(x, bed) : trenchBed(x, bed)
+}
+function naturalBed(x: number): number {
   if (ancientSea()) {
     const tile = Math.floor(x / regionWidth)
     const mix = regionBlend(x)
@@ -360,7 +365,7 @@ function caveLength(c: number, x0: number): number {
 }
 
 function caveInCell(c: number): CaveDef | null {
-  if (ancientSea()) return null
+  if (ancientSea() || reserved(c, CAVE_CELL)) return null
   const hit = caveCache.get(c)
   if (hit !== undefined) return hit
   let def: CaveDef | null = null
@@ -628,6 +633,16 @@ export function column(x: number, out: Column = sharedColumn): Column {
   out.isle = false
   out.isleTop = out.isleBottom = seabed
   out.air = seabed
+  if (ancientSea()) {
+    const d = Math.abs(x - SHAFT_X)
+    if (d > 40 && d < 130) {
+      out.cave = true
+      out.floor = -640
+      out.ceil = Math.min(seabed, -490)
+      out.air = out.ceil
+    }
+    return out
+  }
   const cave = caveInCell(Math.floor(x / CAVE_CELL))
   if (!cave || x <= cave.x0 || x >= cave.x1) return out
   const len = cave.x1 - cave.x0
@@ -1145,6 +1160,7 @@ function wreckChance(depth: number): number {
 }
 
 function wreckInCell(c: number): WreckDef | null {
+  if (reserved(c, WRECK_CELL)) return null
   if (ancientSea()) return null
   const hit = wreckCache.get(c)
   if (hit !== undefined) return hit

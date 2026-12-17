@@ -287,6 +287,24 @@ function draw(): void {
       ctx.fillText('?', x, y + 3.5)
     }
   }
+  const fault = props.data.fault
+  if (fault) {
+    const px = toX(fault.x),
+      py = depthToY(-fault.y, top, h)
+    const x = Math.max(46, Math.min(W - 46, px)),
+      y = Math.min(H - 18, py)
+    const direction = px < 0 ? ' ←' : px > W ? ' →' : py > H ? ' ↓' : ''
+    ctx.save()
+    ctx.fillStyle = '#83ffe4'
+    ctx.textAlign = 'center'
+    ctx.font = 'bold 12px system-ui'
+    ctx.fillText((fault.confirmed ? '遠古斷層' : '地質異常 ？') + direction, x, y - 9)
+    ctx.beginPath()
+    ctx.arc(x, y, fault.confirmed ? 4 : 12, 0, Math.PI * 2)
+    ctx.globalAlpha = fault.confirmed ? 1 : 0.28
+    ctx.fill()
+    ctx.restore()
+  }
   // 出生點
   {
     const x = toX(props.data.home.x)
@@ -468,7 +486,7 @@ onBeforeUnmount(() => {
     />
     <div class="keys">
       <span><i class="me" />你</span>
-      <span><i class="home" />{{ data.lostRegions ? '返程裂谷' : '出生點' }}</span>
+      <span><i class="home" />{{ data.lostRegions ? '返程水道' : '出生點' }}</span>
       <span v-if="!data.lostRegions"><i class="relic" />遠古石碑</span>
       <span v-if="!data.lostRegions"><i class="wonder" />自然奇景</span>
       <span v-if="preview" class="tip"
