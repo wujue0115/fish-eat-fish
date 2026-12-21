@@ -7,6 +7,7 @@ import { formOf } from '@/game/sim/forms'
 import { ORIGIN_BY_ID } from '@/game/sim/origins'
 import { useGameStore } from '@/stores/game'
 import UiIcon from './UiIcon.vue'
+import BrandMark from './BrandMark.vue'
 import LoadoutPanel from './LoadoutPanel.vue'
 import UiSheet from './UiSheet.vue'
 import HowToPlay from './HowToPlay.vue'
@@ -65,22 +66,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
     <main class="center">
       <div class="intro">
-        <svg class="emblem" viewBox="0 0 180 80" aria-hidden="true">
-          <path fill="#ffc456" d="M49 40 15 19 24 42 13 65zM42 41Q91 -11 147 37Q105 90 42 41" />
-          <path
-            fill="#ff8439"
-            d="M42 41Q97 56 147 37Q105 90 42 41M62 25 93 4 112 18M67 50 95 44 81 63"
-          />
-          <path
-            fill="#fff9df"
-            d="M72 21Q57 42 78 61L90 65Q70 43 84 18ZM111 19Q96 44 114 60L123 55Q108 41 121 22Z"
-          />
-          <circle cx="130" cy="34" r="5" fill="#082d43" />
-          <g stroke="white" stroke-width="2" fill="none">
-            <circle cx="154" cy="24" r="4" />
-            <circle cx="164" cy="9" r="6" />
-          </g>
-        </svg>
+        <BrandMark class="emblem" />
         <p class="kicker">FISH EAT FISH</p>
         <h1 class="title">深海獵食</h1>
         <p class="tag">吃掉小魚，避開大魚，探索更深的海域。</p>
@@ -182,8 +168,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 .shade {
   pointer-events: none;
   background:
-    linear-gradient(180deg, #00375865, #00578266 45%, #00193288 85%, #001929bb),
-    radial-gradient(ellipse at 50% 24%, #00355770, transparent 67%);
+    radial-gradient(ellipse at 50% 26%, rgb(var(--md-surface-rgb) / 0.42), transparent 65%),
+    linear-gradient(
+      180deg,
+      rgb(var(--md-surface-rgb) / 0.3),
+      rgb(var(--md-surface-rgb) / 0.12) 45%,
+      rgb(var(--md-surface-rgb) / 0.55) 85%,
+      rgb(var(--md-surface-rgb) / 0.75)
+    );
 }
 .center {
   position: relative;
@@ -198,47 +190,51 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   text-align: center;
 }
 .intro {
-  color: white;
-  text-shadow: 0 3px 14px #00304c;
+  color: var(--md-on-surface);
+  text-shadow: 0 2px 14px rgb(var(--md-scrim-rgb) / 0.6);
 }
 .emblem {
-  width: clamp(108px, 18vh, 172px);
-  display: block;
+  width: clamp(96px, 16vh, 152px);
   margin: auto;
-  filter: drop-shadow(0 4px 6px #00314c66);
+  filter: drop-shadow(0 6px 10px rgb(var(--md-scrim-rgb) / 0.45));
+  animation: bob 4s var(--md-ease-standard) infinite alternate;
 }
 .kicker {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 14px;
-  font-size: 13px;
+  font-family: var(--font-brand);
+  font-size: var(--md-label-l);
   font-weight: 800;
   letter-spacing: 0.32em;
-  margin: 8px 0;
+  color: var(--md-primary);
+  margin: 12px 0 6px;
 }
 .kicker::before,
 .kicker::after {
   content: '';
   height: 1px;
   width: 36px;
-  background: #fff9;
+  background: rgb(var(--md-primary-rgb) / 0.6);
 }
 .title {
   margin: 0;
-  font-size: clamp(48px, min(15vw, 11vh), 104px);
+  font-family: var(--font-brand);
+  font-size: clamp(var(--md-display-s), min(15vw, 11vh), 104px);
   font-weight: 900;
-  line-height: 1.2;
+  line-height: 1.15;
   letter-spacing: 0.06em;
   text-indent: 0.06em;
   text-shadow:
-    0 4px #08506d,
-    0 8px 22px #002f52aa;
+    0 4px 0 rgb(var(--md-surface-rgb) / 0.55),
+    0 10px 28px rgb(var(--md-scrim-rgb) / 0.55);
 }
 .tag {
   margin: 12px 0 0;
   font-weight: 500;
-  font-size: clamp(13px, 3.6vw, 16px);
+  font-size: clamp(var(--md-body-m), 3.6vw, var(--md-body-l));
+  color: var(--md-on-surface-variant);
 }
 .actions {
   width: min(100%, 380px);
@@ -246,14 +242,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   gap: 10px;
 }
 .start {
-  font-size: 20px;
-  min-height: 58px;
+  font-size: var(--md-title-l);
+  min-height: 64px;
   letter-spacing: 0.08em;
-  border-radius: 18px;
-  background: linear-gradient(#ffdb74, #ffb83e);
-  box-shadow:
-    0 4px #b77122,
-    0 9px 24px #00264455;
+  box-shadow: var(--md-elevation-3);
   margin-bottom: 4px;
 }
 .links {
@@ -264,16 +256,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 .links .btn,
 .btn-quiet,
 .loadout {
-  border-radius: 14px;
-  border: 1px solid #ffffff50;
-  color: white;
+  border-radius: var(--md-shape-lg);
   min-height: 48px;
   padding: 0 10px;
   white-space: nowrap;
 }
 .links small {
-  font-size: 12px;
-  color: var(--ink-2);
+  font-size: var(--md-label-m);
+  color: var(--md-on-surface-variant);
 }
 .loadout {
   display: flex;
@@ -281,17 +271,21 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   text-align: left;
   gap: 18px;
   padding: 9px 16px;
-  background: var(--glass);
-  backdrop-filter: var(--blur);
+  border: 1px solid var(--md-glass-border);
+  background: var(--md-glass);
+  color: var(--md-on-surface);
+  backdrop-filter: var(--md-blur);
+  -webkit-backdrop-filter: var(--md-blur);
   cursor: pointer;
+  transition: border-color var(--md-dur-short) var(--md-ease-effects);
 }
 .loadout:hover {
-  border-color: var(--accent);
+  border-color: var(--md-primary);
 }
 .lo-item {
   display: grid;
   gap: 2px;
-  font-size: 14px;
+  font-size: var(--md-body-m);
 }
 .lo-item small,
 .sheet-note {
@@ -299,9 +293,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 }
 .lo-change {
   margin-left: auto;
+  color: var(--md-primary);
+  font-weight: 600;
   display: flex;
   align-items: center;
-  font-size: 13px;
+  font-size: var(--md-body-m);
 }
 .right {
   rotate: -90deg;
@@ -310,12 +306,17 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 .best,
 .enter {
   margin: 0;
-  font-size: 13px;
-  color: white;
-  text-shadow: 0 1px 6px #001629;
+  font-size: var(--md-body-m);
+  color: var(--md-on-surface);
+  text-shadow: 0 1px 6px rgb(var(--md-scrim-rgb) / 0.8);
 }
 .best b {
-  color: #ffdc83;
+  color: var(--md-primary);
+}
+@keyframes bob {
+  to {
+    transform: translateY(-6px) rotate(-2deg);
+  }
 }
 .error {
   padding: 16px;
@@ -364,7 +365,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 }
 .sheet-note {
   margin: 0 0 12px;
-  font-size: 13px;
+  font-size: var(--md-body-m);
 }
 .selection {
   width: 100%;
@@ -372,7 +373,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--md-body-m);
   border-top: 1px solid var(--line);
   padding-top: 8px;
 }
