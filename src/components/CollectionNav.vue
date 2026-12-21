@@ -50,120 +50,84 @@ const tabs = computed(() => [
 <template>
   <header class="cnav">
     <h2>收藏</h2>
-    <nav class="seg" aria-label="收藏分頁">
+    <nav class="tabs" role="tablist" aria-label="收藏分頁">
       <button
         v-for="t in tabs"
         :key="t.id"
         type="button"
-        :class="{ on: tab === t.id }"
-        :aria-current="tab === t.id ? 'page' : undefined"
+        role="tab"
+        class="tab"
+        :aria-selected="tab === t.id"
         @click="emit('go', t.id)"
       >
-        <UiIcon :name="t.icon" :size="15" />
-        <span>{{ t.label }}</span>
-        <small class="num">{{ t.got }}/{{ t.total }}</small>
+        <span>
+          <UiIcon :name="t.icon" />
+          {{ t.label }}
+          <small class="num">{{ t.got }}/{{ t.total }}</small>
+        </span>
       </button>
     </nav>
     <button class="icon-btn close" aria-label="關閉" @click="emit('close')">
-      <UiIcon name="close" />
+      <UiIcon name="close" :size="24" />
     </button>
   </header>
 </template>
 
 <style scoped>
+/* One row: headline, primary tabs sitting on the divider, close */
 .cnav {
+  flex: none;
   display: flex;
-  align-items: center;
-  gap: 14px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--line);
+  align-items: flex-end;
+  gap: var(--md-space-4);
+  min-height: 64px;
+  padding: 0 var(--md-space-4) 0 var(--md-space-6);
+  box-shadow: inset 0 -1px 0 var(--md-outline-variant);
 }
 h2 {
+  align-self: center;
   margin: 0;
-  font-size: var(--md-title-l);
-  font-weight: 800;
+  font: var(--md-type-headline-s);
   white-space: nowrap;
 }
-.seg {
+.tabs {
   flex: 1;
-  display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
+  min-width: 0;
+  box-shadow: none;
 }
-.seg button {
-  flex: 1 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 38px;
-  padding: 0 14px;
-  border: none;
-  border-radius: var(--md-shape-sm);
-  background: rgb(var(--md-on-surface-rgb) / 0.06);
-  color: var(--ink-2);
-  font: inherit;
-  font-size: var(--md-body-m);
-  font-weight: 700;
-  cursor: pointer;
-  white-space: nowrap;
+.tab small {
+  font: var(--md-type-label-m);
+  color: var(--md-on-surface-variant);
 }
-.seg button small {
-  font-size: var(--md-body-s);
-  font-weight: 600;
-  color: var(--ink-3);
-}
-.seg button.on {
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-.seg button.on small {
-  color: rgb(69 43 0 / 0.7);
+.tab[aria-selected='true'] small {
+  color: inherit;
+  opacity: 0.8;
 }
 .close {
-  flex: none;
+  align-self: center;
 }
-@media (max-width: 560px) {
+/* Full-screen dialog: close leads, the headline makes room for the tabs */
+@media (max-width: 720px), (max-height: 479px) {
+  .cnav {
+    gap: 0;
+    padding: 0 var(--md-space-1);
+  }
   h2 {
     display: none;
   }
-  .seg button {
-    padding: 0 10px;
-    gap: 4px;
+  .close {
+    order: -1;
   }
-  .seg button small {
+  .tab {
+    flex: 1 1 0;
+    padding: 0 var(--md-space-2);
+  }
+  .tab small {
     display: none;
   }
 }
-
-.cnav {
-  flex: none;
-  align-items: center;
-}
-@media (max-width: 720px) {
-  .cnav {
-    gap: 6px;
-    padding: 8px;
-  }
-  h2,
-  .seg button small {
-    display: none;
-  }
-  .seg {
-    min-width: 0;
-    gap: 4px;
-  }
-  .seg button {
-    flex: 1;
-    min-width: 0;
-    padding: 0;
-    min-height: 42px;
-    font-size: var(--md-body-m);
-  }
-}
-@media (max-width: 410px) {
-  .seg button :deep(svg) {
+@media (max-width: 400px) {
+  .tab :deep(svg) {
     display: none;
   }
 }

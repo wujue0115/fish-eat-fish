@@ -170,18 +170,19 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <UiDialog class="panel" label="收藏" @close="emit('close')">
+  <UiDialog class="panel" fullscreen label="收藏" @close="emit('close')">
     <CollectionNav tab="dex" @go="(t) => emit('go', t)" @close="emit('close')" />
     <div class="browse">
       <div class="summary">
-        <p class="progress">
+        <p class="found">
           已收集 <b class="num">{{ found }}</b
           ><span class="num">/{{ entries.length }}</span>
-          <span class="bar"><i :style="{ width: `${(found / entries.length) * 100}%` }" /></span>
+          <span class="progress" :style="{ '--v': found / entries.length }" />
         </p>
         <button
           type="button"
-          class="research"
+          class="chip research"
+          :class="{ selected: showLevels }"
           :aria-expanded="showLevels"
           @click="showLevels = !showLevels"
         >
@@ -192,7 +193,7 @@ onBeforeUnmount(() => {
             }}</span
           >
           <span v-else>已經是最高等級</span>
-          <UiIcon name="chevron" :size="14" class="chev" :class="{ up: showLevels }" />
+          <UiIcon name="chevron" :size="18" class="chev" :class="{ up: showLevels }" />
         </button>
       </div>
       <ol v-if="showLevels" class="levels">
@@ -202,15 +203,16 @@ onBeforeUnmount(() => {
           <span>{{ r.desc }}</span>
         </li>
       </ol>
-      <nav class="tabs">
-        <button :class="{ on: tab === 'all' }" @click="tab = 'all'">
+      <nav class="chips groups" aria-label="生物分類">
+        <button class="chip" :aria-pressed="tab === 'all'" @click="tab = 'all'">
           全部 <small class="num">{{ filteredFound }}/{{ filtered.length }}</small>
         </button>
         <button
           v-for="g in groups"
           v-show="countOf(g)[1] > 0"
           :key="g"
-          :class="{ on: tab === g }"
+          class="chip"
+          :aria-pressed="tab === g"
           @click="tab = g"
         >
           {{ GROUP_NAMES[g] }} <small class="num">{{ countOf(g)[0] }}/{{ countOf(g)[1] }}</small>
@@ -218,19 +220,20 @@ onBeforeUnmount(() => {
       </nav>
 
       <div class="filters">
-        <label class="search">
-          <UiIcon name="search" :size="16" />
+        <label class="search-bar">
+          <UiIcon name="search" :size="24" />
           <input v-model="query" type="search" placeholder="搜尋名字或編號" />
         </label>
       </div>
 
       <!-- 各生態域的收集進度：點一下只看那一區；集滿的變金色，沒去過的暗暗的 -->
-      <div class="biome-progress" role="list" aria-label="各生態域的收集進度">
+      <div class="chips biome-progress" role="list" aria-label="各生態域的收集進度">
         <button
           v-for="s in biomeStats"
           :key="s.b"
           role="listitem"
-          :class="{ on: biome === s.b, done: s.done, unvisited: !s.visited }"
+          class="chip"
+          :class="{ selected: biome === s.b, done: s.done, unvisited: !s.visited }"
           :title="
             !s.visited
               ? '還沒去過這個生態域'
@@ -240,7 +243,7 @@ onBeforeUnmount(() => {
           "
           @click="pickBiome(s.b)"
         >
-          <UiIcon v-if="s.done" name="trophy" :size="13" />
+          <UiIcon v-if="s.done" name="trophy" :size="18" />
           {{ DEX_BIOME_NAMES[s.b] }}
           <small class="num">{{ s.got }}/{{ s.total }}</small>
         </button>
@@ -249,7 +252,12 @@ onBeforeUnmount(() => {
     <p v-if="!shown.length" class="empty">找不到符合的生物</p>
     <ul ref="grid" class="grid">
       <li v-for="e in shown" :key="e.sp.key" :data-index="e.index">
-        <button class="card" :class="{ locked: !e.seen }" :disabled="!e.seen" @click="selected = e">
+        <button
+          class="card card-btn"
+          :class="{ locked: !e.seen }"
+          :disabled="!e.seen"
+          @click="selected = e"
+        >
           <span class="no num">{{ String(e.no).padStart(3, '0') }}</span>
           <span class="pic">
             <img v-if="portraits.get(e.index)" :src="portraits.get(e.index)" alt="" />
@@ -262,7 +270,7 @@ onBeforeUnmount(() => {
   </UiDialog>
   <UiDialog v-if="selected" class="detail" :label="selected.sp.name" @close="selected = null">
     <button class="icon-btn close" aria-label="返回" @click="selected = null">
-      <UiIcon name="close" />
+      <UiIcon name="close" :size="24" />
     </button>
     <span class="no num">No.{{ String(selected.no).padStart(3, '0') }}</span>
     <div class="big-pic">
@@ -270,52 +278,52 @@ onBeforeUnmount(() => {
     </div>
     <h3>{{ selected.sp.name }}</h3>
     <p class="tags">
-      <span>{{ GROUP_NAMES[selected.sp.group] }}</span>
-      <span>{{ selected.zone }}</span>
-      <span>{{ selected.sp.school ? '成群活動' : '獨自行動' }}</span>
-      <span v-if="selected.sp.hunter" class="hunter">掠食者</span>
-      <span v-if="selected.sp.glow > 0" class="glow">會發光</span>
+      <span class="tag">{{ GROUP_NAMES[selected.sp.group] }}</span>
+      <span class="tag">{{ selected.zone }}</span>
+      <span class="tag">{{ selected.sp.school ? '成群活動' : '獨自行動' }}</span>
+      <span v-if="selected.sp.hunter" class="tag hunter">掠食者</span>
+      <span v-if="selected.sp.glow > 0" class="tag glow">會發光</span>
     </p>
     <dl>
-      <div>
+      <div class="card-filled">
         <dt>稀有度</dt>
         <dd>
           <span class="stars">{{ stars(RARITY[selected.index]!) }}</span>
           {{ RARITY[selected.index]!.text }}
         </dd>
       </div>
-      <div>
+      <div class="card-filled">
         <dt>難抓程度</dt>
         <dd>
           <span class="stars">{{ stars(DIFFICULTY[selected.index]!) }}</span>
           {{ DIFFICULTY[selected.index]!.text }}
         </dd>
       </div>
-      <div>
+      <div class="card-filled">
         <dt>{{ selected.sp.group === 'jelly' ? '傘徑' : '體長' }}</dt>
         <dd>{{ lengthText(selected.sp.length) }}</dd>
       </div>
-      <div>
+      <div class="card-filled">
         <dt>出沒深度</dt>
         <dd>{{ depthText(selected.sp) }}</dd>
       </div>
-      <div>
+      <div class="card-filled">
         <dt>{{ selected.sp.habitat === 'air' ? '飛行速度' : '游速' }}</dt>
         <dd>{{ swimText(selected.sp) }}</dd>
       </div>
-      <div v-if="selected.sp.habitat !== 'air'">
+      <div v-if="selected.sp.habitat !== 'air'" class="card-filled">
         <dt>轉彎</dt>
         <dd>{{ turnText(selected.sp) }}</dd>
       </div>
-      <div v-if="selected.sp.habitat !== 'air'">
+      <div v-if="selected.sp.habitat !== 'air'" class="card-filled">
         <dt>逃跑</dt>
         <dd>{{ ESCAPE_TEXT[ESCAPES[selected.index]!.style] }}</dd>
       </div>
-      <div>
+      <div class="card-filled">
         <dt>活動時段</dt>
         <dd>{{ activeText(selected.sp) }}</dd>
       </div>
-      <div>
+      <div class="card-filled">
         <dt>你吃掉過</dt>
         <dd>{{ selected.eaten }} 隻</dd>
       </div>
@@ -339,264 +347,144 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .panel {
+  --dialog-padding: 0;
   width: min(960px, 100%);
-  max-height: 100%;
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 20px 20px 12px 24px;
-}
-h2 {
-  margin: 0;
-  font-family: var(--font-round);
-  font-size: var(--md-title-l);
-  font-weight: 800;
-  letter-spacing: 0.08em;
-}
-.progress {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin: 8px 0 0;
-  font-size: var(--md-body-m);
-  color: var(--ink-3);
-}
-.progress b {
-  color: var(--gold);
-  font-size: var(--md-body-l);
-}
-.bar {
-  width: 140px;
-  height: 5px;
-  margin-left: 10px;
-  border-radius: var(--md-shape-xs);
-  background: rgb(var(--md-on-surface-rgb) / 0.12);
-  overflow: hidden;
-}
-.bar i {
-  display: block;
-  height: 100%;
-  background: linear-gradient(90deg, var(--gold), var(--accent));
-}
-.biome-progress {
-  flex: none;
-  display: flex;
-  gap: 6px;
-  padding: 0 24px 10px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.biome-progress button {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 10px;
-  border: 1px solid rgb(var(--md-on-surface-rgb) / 0.12);
-  border-radius: var(--md-shape-full);
-  background: rgb(var(--md-on-surface-rgb) / 0.04);
-  color: var(--ink);
-  font: inherit;
-  font-size: var(--md-body-s);
-  cursor: pointer;
-}
-.biome-progress small {
-  color: var(--ink-2);
-  font-size: var(--md-label-s);
-}
-.biome-progress .on {
-  background: rgb(var(--md-tertiary-rgb) / 0.18);
-  border-color: rgb(var(--md-tertiary-rgb) / 0.6);
-}
-.research {
+.summary {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 10px;
-  margin: 6px 0 0;
-  padding: 0;
-  border: none;
-  background: none;
-  font-size: var(--md-body-s);
-  color: var(--ink-2);
-  cursor: pointer;
-  text-align: left;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--md-space-2) var(--md-space-4);
+  padding: var(--md-space-4) var(--md-space-6) 0;
+}
+.found {
+  display: flex;
+  align-items: center;
+  gap: var(--md-space-1);
+  margin: 0;
+  font: var(--md-type-body-m);
+  color: var(--md-on-surface-variant);
+}
+.found b {
+  font: var(--md-type-title-m);
+  color: var(--md-primary);
+}
+.found .progress {
+  width: 160px;
+  margin-left: var(--md-space-3);
+}
+.research {
+  max-width: 100%;
+  overflow: hidden;
 }
 .research > b {
-  color: var(--gold);
+  font-weight: inherit;
+  color: var(--md-primary);
 }
 .research span b {
-  color: var(--ink);
+  font-weight: inherit;
+  color: var(--md-on-surface);
+}
+.chev {
+  transition: rotate var(--md-dur-short) var(--md-ease-standard);
+}
+.chev.up {
+  rotate: 180deg;
 }
 .levels {
-  margin: 8px 0 0;
-  padding: 0;
-  list-style: none;
+  flex: none;
   display: grid;
-  gap: 3px;
-  font-size: var(--md-body-s);
-  color: var(--ink-3);
+  gap: var(--md-space-1);
+  max-height: 20vh;
+  overflow: auto;
+  margin: var(--md-space-3) var(--md-space-6) 0;
+  padding: var(--md-space-3) var(--md-space-4);
+  border-radius: var(--md-shape-md);
+  background: var(--md-surface-container);
+  list-style: none;
+  font: var(--md-type-body-s);
+  color: var(--md-on-surface-variant);
 }
 .levels li {
   display: flex;
-  gap: 10px;
+  gap: var(--md-space-3);
 }
 .levels li b {
-  width: 34px;
+  width: 36px;
+  font-weight: 500;
 }
 .levels li span:first-of-type {
-  width: 46px;
+  width: 48px;
 }
 .levels .got {
-  color: var(--ink);
+  color: var(--md-on-surface);
 }
 .levels .got b {
-  color: var(--gold);
+  color: var(--md-primary);
 }
-.biome-progress .done {
-  color: var(--gold);
-  border-color: rgb(var(--md-primary-rgb) / 0.5);
-}
-.biome-progress .unvisited {
-  opacity: 0.45;
-}
-.filters {
+/* Rows of filter chips, 8 apart, scrolling sideways */
+.chips {
   flex: none;
   display: flex;
-  gap: 8px;
-  padding: 0 24px 10px;
-}
-.search {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 12px;
-  border-radius: var(--md-shape-full);
-  background: rgb(var(--md-on-surface-rgb) / 0.08);
-  border: 1px solid rgb(var(--md-on-surface-rgb) / 0.12);
-  color: var(--ink-2);
-}
-.search input,
-.filters select {
-  font: inherit;
-  font-size: var(--md-body-m);
-  color: var(--ink);
-  background: transparent;
-  border: 0;
-  outline: none;
-}
-.search input {
-  flex: 1;
-  min-width: 0;
-  padding: 8px 0;
-}
-.search input::placeholder {
-  color: var(--ink-3, rgb(var(--md-on-surface-rgb) / 0.45));
-}
-.filters select {
-  flex: none;
-  padding: 8px 12px;
-  border-radius: var(--md-shape-full);
-  background: rgb(var(--md-on-surface-rgb) / 0.08);
-  border: 1px solid rgb(var(--md-on-surface-rgb) / 0.12);
-  cursor: pointer;
-}
-.filters select option {
-  color: var(--md-inverse-on-surface);
-}
-.empty {
-  margin: 24px;
-  text-align: center;
-  color: var(--ink-2);
-}
-.tabs {
-  flex: none;
-  display: flex;
-  gap: 6px;
-  padding: 0 24px 12px;
+  gap: var(--md-space-2);
+  padding: var(--md-space-4) var(--md-space-6) 0;
   overflow-x: auto;
   scrollbar-width: none;
 }
-.tabs button {
+.biome-progress {
+  padding-bottom: var(--md-space-4);
+}
+.biome-progress .done:not(.selected) {
+  color: var(--md-primary);
+}
+.biome-progress .unvisited {
+  opacity: 0.38;
+}
+.filters {
   flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 13px;
-  border-radius: var(--md-shape-full);
-  border: 1px solid var(--line);
-  background: transparent;
-  color: var(--ink-2);
-  font-size: var(--md-body-m);
-  cursor: pointer;
-  transition: background 0.15s;
+  padding: var(--md-space-4) var(--md-space-6) 0;
 }
-.tabs button:hover {
-  background: rgb(var(--md-on-surface-rgb) / 0.08);
-}
-.tabs button.on {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--md-inverse-on-surface);
-  font-weight: 700;
-}
-.tabs small {
-  font-size: var(--md-label-s);
-  opacity: 0.65;
+.empty {
+  margin: var(--md-space-6);
+  text-align: center;
+  font: var(--md-type-body-m);
+  color: var(--md-on-surface-variant);
 }
 .grid {
-  list-style: none;
-  margin: 0;
-  padding: 4px 24px 16px;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+  align-content: start;
+  gap: var(--md-space-2);
+  margin: 0;
+  padding: var(--md-space-4) var(--md-space-6) var(--md-space-6);
   overflow: auto;
-  border-top: 1px solid var(--line);
-  padding-top: 16px;
+  list-style: none;
+  border-top: 1px solid var(--md-outline-variant);
 }
+/* Filled cards; the ones not found yet keep only a silhouette */
 .card {
-  position: relative;
   width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  padding: 10px 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--md-shape-lg);
-  background:
-    radial-gradient(
-      ellipse at 50% 35%,
-      rgb(var(--md-on-surface-variant-rgb) / 0.22),
-      transparent 70%
-    ),
-    rgb(var(--md-on-surface-rgb) / 0.03);
-  cursor: pointer;
-  transition:
-    transform 0.15s ease,
-    border-color 0.15s ease;
-}
-.card:not(.locked):hover {
-  transform: translateY(-2px);
-  border-color: var(--line-2);
+  padding: var(--md-space-3);
+  border: 0;
+  border-radius: var(--md-shape-md);
+  background: var(--md-surface-container-highest);
+  color: var(--md-on-surface);
 }
 .card.locked {
-  cursor: default;
-  background: rgb(var(--md-on-surface-rgb) / 0.02);
+  background: var(--md-surface-container);
 }
 .no {
   align-self: flex-start;
-  font-size: var(--md-label-s);
-  color: var(--ink-3);
+  font: var(--md-type-label-s);
+  color: var(--md-on-surface-variant);
 }
 .pic {
   width: 100%;
@@ -608,239 +496,173 @@ h2 {
   max-width: 100%;
   max-height: 100%;
 }
-/* 還沒收集的生物只看得到剪影 */
 .locked .pic img {
   filter: brightness(0) invert(0.2);
   opacity: 0.6;
 }
 .name {
-  font-size: var(--md-body-m);
-  font-weight: 700;
+  font: var(--md-type-title-s);
   text-align: center;
 }
 .locked .name {
-  color: var(--ink-3);
-  font-weight: 500;
+  font-weight: 400;
+  color: var(--md-on-surface-variant);
 }
 .zone {
-  font-size: var(--md-label-s);
-  color: var(--ink-3);
-}
-.foot {
-  margin: 0;
-  padding: 10px 24px 16px;
-  font-size: var(--md-body-s);
-  color: var(--ink-3);
-  border-top: 1px solid var(--line);
+  font: var(--md-type-label-s);
+  color: var(--md-on-surface-variant);
 }
 
+/* Species detail: a basic dialog */
 .detail {
-  --dialog-padding: 20px;
-  width: min(460px, 100%);
-  max-height: 100%;
-  box-sizing: border-box;
+  width: min(480px, 100%);
   overflow: auto;
-}
-.close {
-  flex: none;
 }
 .detail .close {
   position: absolute;
-  top: 12px;
-  right: 12px;
+  top: var(--md-space-3);
+  right: var(--md-space-3);
 }
 .detail .no {
-  font-size: var(--md-body-s);
+  font: var(--md-type-label-m);
 }
 .big-pic {
-  margin: 4px -24px 0;
-  aspect-ratio: 18 / 11;
   display: grid;
   place-items: center;
-  background: radial-gradient(
-    ellipse at center,
-    rgb(var(--md-on-surface-variant-rgb) / 0.35),
-    transparent 70%
-  );
+  aspect-ratio: 18 / 11;
+  margin-top: var(--md-space-2);
+  border-radius: var(--md-shape-lg);
+  background:
+    radial-gradient(
+      ellipse at center,
+      rgb(var(--md-on-surface-variant-rgb) / 0.3),
+      transparent 70%
+    ),
+    var(--md-surface-container);
 }
 .big-pic img {
   width: 82%;
 }
 h3 {
-  margin: 4px 0 10px;
-  font-family: var(--font-round);
-  font-size: var(--md-headline-m);
-  font-weight: 800;
+  margin: var(--md-space-4) 0 var(--md-space-3);
+  font: var(--md-type-headline-s-em);
   text-align: center;
-  letter-spacing: 0.06em;
 }
 .tags {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 6px;
-  margin: 0 0 16px;
-}
-.tags span {
-  padding: 2px 10px;
-  border-radius: var(--md-shape-full);
-  border: 1px solid var(--line);
-  background: rgb(var(--md-on-surface-rgb) / 0.06);
-  font-size: var(--md-body-s);
-  color: var(--ink-2);
+  gap: var(--md-space-2);
+  margin: 0 0 var(--md-space-4);
 }
 .tags .hunter {
-  color: var(--md-secondary);
-  border-color: rgb(var(--md-secondary-rgb) / 0.45);
+  background: var(--md-error-container);
+  color: var(--md-on-error-container);
 }
 .tags .glow {
+  background: var(--md-tertiary-container);
   color: var(--md-on-tertiary-container);
-  border-color: rgb(var(--md-tertiary-rgb) / 0.45);
 }
 dl {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  margin: 0 0 16px;
+  gap: var(--md-space-2);
+  margin: 0;
 }
-dl div {
-  padding: 10px 12px;
-  border-radius: var(--md-shape-md);
-  background: rgb(var(--md-on-surface-rgb) / 0.05);
+dl .card-filled {
+  padding: var(--md-space-3) var(--md-space-4);
 }
 dt {
-  font-size: var(--md-label-s);
-  color: var(--ink-3);
+  font: var(--md-type-label-m);
+  color: var(--md-on-surface-variant);
 }
 dd {
   margin: 2px 0 0;
-  font-family: var(--font-round);
-  font-size: var(--md-body-l);
-  font-weight: 700;
+  font: var(--md-type-title-m);
+}
+.stars {
+  margin-right: var(--md-space-1);
+  color: var(--md-primary);
+  letter-spacing: 0.05em;
 }
 .desc h4 {
-  margin: 14px 0 4px;
-  font-size: var(--md-body-s);
-  letter-spacing: 0.2em;
-  color: var(--accent);
+  margin: var(--md-space-6) 0 var(--md-space-1);
+  font: var(--md-type-title-s);
+  color: var(--md-primary);
+}
+.desc h4 + p + h4,
+.desc p + h4 {
+  margin-top: var(--md-space-4);
 }
 .desc p {
   margin: 0;
-  font-size: var(--md-body-m);
-  line-height: 1.75;
-  color: var(--ink-2);
+  font: var(--md-type-body-m);
+  color: var(--md-on-surface-variant);
 }
 .traits {
-  list-style: none;
-  margin: 16px 0 0;
-  padding: 12px 14px;
+  margin: var(--md-space-6) 0 0;
+  padding: var(--md-space-4);
   border-radius: var(--md-shape-md);
-  background: rgb(var(--md-secondary-rgb) / 0.08);
-  border: 1px solid rgb(var(--md-secondary-rgb) / 0.25);
-  font-size: var(--md-body-m);
-  line-height: 1.6;
-  color: var(--ink-2);
+  background: var(--md-secondary-container);
+  list-style: none;
+  font: var(--md-type-body-m);
+  color: var(--md-on-secondary-container);
 }
 .traits li + li {
-  margin-top: 6px;
+  margin-top: var(--md-space-2);
 }
 .traits b {
-  margin-right: 8px;
-  color: var(--accent);
+  margin-right: var(--md-space-2);
+  font-weight: 500;
 }
+
 @media (max-width: 640px) {
-  header {
-    padding: 16px 12px 10px 16px;
+  .summary,
+  .chips,
+  .filters {
+    padding-left: var(--md-space-4);
+    padding-right: var(--md-space-4);
   }
-  .tabs,
-  .filters,
-  .grid,
-  .foot {
-    padding-left: 14px;
-    padding-right: 14px;
+  .levels {
+    margin-inline: var(--md-space-4);
   }
   .grid {
     grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
-    gap: 8px;
+    padding: var(--md-space-4);
   }
-  .bar {
+  .found .progress {
     width: 80px;
   }
 }
-.stars {
-  color: var(--gold);
-  letter-spacing: 0.05em;
-  margin-right: 4px;
-}
-
-.panel {
-  box-sizing: border-box;
-}
-@media (max-width: 720px), (max-height: 500px) {
+@media (max-width: 720px), (max-height: 479px) {
   .panel {
     height: 100%;
   }
-  .panel > .cnav {
-    padding: 8px;
-    align-items: center;
-  }
 }
-
-.summary,
-.levels {
-  padding: 8px 16px;
-}
-.levels {
-  overflow: auto;
-  max-height: 20vh;
-  flex: none;
-}
-.search input {
-  font-size: var(--md-body-l);
-}
-@media (max-width: 720px), (max-height: 500px) {
-  .tabs button,
-  .biome-progress button {
-    border-radius: var(--md-shape-sm);
-    min-height: 38px;
-  }
-  .biome-progress,
-  .filters,
-  .tabs {
-    padding: 4px 10px;
-    flex: none;
-  }
-  .grid {
-    padding: 10px;
-    grid-template-columns: repeat(auto-fill, minmax(94px, 1fr));
-  }
-  .progress {
-    margin: 0;
-  }
-}
+/* Short screens: tighter rows so the grid still gets room */
 @media (max-height: 500px) {
-  .panel {
-    overflow-y: auto;
+  .summary,
+  .chips,
+  .filters {
+    padding-top: var(--md-space-2);
   }
-  .panel > * {
-    flex: none;
+  .biome-progress {
+    padding-bottom: var(--md-space-2);
   }
-  .cnav {
-    position: sticky;
-    top: 0;
-    background: rgb(var(--md-surface-rgb) / 0.18);
-    z-index: 2;
+  .search-bar {
+    height: 48px;
   }
   .grid {
-    min-height: 65dvh;
+    padding: var(--md-space-2) var(--md-space-4) var(--md-space-4);
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
   }
 }
+/* Landscape phone: filters on the left, the grid on the right */
 @media (min-width: 560px) and (max-height: 500px) {
   .panel {
     display: grid;
-    grid-template-columns: 42% minmax(0, 1fr);
+    grid-template-columns: 40% minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
-    overflow: hidden;
   }
   .cnav {
     grid-column: 1/-1;
@@ -848,13 +670,18 @@ dd {
   .browse {
     min-width: 0;
     overflow: auto;
+    padding-bottom: var(--md-space-4);
+  }
+  .browse .chips {
+    flex-wrap: wrap;
+    overflow: visible;
   }
   .grid {
-    min-height: 0;
     grid-column: 2;
     grid-row: 2;
-    align-content: start;
-    border-left: 1px solid var(--line);
+    min-height: 0;
+    border-top: 0;
+    border-left: 1px solid var(--md-outline-variant);
   }
   .empty {
     grid-column: 2;
@@ -864,6 +691,17 @@ dd {
 @media (min-height: 501px), (max-width: 559px) {
   .browse {
     display: contents;
+  }
+}
+@media (max-height: 500px) and (max-width: 559px) {
+  .panel {
+    overflow-y: auto;
+  }
+  .panel > * {
+    flex: none;
+  }
+  .grid {
+    min-height: 65dvh;
   }
 }
 </style>
