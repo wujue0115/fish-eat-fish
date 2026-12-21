@@ -61,11 +61,11 @@ onBeforeUnmount(() => {
         v-for="(c, i) in cards"
         :key="c.id"
         type="button"
-        class="card glass"
+        class="card card-filled card-btn"
         @click="emit('pick', c.id)"
       >
         <span class="key num">{{ i + 1 }}</span>
-        <span class="ico"><UiIcon :name="c.perk.icon" :size="22" /></span>
+        <span class="ico"><UiIcon :name="c.perk.icon" :size="24" /></span>
         <b>{{ c.perk.name }}</b>
         <span class="desc">{{ c.perk.desc }}</span>
         <span class="lv">
@@ -73,8 +73,8 @@ onBeforeUnmount(() => {
         </span>
       </button>
     </div>
-    <button v-if="rerolls > 0" type="button" class="btn reroll" @click="emit('reroll')">
-      <UiIcon name="refresh" :size="16" />重抽選項 <kbd>R</kbd>
+    <button v-if="rerolls > 0" type="button" class="btn btn-tonal reroll" @click="emit('reroll')">
+      <UiIcon name="refresh" />重抽選項 <kbd>R</kbd>
       <small class="num">這一局還剩 {{ rerolls }} 次</small>
     </button>
   </UiDialog>
@@ -82,120 +82,122 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .box {
-  --dialog-padding: clamp(12px, 3vmin, 24px);
-  width: min(940px, 100%);
+  width: min(880px, 100%);
+  overflow: auto;
   text-align: center;
 }
 .kicker {
   margin: 0;
-  font-size: var(--md-body-s);
-  font-weight: 700;
-  letter-spacing: 0.5em;
-  margin-right: -0.5em;
-  color: var(--aqua);
+  font: var(--md-type-label-l-em);
+  letter-spacing: 0.32em;
+  text-indent: 0.32em;
+  color: var(--md-tertiary);
 }
 h2 {
-  margin: 8px 0 20px;
-  font-family: var(--font-round);
-  font-size: clamp(18px, 3.4vw, 24px);
-  font-weight: 800;
+  margin: var(--md-space-2) 0 var(--md-space-6);
+  font: var(--md-type-headline-s);
 }
 .cards {
   display: grid;
   grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr));
-  gap: 12px;
-  max-width: calc(var(--n, 3) * 240px);
+  gap: var(--md-space-4);
+  max-width: calc(var(--n, 3) * 248px);
   margin: 0 auto;
 }
-.reroll {
-  margin-top: 16px;
-  min-height: 40px;
-  font-size: var(--md-body-m);
-}
-.reroll kbd {
-  padding: 0 5px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--md-shape-xs);
-  font: inherit;
-  font-size: var(--md-label-s);
-}
-.reroll small {
-  color: var(--ink-3);
-  font-size: var(--md-body-s);
-}
-.card:nth-child(4) {
-  animation-delay: 0.18s;
-}
 .card {
-  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding: 22px 14px 16px;
-  cursor: pointer;
+  gap: var(--md-space-2);
+  padding: var(--md-space-6) var(--md-space-4) var(--md-space-4);
   text-align: center;
-  transition:
-    transform 0.15s ease,
-    border-color 0.15s ease;
-  animation: rise-in 0.35s ease-out backwards;
-}
-.card:nth-child(2) {
-  animation-delay: 0.06s;
-}
-.card:nth-child(3) {
-  animation-delay: 0.12s;
+  animation: rise-in var(--md-dur-medium) var(--md-ease-spatial-slow) backwards;
 }
 .card:hover {
-  transform: translateY(-4px);
-  border-color: var(--accent);
+  box-shadow: var(--md-elevation-2);
+}
+.card:nth-child(2) {
+  animation-delay: 60ms;
+}
+.card:nth-child(3) {
+  animation-delay: 120ms;
+}
+.card:nth-child(4) {
+  animation-delay: 180ms;
 }
 .key {
   position: absolute;
-  top: 8px;
-  left: 10px;
-  font-size: var(--md-body-s);
-  color: var(--ink-3);
+  top: var(--md-space-2);
+  left: var(--md-space-3);
+  font: var(--md-type-label-m);
+  color: var(--md-on-surface-variant);
 }
 .ico {
   display: grid;
   place-items: center;
-  width: 46px;
-  height: 46px;
-  border-radius: 50%;
-  background: rgb(var(--md-secondary-rgb) / 0.16);
-  color: var(--accent);
+  width: 48px;
+  height: 48px;
+  border-radius: var(--md-shape-full);
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
 }
 .card b {
-  font-size: var(--md-title-l);
+  font: var(--md-type-title-l);
 }
 .desc {
-  font-size: var(--md-body-m);
-  line-height: 1.5;
-  color: var(--ink-2);
+  font: var(--md-type-body-m);
+  color: var(--md-on-surface-variant);
 }
 .lv {
   display: flex;
   gap: 4px;
-  margin-top: 4px;
+  margin-top: var(--md-space-1);
 }
 .lv i {
   width: 16px;
   height: 4px;
-  border-radius: var(--md-shape-xs);
-  background: rgb(var(--md-on-surface-rgb) / 0.16);
+  border-radius: var(--md-shape-full);
+  background: var(--md-secondary-container);
 }
 .lv i.on {
-  background: var(--gold);
+  background: var(--md-primary);
+}
+.reroll {
+  margin-top: var(--md-space-6);
+}
+.reroll kbd {
+  border-color: currentColor;
+  color: inherit;
+}
+.reroll small {
+  font: var(--md-type-label-m);
+  opacity: 0.8;
+}
+@media (max-height: 479px) {
+  h2 {
+    margin-bottom: var(--md-space-4);
+  }
+  .card {
+    padding: var(--md-space-4);
+  }
+  .ico {
+    width: 40px;
+    height: 40px;
+  }
+  .reroll {
+    margin-top: var(--md-space-4);
+  }
 }
 @media (max-width: 560px) {
   .cards {
     grid-template-columns: 1fr;
+    gap: var(--md-space-2);
   }
   .card {
     flex-direction: row;
+    gap: var(--md-space-4);
+    padding: var(--md-space-4);
     text-align: left;
-    padding: 14px;
   }
   .card .desc {
     flex: 1;
@@ -203,9 +205,5 @@ h2 {
   .key {
     display: none;
   }
-}
-
-.box {
-  overflow: auto;
 }
 </style>
