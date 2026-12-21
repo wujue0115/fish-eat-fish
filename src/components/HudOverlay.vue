@@ -310,8 +310,11 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
           aria-label="探索手冊"
           @click.stop="guideOpen = !guideOpen"
         >
-          <b>◇ {{ store.hud.route === 'off' ? '探索' : menuRoutes[store.hud.route ?? 'auto'] }}</b>
-          {{ store.hud.guide }} ▾
+          <UiIcon name="compass" :size="18" /><b>{{
+            store.hud.route === 'off' ? '探索' : menuRoutes[store.hud.route ?? 'auto']
+          }}</b>
+          {{ store.hud.guide }}
+          <UiIcon name="chevron" :size="18" class="chev" :class="{ up: guideOpen }" />
         </button>
         <div v-if="guideOpen" class="routes">
           <div>
@@ -416,7 +419,7 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
   position: absolute;
   inset: 0;
   pointer-events: none;
-  color: var(--ink);
+  color: var(--md-on-surface);
 }
 
 /* 被追時畫面邊緣泛紅；血量低時更明顯 */
@@ -489,14 +492,13 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
   width: 182px;
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
+  gap: var(--md-space-2);
+  padding: var(--md-space-3);
   border-radius: var(--md-shape-md);
-  background: var(--glass);
-  box-shadow: var(--md-elevation-3);
-  backdrop-filter: var(--blur);
-  -webkit-backdrop-filter: var(--blur);
+  background: var(--md-glass);
+  box-shadow: var(--md-elevation-2);
+  backdrop-filter: var(--md-blur);
+  -webkit-backdrop-filter: var(--md-blur);
 }
 .top {
   display: flex;
@@ -505,19 +507,16 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
   line-height: 1;
 }
 .size b {
-  font-size: var(--md-headline-s);
-  font-weight: 800;
+  font: var(--md-type-headline-s-em);
 }
 .size small {
   margin-left: 2px;
-  font-size: var(--md-body-s);
-  color: var(--ink-2);
-  font-weight: 600;
+  font: var(--md-type-label-m);
+  color: var(--md-on-surface-variant);
 }
 .score {
-  font-size: var(--md-body-m);
-  font-weight: 700;
-  color: var(--gold);
+  font: var(--md-type-title-s);
+  color: var(--md-primary);
 }
 .stat {
   display: flex;
@@ -531,15 +530,14 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
 .value {
   min-width: 52px;
   text-align: right;
-  font-size: var(--md-body-s);
-  font-weight: 700;
+  font: var(--md-type-label-m);
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
 .value small {
-  font-size: var(--md-label-s);
-  font-weight: 600;
-  color: var(--ink-3);
+  font: var(--md-type-label-s);
+  line-height: 1;
+  color: var(--md-on-surface-variant);
 }
 .hp-text {
   color: var(--game-health);
@@ -548,9 +546,9 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
   color: var(--aqua);
 }
 .bar {
-  height: 7px;
-  border-radius: var(--md-shape-xs);
-  background: rgb(var(--md-on-surface-rgb) / 0.1);
+  height: 6px;
+  border-radius: var(--md-shape-full);
+  background: rgb(var(--md-on-surface-rgb) / 0.12);
   overflow: hidden;
 }
 .bar i {
@@ -571,13 +569,13 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
   }
 }
 .stamina {
-  height: 5px;
+  height: 4px;
 }
 .stamina i {
   background: var(--game-stamina);
 }
 .stamina.low i {
-  background: var(--md-secondary);
+  background: var(--game-warn);
 }
 /* 累了：回復到能衝刺之前是灰的 */
 .stamina.tired i {
@@ -585,7 +583,7 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
 }
 .growth-rate {
   color: var(--game-growth);
-  font-size: var(--md-label-s);
+  font: var(--md-type-label-s);
 }
 .gain {
   position: absolute;
@@ -619,7 +617,7 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
   color: var(--game-growth);
 }
 .oxygen {
-  height: 5px;
+  height: 4px;
 }
 .oxygen i {
   background: var(--game-oxygen);
@@ -634,9 +632,9 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
 .meta {
   display: flex;
   align-items: center;
-  gap: 4px;
-  font-size: var(--md-body-s);
-  color: var(--ink-2);
+  gap: var(--md-space-1);
+  font: var(--md-type-body-s);
+  color: var(--md-on-surface-variant);
   white-space: nowrap;
 }
 .meta span {
@@ -651,9 +649,8 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
 .effects {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 8px;
-  font-size: var(--md-body-s);
-  font-weight: 700;
+  gap: var(--md-space-1) var(--md-space-2);
+  font: var(--md-type-label-m);
 }
 .fx {
   white-space: nowrap;
@@ -751,13 +748,26 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
 }
 .guide button,
 .routes {
-  background: rgb(var(--md-surface-rgb) / 0.92);
+  background: var(--md-glass-high);
   color: var(--md-on-surface);
-  border: 1px solid rgb(var(--md-tertiary-rgb) / 0.32);
-  border-radius: var(--md-shape-md);
-  font: 600 var(--md-body-m)/1.5 var(--font);
+  border: 0;
+  border-radius: var(--md-shape-sm);
+  box-shadow: var(--md-elevation-2);
+  font: var(--md-type-label-l);
   cursor: pointer;
-  padding: 7px 10px;
+  padding: 6px var(--md-space-3);
+}
+.guide > button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--md-space-2);
+  min-height: 32px;
+}
+.guide .chev {
+  transition: rotate var(--md-dur-short) var(--md-ease-standard);
+}
+.guide .chev.up {
+  rotate: 180deg;
 }
 .guide b,
 .routes button[aria-pressed='true'] {
@@ -765,22 +775,27 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
 }
 .routes {
   position: absolute;
-  top: 100%;
+  top: calc(100% + 4px);
   left: 50%;
   transform: translateX(-50%);
-  width: min(250px, 75vw);
+  width: min(256px, 75vw);
   max-height: 54vh;
   overflow-y: auto;
+  padding: var(--md-space-1);
+  border-radius: var(--md-shape-lg);
   cursor: auto;
 }
 .routes small {
   display: block;
-  margin: 6px;
-  line-height: 1.5;
+  margin: var(--md-space-2);
+  font: var(--md-type-body-s);
+  color: var(--md-on-surface-variant);
 }
 .routes button {
-  margin: 2px;
   min-width: 28%;
+  margin: 2px;
+  box-shadow: none;
+  background: var(--md-surface-container-highest);
 }
 .center-stack {
   position: absolute;
@@ -797,16 +812,17 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
 .pill {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 9px 16px;
+  gap: var(--md-space-2);
+  min-height: 40px;
+  box-sizing: border-box;
+  padding: var(--md-space-2) var(--md-space-4);
   border-radius: var(--md-shape-md);
-  background: var(--glass-strong);
-  border: 1px solid var(--line);
-  backdrop-filter: var(--blur);
-  -webkit-backdrop-filter: var(--blur);
-  font-size: var(--md-body-m);
-  font-weight: 600;
-  animation: pop-in 0.25s ease-out;
+  background: var(--md-glass-high);
+  box-shadow: var(--md-elevation-2);
+  backdrop-filter: var(--md-blur);
+  -webkit-backdrop-filter: var(--md-blur);
+  font: var(--md-type-label-l);
+  animation: pop-in var(--md-dur-medium) var(--md-ease-spatial-slow);
 }
 @keyframes pop-in {
   from {
@@ -815,44 +831,45 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
   }
 }
 .pill.danger {
+  background: var(--md-error-container);
   color: var(--md-on-error-container);
-  border-color: rgb(var(--md-error-rgb) / 0.5);
-  background: rgb(142 16 31 / 0.75);
 }
 .biome-banner {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  padding: 8px 22px 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--md-shape-md);
-  background: var(--glass-strong);
-  backdrop-filter: blur(6px);
+  padding: var(--md-space-3) var(--md-space-6);
+  border-radius: var(--md-shape-lg);
+  background: var(--md-glass-high);
+  box-shadow: var(--md-elevation-2);
+  backdrop-filter: var(--md-blur);
+  -webkit-backdrop-filter: var(--md-blur);
   text-align: center;
-  animation: banner-in 0.5s ease-out;
+  animation: banner-in var(--md-dur-long) var(--md-ease-spatial-slow);
 }
 .biome-banner strong {
-  font-size: var(--md-title-l);
+  font: var(--md-type-title-l-em);
   letter-spacing: 0.2em;
   text-indent: 0.2em;
-  color: var(--ink);
-  text-shadow: 0 2px 10px rgb(var(--md-scrim-rgb) / 0.4);
+  color: var(--md-on-surface);
 }
 .biome-banner .mastered {
   margin-top: 2px;
 }
 .biome-banner small {
-  font-size: var(--md-label-s);
+  font: var(--md-type-label-s);
   letter-spacing: 0.12em;
-  color: var(--gold);
+  color: var(--md-primary);
 }
 .biome-banner span {
-  font-size: var(--md-body-s);
-  color: var(--ink-2);
+  font: var(--md-type-body-s);
+  color: var(--md-on-surface-variant);
 }
 .biome-banner.first {
-  border: 1px solid rgb(var(--md-primary-rgb) / 0.35);
+  box-shadow:
+    inset 0 0 0 1px rgb(var(--md-primary-rgb) / 0.5),
+    var(--md-elevation-2);
 }
 @keyframes banner-in {
   from {
@@ -861,8 +878,8 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
   }
 }
 .pill.tip {
-  color: var(--md-tertiary);
-  border-color: rgb(var(--md-tertiary-rgb) / 0.45);
+  background: var(--md-tertiary-container);
+  color: var(--md-on-tertiary-container);
   white-space: normal;
   text-align: left;
 }
@@ -870,46 +887,40 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
   flex: none;
 }
 .pill.discover {
-  color: var(--gold);
-  border-color: rgb(var(--md-primary-rgb) / 0.45);
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
 }
 .pill.discover span {
   display: flex;
   flex-direction: column;
-  line-height: 1.25;
-  color: var(--ink);
-  font-size: var(--md-body-l);
+  font: var(--md-type-title-m);
+  color: var(--md-on-primary-container);
 }
 .pill.discover small {
-  font-size: var(--md-label-s);
-  color: var(--gold);
+  font: var(--md-type-label-s);
   letter-spacing: 0.1em;
+  opacity: 0.8;
 }
 
 .skill-chip {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 2px;
-  font-size: var(--md-body-s);
-  font-weight: 700;
-  color: var(--ink-3);
+  gap: var(--md-space-2);
+  font: var(--md-type-label-m);
+  color: var(--md-on-surface-variant);
 }
 .skill-chip.ready {
   color: var(--gold);
 }
 .skill-chip kbd {
-  padding: 0 5px;
-  border-radius: var(--md-shape-xs);
-  border: 1px solid currentColor;
-  font: inherit;
-  font-size: var(--md-label-s);
+  border-color: currentColor;
+  color: inherit;
 }
 .skill-chip .cd {
   flex: 1;
   height: 4px;
-  border-radius: var(--md-shape-xs);
-  background: rgb(var(--md-surface-rgb) / 0.35);
+  border-radius: var(--md-shape-full);
+  background: rgb(var(--md-on-surface-rgb) / 0.12);
   overflow: hidden;
 }
 .skill-chip .cd i {
@@ -920,48 +931,50 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
 .memory {
   position: absolute;
   left: 50%;
-  bottom: calc(70px + var(--safe-b));
+  bottom: calc(72px + var(--safe-b));
   transform: translateX(-50%);
   width: min(520px, calc(100vw - 32px));
-  padding: 12px 18px 14px;
   box-sizing: border-box;
-  border-color: rgb(var(--md-primary-rgb) / 0.45);
-  animation: rise-in 0.5s ease-out;
+  padding: var(--md-space-4);
+  box-shadow:
+    inset 0 0 0 1px rgb(var(--md-primary-rgb) / 0.4),
+    var(--md-elevation-2);
+  animation: rise-in var(--md-dur-long) var(--md-ease-spatial-slow);
 }
 .memory small {
   display: flex;
   align-items: center;
-  gap: 5px;
-  font-size: var(--md-body-s);
-  font-weight: 700;
+  gap: var(--md-space-1);
+  font: var(--md-type-label-m);
   letter-spacing: 0.1em;
-  color: var(--gold);
+  color: var(--md-primary);
 }
 .memory p {
-  margin: 6px 0 0;
-  font-size: var(--md-body-m);
-  line-height: 1.65;
-  color: var(--ink);
+  margin: var(--md-space-2) 0 0;
+  font: var(--md-type-body-m);
+  color: var(--md-on-surface);
 }
 .hint {
   position: absolute;
   left: 50%;
-  bottom: calc(18px + var(--safe-b));
+  bottom: calc(16px + var(--safe-b));
   transform: translateX(-50%);
   display: flex;
-  gap: 16px;
-  padding: 8px 16px;
-  border-radius: var(--md-shape-md);
-  font-size: var(--md-body-s);
-  color: var(--ink-2);
+  align-items: center;
+  gap: var(--md-space-4);
+  height: 40px;
+  box-sizing: border-box;
+  padding: 0 var(--md-space-4);
+  border-radius: var(--md-shape-full);
+  font: var(--md-type-body-s);
+  color: var(--md-on-surface-variant);
   white-space: nowrap;
-  box-shadow: none;
-  animation: rise-in 0.4s ease-out;
+  animation: rise-in var(--md-dur-medium) var(--md-ease-spatial-slow);
 }
 .hint span {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: var(--md-space-1);
 }
 
 /* 手機：卡片縮小，深度計移到雷達下面，提示排在方向圈的範圍上方 */

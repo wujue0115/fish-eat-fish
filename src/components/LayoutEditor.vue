@@ -407,13 +407,13 @@ onBeforeUnmount(() => {
           />
           <b class="num">{{ Math.round(part(current.id).scale * 100) }}%</b>
         </label>
-        <button type="button" class="btn" @click="resetPart">
-          <UiIcon name="refresh" :size="14" />還原這個
+        <button type="button" class="btn btn-text" @click="resetPart">
+          <UiIcon name="refresh" />還原這個
         </button>
       </template>
       <span v-else class="muted">選一個元件</span>
-      <button type="button" class="btn" @click="resetAll">全部重設</button>
-      <button type="button" class="btn primary" @click="done">完成</button>
+      <button type="button" class="btn btn-text" @click="resetAll">全部重設</button>
+      <button type="button" class="btn btn-filled" @click="done">完成</button>
     </div>
   </div>
 </template>
@@ -433,11 +433,11 @@ onBeforeUnmount(() => {
   bottom: calc(150px + var(--safe-b, 0px));
   transform: translateX(-50%);
   margin: 0;
-  padding: 6px 12px;
-  border-radius: var(--md-shape-full);
-  background: rgb(var(--md-surface-rgb) / 0.75);
-  color: var(--ink);
-  font-size: var(--md-body-m);
+  padding: 6px var(--md-space-3);
+  border-radius: var(--md-shape-xs);
+  background: var(--md-inverse-surface);
+  color: var(--md-inverse-on-surface);
+  font: var(--md-type-body-s);
   white-space: nowrap;
   pointer-events: none;
 }
@@ -522,6 +522,7 @@ onBeforeUnmount(() => {
   white-space: nowrap;
   pointer-events: none;
 }
+/* M3 Expressive floating toolbar */
 .bar {
   position: absolute;
   left: 50%;
@@ -531,13 +532,20 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 8px 10px;
+  gap: var(--md-space-2) var(--md-space-3);
   width: max-content;
-  max-width: calc(100% - 24px);
-  padding: 10px 12px;
-  border-radius: var(--md-shape-lg);
-  color: var(--ink);
-  font-size: var(--md-body-m);
+  max-width: calc(100% - 32px);
+  min-height: 64px;
+  box-sizing: border-box;
+  padding: var(--md-space-3) var(--md-space-3) var(--md-space-3) var(--md-space-6);
+  border-radius: var(--md-shape-xl);
+  background: var(--md-surface-container-high);
+  box-shadow: var(--md-elevation-3);
+  color: var(--md-on-surface);
+  font: var(--md-type-body-m);
+}
+.bar strong {
+  font: var(--md-type-title-s);
 }
 .size {
   display: flex;
@@ -555,25 +563,5 @@ onBeforeUnmount(() => {
 }
 .muted {
   color: var(--ink-2);
-}
-.btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 36px;
-  padding: 0 12px;
-  border: 1px solid rgb(var(--md-on-surface-rgb) / 0.18);
-  border-radius: var(--md-shape-md);
-  background: rgb(var(--md-on-surface-rgb) / 0.06);
-  color: inherit;
-  font: inherit;
-  font-size: var(--md-body-m);
-  cursor: pointer;
-}
-.btn.primary {
-  border-color: transparent;
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-weight: 600;
 }
 </style>

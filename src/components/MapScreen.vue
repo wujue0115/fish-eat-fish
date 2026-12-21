@@ -442,10 +442,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <UiDialog class="panel" label="海洋地圖" @close="emit('close')">
+  <UiDialog class="panel" fullscreen label="海洋地圖" @close="emit('close')">
     <header>
       <div>
-        <h2><UiIcon name="map" :size="18" />{{ data.lostRegions ? '失落之海' : '海洋地圖' }}</h2>
+        <h2>{{ data.lostRegions ? '失落之海' : '海洋地圖' }}</h2>
         <p v-if="data.lostRegions" class="sub num">
           探索 {{ exploredKm }} km · 已到訪 {{ seenCount }}/4 區
         </p>
@@ -455,12 +455,16 @@ onBeforeUnmount(() => {
         </p>
       </div>
       <div class="tools">
-        <button class="icon-btn" aria-label="放大" @click="zoom(1 / 1.3)">＋</button>
-        <button class="icon-btn" aria-label="縮小" @click="zoom(1.3)">－</button>
+        <button class="icon-btn" aria-label="放大" @click="zoom(1 / 1.3)">
+          <UiIcon name="plus" :size="24" />
+        </button>
+        <button class="icon-btn" aria-label="縮小" @click="zoom(1.3)">
+          <UiIcon name="minus" :size="24" />
+        </button>
         <button
           v-if="isDev"
           class="icon-btn geo"
-          :class="{ on: preview }"
+          :aria-pressed="preview"
           aria-label="地質預覽（開發用）"
           title="地質預覽（G）"
           @click="togglePreview"
@@ -468,10 +472,10 @@ onBeforeUnmount(() => {
           地
         </button>
         <button class="icon-btn" aria-label="回到我的位置" @click="locate">
-          <UiIcon name="compass" :size="18" />
+          <UiIcon name="compass" :size="24" />
         </button>
         <button class="icon-btn" aria-label="關閉" @click="emit('close')">
-          <UiIcon name="close" />
+          <UiIcon name="close" :size="24" />
         </button>
       </div>
     </header>
@@ -509,53 +513,42 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .panel {
-  --dialog-padding: clamp(8px, 2vmin, 16px);
+  --dialog-padding: var(--md-space-6);
   display: flex;
   flex-direction: column;
   width: min(1100px, 100%);
   height: min(680px, 100%);
-  box-sizing: border-box;
 }
 header {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 12px;
+  gap: var(--md-space-3);
 }
 h2 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   margin: 0;
-  font-size: var(--md-title-l);
+  font: var(--md-type-headline-s);
 }
 .sub {
-  margin: 4px 0 0;
-  font-size: var(--md-body-s);
-  color: var(--ink-2);
+  margin: var(--md-space-1) 0 0;
+  font: var(--md-type-body-m);
+  color: var(--md-on-surface-variant);
 }
 .tools {
   display: flex;
-  gap: 6px;
-}
-.tools .icon-btn {
-  font-size: var(--md-title-l);
-  font-weight: 700;
+  gap: var(--md-space-1);
+  margin: -4px -8px 0 0;
 }
 .tools .geo {
-  font-size: var(--md-body-m);
-}
-.tools .geo.on {
-  background: var(--aqua);
-  color: var(--md-on-tertiary);
+  font: var(--md-type-label-l);
 }
 .chart {
   flex: 1;
   min-height: 0;
   width: 100%;
-  margin-top: 10px;
-  border-radius: var(--md-shape-md);
-  border: 1px solid var(--line);
+  box-sizing: border-box;
+  margin-top: var(--md-space-4);
+  border-radius: var(--md-shape-lg);
   cursor: grab;
   touch-action: none;
 }
@@ -565,15 +558,15 @@ h2 {
 .keys {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 14px;
-  margin-top: 8px;
-  font-size: var(--md-body-s);
-  color: var(--ink-2);
+  gap: var(--md-space-1) var(--md-space-4);
+  margin-top: var(--md-space-3);
+  font: var(--md-type-body-s);
+  color: var(--md-on-surface-variant);
 }
 .keys span {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--md-space-1);
 }
 .keys i {
   width: 10px;
@@ -597,56 +590,60 @@ h2 {
   clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
 }
 .keys .tip {
-  color: var(--ink-3);
+  color: var(--md-on-surface-variant);
 }
 .legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 10px;
-  margin: 8px 0 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--md-body-s);
-  color: var(--ink-2);
+  gap: var(--md-space-1) var(--md-space-3);
   max-height: 64px;
+  margin: var(--md-space-2) 0 0;
+  padding: 0;
   overflow: auto;
+  list-style: none;
+  font: var(--md-type-body-s);
+  color: var(--md-on-surface);
 }
 .legend li {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--md-space-1);
 }
 .legend i {
   width: 10px;
   height: 4px;
-  border-radius: var(--md-shape-xs);
-  border: 1px solid var(--line-2);
+  border-radius: var(--md-shape-full);
+  border: 1px solid var(--md-outline);
 }
 .legend .unseen {
-  color: var(--ink-3);
+  color: var(--md-on-surface-variant);
 }
 .wonders {
-  margin: 6px 0 0;
-  font-size: var(--md-body-s);
-  color: var(--aqua);
-}
-
-.chart {
-  box-sizing: border-box;
+  margin: var(--md-space-2) 0 0;
+  font: var(--md-type-body-s);
+  color: var(--md-tertiary);
 }
 @media (max-width: 640px), (max-height: 500px) {
+  .panel {
+    --dialog-padding: var(--md-space-2) var(--md-space-4) var(--md-space-3);
+    --fs-pad: var(--md-space-3);
+  }
   header {
     align-items: center;
-    gap: 4px;
+    gap: var(--md-space-1);
   }
   h2 {
-    font-size: var(--md-body-l);
+    font: var(--md-type-title-l);
   }
   .tools {
-    gap: 2px;
+    margin: 0 -8px 0 0;
+    gap: 0;
   }
   .sub {
-    font-size: var(--md-label-s);
+    font: var(--md-type-body-s);
+  }
+  .chart {
+    margin-top: var(--md-space-2);
   }
 }
 @media (max-width: 480px) {
