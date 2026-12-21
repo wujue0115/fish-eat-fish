@@ -80,7 +80,7 @@ const tabs = computed(() => [
 }
 h2 {
   margin: 0;
-  font-size: 20px;
+  font-size: var(--md-title-l);
   font-weight: 800;
   white-space: nowrap;
 }
@@ -100,17 +100,17 @@ h2 {
   min-height: 38px;
   padding: 0 14px;
   border: none;
-  border-radius: 7px;
-  background: rgba(255, 255, 255, 0.06);
+  border-radius: var(--md-shape-sm);
+  background: rgb(var(--md-on-surface-rgb) / 0.06);
   color: var(--ink-2);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--md-body-m);
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
 }
 .seg button small {
-  font-size: 11.5px;
+  font-size: var(--md-body-s);
   font-weight: 600;
   color: var(--ink-3);
 }
@@ -119,7 +119,7 @@ h2 {
   color: var(--accent-ink);
 }
 .seg button.on small {
-  color: rgba(31, 33, 38, 0.65);
+  color: rgb(69 43 0 / 0.7);
 }
 .close {
   flex: none;
@@ -159,7 +159,7 @@ h2 {
     min-width: 0;
     padding: 0;
     min-height: 42px;
-    font-size: 13px;
+    font-size: var(--md-body-m);
   }
 }
 @media (max-width: 410px) {

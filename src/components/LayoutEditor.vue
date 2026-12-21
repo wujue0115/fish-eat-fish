@@ -125,8 +125,7 @@ function targets(id: HudPart, axis: 'x' | 'y'): { at: number; from: number; to: 
     if (b.id === id) continue
     const [lo, size, from, len] =
       axis === 'x' ? [b.left, b.width, b.top, b.height] : [b.top, b.height, b.left, b.width]
-    for (const at of [lo, lo + size / 2, lo + size])
-      out.push({ at, from, to: from + len })
+    for (const at of [lo, lo + size / 2, lo + size]) out.push({ at, from, to: from + len })
   }
   return out
 }
@@ -424,7 +423,7 @@ onBeforeUnmount(() => {
   position: absolute;
   inset: 0;
   z-index: 40;
-  background: rgba(2, 12, 24, 0.35);
+  background: rgb(var(--md-scrim-rgb) / 0.35);
   touch-action: none;
   user-select: none;
 }
@@ -435,19 +434,19 @@ onBeforeUnmount(() => {
   transform: translateX(-50%);
   margin: 0;
   padding: 6px 12px;
-  border-radius: 999px;
-  background: rgba(6, 26, 44, 0.75);
+  border-radius: var(--md-shape-full);
+  background: rgb(var(--md-surface-rgb) / 0.75);
   color: var(--ink);
-  font-size: 13px;
+  font-size: var(--md-body-m);
   white-space: nowrap;
   pointer-events: none;
 }
 .box {
   position: absolute;
   box-sizing: border-box;
-  border: 2px dashed rgba(190, 235, 255, 0.7);
-  border-radius: 10px;
-  background: rgba(120, 200, 255, 0.08);
+  border: 2px dashed rgb(var(--md-on-surface-variant-rgb) / 0.7);
+  border-radius: var(--md-shape-md);
+  background: rgb(var(--md-on-surface-variant-rgb) / 0.08);
   cursor: grab;
   touch-action: none;
 }
@@ -457,7 +456,7 @@ onBeforeUnmount(() => {
 .box.on {
   border-color: var(--accent);
   border-style: solid;
-  background: rgba(255, 200, 80, 0.12);
+  background: rgb(var(--md-primary-rgb) / 0.12);
 }
 /* 縮放把手：看得到的是小方塊，可以按的範圍大一些（手指也按得到） */
 .handle {
@@ -472,8 +471,8 @@ onBeforeUnmount(() => {
   position: absolute;
   inset: 8px;
   border: 1.5px solid var(--accent);
-  border-radius: 2px;
-  background: #fff;
+  border-radius: var(--md-shape-xs);
+  background: var(--md-on-surface);
 }
 .handle.nw,
 .handle.se {
@@ -499,27 +498,27 @@ onBeforeUnmount(() => {
 }
 .guide.v {
   width: 0;
-  border-left: 1px dashed #ff5a7a;
+  border-left: 1px dashed var(--md-error);
 }
 .guide.h {
   height: 0;
-  border-top: 1px dashed #ff5a7a;
+  border-top: 1px dashed var(--md-error);
 }
 .guide.solid.v {
-  border-left: 1.5px solid #ff3a62;
+  border-left: 1.5px solid var(--md-error);
 }
 .guide.solid.h {
-  border-top: 1.5px solid #ff3a62;
+  border-top: 1.5px solid var(--md-error);
 }
 .box span {
   position: absolute;
   left: 4px;
   top: 4px;
   padding: 2px 6px;
-  border-radius: 6px;
-  background: rgba(6, 26, 44, 0.85);
+  border-radius: var(--md-shape-sm);
+  background: rgb(var(--md-surface-rgb) / 0.85);
   color: var(--ink);
-  font-size: 11px;
+  font-size: var(--md-label-s);
   white-space: nowrap;
   pointer-events: none;
 }
@@ -536,9 +535,9 @@ onBeforeUnmount(() => {
   width: max-content;
   max-width: calc(100% - 24px);
   padding: 10px 12px;
-  border-radius: 14px;
+  border-radius: var(--md-shape-lg);
   color: var(--ink);
-  font-size: 14px;
+  font-size: var(--md-body-m);
 }
 .size {
   display: flex;
@@ -552,7 +551,7 @@ onBeforeUnmount(() => {
 .size b {
   width: 3em;
   font-weight: 500;
-  font-size: 13px;
+  font-size: var(--md-body-m);
 }
 .muted {
   color: var(--ink-2);
@@ -563,12 +562,12 @@ onBeforeUnmount(() => {
   gap: 4px;
   min-height: 36px;
   padding: 0 12px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgb(var(--md-on-surface-rgb) / 0.18);
+  border-radius: var(--md-shape-md);
+  background: rgb(var(--md-on-surface-rgb) / 0.06);
   color: inherit;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--md-body-m);
   cursor: pointer;
 }
 .btn.primary {

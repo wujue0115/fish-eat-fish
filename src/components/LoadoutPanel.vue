@@ -137,7 +137,7 @@ h3 {
   align-items: center;
   gap: 6px;
   margin: 0 0 8px;
-  font-size: 13px;
+  font-size: var(--md-body-m);
   font-weight: 700;
   letter-spacing: 0.1em;
   color: var(--aqua);
@@ -158,19 +158,19 @@ h3 {
   gap: 2px;
   padding: 6px 4px 6px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: rgba(255, 255, 255, 0.05);
+  border-radius: var(--md-shape-md);
+  background: rgb(var(--md-on-surface-rgb) / 0.05);
   cursor: pointer;
   transition:
     background 0.15s,
     border-color 0.15s;
 }
 .form:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: rgb(var(--md-on-surface-rgb) / 0.1);
 }
 .form.on {
   border-color: var(--accent);
-  background: rgba(255, 179, 92, 0.16);
+  background: rgb(var(--md-secondary-rgb) / 0.16);
   box-shadow: 0 0 0 1px var(--accent) inset;
 }
 .form.locked {
@@ -197,14 +197,14 @@ h3 {
   color: var(--ink-2);
 }
 .name {
-  font-size: 12px;
+  font-size: var(--md-body-s);
   font-weight: 600;
 }
 .bar {
   width: 80%;
   height: 3px;
-  border-radius: 2px;
-  background: rgba(255, 255, 255, 0.14);
+  border-radius: var(--md-shape-xs);
+  background: rgb(var(--md-on-surface-rgb) / 0.14);
   overflow: hidden;
 }
 .bar i {
@@ -217,7 +217,7 @@ h3 {
   flex-wrap: wrap;
   gap: 4px 10px;
   margin: 8px 0 0;
-  font-size: 12.5px;
+  font-size: var(--md-body-s);
   line-height: 1.5;
   color: var(--ink-2);
 }
@@ -235,7 +235,7 @@ h3 {
 }
 .hint {
   margin: 6px 0 0;
-  font-size: 11.5px;
+  font-size: var(--md-body-s);
   color: var(--ink-3);
 }
 .origins {
@@ -251,14 +251,14 @@ h3 {
   min-height: 44px;
   padding: 4px;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.05);
-  font-size: 13px;
+  border-radius: var(--md-shape-md);
+  background: rgb(var(--md-on-surface-rgb) / 0.05);
+  font-size: var(--md-body-m);
   cursor: pointer;
 }
 .origin.on {
   border-color: var(--accent);
-  background: rgba(237, 179, 42, 0.16);
+  background: rgb(var(--md-primary-rgb) / 0.16);
   color: var(--ink);
 }
 .origin.locked {
@@ -271,8 +271,8 @@ h3 {
 }
 .about {
   padding: 9px 10px;
-  background: #001a3144;
-  border-radius: 8px;
+  background: rgb(var(--md-surface-rgb) / 0.27);
+  border-radius: var(--md-shape-sm);
 }
 .hint {
   line-height: 1.6;

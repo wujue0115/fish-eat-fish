@@ -118,7 +118,7 @@ onBeforeUnmount(() => {
 }
 .kicker {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--md-body-s);
   font-weight: 700;
   letter-spacing: 0.4em;
   margin-right: -0.4em;
@@ -126,7 +126,7 @@ onBeforeUnmount(() => {
 }
 h2 {
   margin: 8px 0 22px;
-  font-size: 15px;
+  font-size: var(--md-body-l);
   font-weight: 500;
   color: var(--ink-2);
   display: flex;
@@ -135,7 +135,7 @@ h2 {
 }
 .killer {
   font-family: var(--font-round);
-  font-size: 30px;
+  font-size: var(--md-headline-l);
   font-weight: 800;
   color: var(--ink);
 }
@@ -150,22 +150,22 @@ h2 {
   align-items: center;
   gap: 4px;
   padding: 12px 4px 10px;
-  border-radius: var(--radius-sm);
-  background: rgba(255, 255, 255, 0.06);
+  border-radius: var(--md-shape-md);
+  background: rgb(var(--md-on-surface-rgb) / 0.06);
   color: var(--ink-3);
 }
 .stats b {
-  font-size: 22px;
+  font-size: var(--md-title-l);
   font-weight: 800;
   color: var(--ink);
 }
 .stats small {
-  font-size: 12px;
+  font-size: var(--md-body-s);
   margin-left: 2px;
   color: var(--ink-2);
 }
 .stats span {
-  font-size: 12px;
+  font-size: var(--md-body-s);
 }
 .pearls {
   display: flex;
@@ -174,24 +174,24 @@ h2 {
   justify-content: center;
   gap: 4px;
   margin: 12px 0 0;
-  font-size: 13px;
+  font-size: var(--md-body-m);
   color: var(--ink-2);
 }
 .pearls b {
   color: var(--gold);
-  font-size: 16px;
+  font-size: var(--md-body-l);
 }
 .pearls :deep(svg) {
   color: var(--gold);
 }
 .pearls small {
   width: 100%;
-  font-size: 11.5px;
+  font-size: var(--md-body-s);
   color: var(--ink-3);
 }
 .best {
   margin: 18px 0;
-  font-size: 14px;
+  font-size: var(--md-body-m);
   color: var(--ink-2);
 }
 .best b {
@@ -203,12 +203,12 @@ h2 {
   gap: 6px;
   color: var(--gold);
   font-weight: 800;
-  font-size: 16px;
+  font-size: var(--md-body-l);
   animation: glow 1.2s ease-in-out infinite alternate;
 }
 @keyframes glow {
   to {
-    text-shadow: 0 0 14px rgba(255, 215, 106, 0.8);
+    text-shadow: 0 0 14px rgb(var(--md-primary-rgb) / 0.8);
   }
 }
 .run {
@@ -216,7 +216,7 @@ h2 {
   justify-content: center;
   gap: 12px;
   margin: 14px 0 0;
-  font-size: 13px;
+  font-size: var(--md-body-m);
   color: var(--ink-2);
 }
 .relic {
@@ -234,10 +234,10 @@ h2 {
 }
 .perks span {
   padding: 3px 10px;
-  border-radius: 999px;
-  background: rgba(94, 230, 216, 0.12);
+  border-radius: var(--md-shape-full);
+  background: rgb(var(--md-tertiary-rgb) / 0.12);
   color: var(--aqua);
-  font-size: 12px;
+  font-size: var(--md-body-s);
 }
 .perks small {
   margin-left: 2px;
@@ -247,7 +247,7 @@ h2 {
   width: 100%;
   margin-top: 10px;
   min-height: 40px;
-  font-size: 13px;
+  font-size: var(--md-body-m);
 }
 .again,
 .dex {

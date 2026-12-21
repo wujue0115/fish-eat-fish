@@ -527,11 +527,11 @@ h2 {
   align-items: center;
   gap: 8px;
   margin: 0;
-  font-size: 18px;
+  font-size: var(--md-title-l);
 }
 .sub {
   margin: 4px 0 0;
-  font-size: 12.5px;
+  font-size: var(--md-body-s);
   color: var(--ink-2);
 }
 .tools {
@@ -539,22 +539,22 @@ h2 {
   gap: 6px;
 }
 .tools .icon-btn {
-  font-size: 18px;
+  font-size: var(--md-title-l);
   font-weight: 700;
 }
 .tools .geo {
-  font-size: 14px;
+  font-size: var(--md-body-m);
 }
 .tools .geo.on {
   background: var(--aqua);
-  color: #021018;
+  color: var(--md-on-tertiary);
 }
 .chart {
   flex: 1;
   min-height: 0;
   width: 100%;
   margin-top: 10px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--md-shape-md);
   border: 1px solid var(--line);
   cursor: grab;
   touch-action: none;
@@ -567,7 +567,7 @@ h2 {
   flex-wrap: wrap;
   gap: 4px 14px;
   margin-top: 8px;
-  font-size: 12px;
+  font-size: var(--md-body-s);
   color: var(--ink-2);
 }
 .keys span {
@@ -606,7 +606,7 @@ h2 {
   margin: 8px 0 0;
   padding: 0;
   list-style: none;
-  font-size: 11.5px;
+  font-size: var(--md-body-s);
   color: var(--ink-2);
   max-height: 64px;
   overflow: auto;
@@ -619,7 +619,7 @@ h2 {
 .legend i {
   width: 10px;
   height: 4px;
-  border-radius: 2px;
+  border-radius: var(--md-shape-xs);
   border: 1px solid var(--line-2);
 }
 .legend .unseen {
@@ -627,7 +627,7 @@ h2 {
 }
 .wonders {
   margin: 6px 0 0;
-  font-size: 12px;
+  font-size: var(--md-body-s);
   color: var(--aqua);
 }
 
@@ -640,13 +640,13 @@ h2 {
     gap: 4px;
   }
   h2 {
-    font-size: 15px;
+    font-size: var(--md-body-l);
   }
   .tools {
     gap: 2px;
   }
   .sub {
-    font-size: 11px;
+    font-size: var(--md-label-s);
   }
 }
 @media (max-width: 480px) {

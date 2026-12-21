@@ -355,7 +355,7 @@ header {
 h2 {
   margin: 0;
   font-family: var(--font-round);
-  font-size: 22px;
+  font-size: var(--md-title-l);
   font-weight: 800;
   letter-spacing: 0.08em;
 }
@@ -364,19 +364,19 @@ h2 {
   align-items: center;
   gap: 4px;
   margin: 8px 0 0;
-  font-size: 13px;
+  font-size: var(--md-body-m);
   color: var(--ink-3);
 }
 .progress b {
   color: var(--gold);
-  font-size: 15px;
+  font-size: var(--md-body-l);
 }
 .bar {
   width: 140px;
   height: 5px;
   margin-left: 10px;
-  border-radius: 3px;
-  background: rgba(255, 255, 255, 0.12);
+  border-radius: var(--md-shape-xs);
+  background: rgb(var(--md-on-surface-rgb) / 0.12);
   overflow: hidden;
 }
 .bar i {
@@ -398,21 +398,21 @@ h2 {
   align-items: center;
   gap: 5px;
   padding: 4px 10px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgb(var(--md-on-surface-rgb) / 0.12);
+  border-radius: var(--md-shape-full);
+  background: rgb(var(--md-on-surface-rgb) / 0.04);
   color: var(--ink);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--md-body-s);
   cursor: pointer;
 }
 .biome-progress small {
   color: var(--ink-2);
-  font-size: 11px;
+  font-size: var(--md-label-s);
 }
 .biome-progress .on {
-  background: rgba(94, 230, 216, 0.18);
-  border-color: rgba(94, 230, 216, 0.6);
+  background: rgb(var(--md-tertiary-rgb) / 0.18);
+  border-color: rgb(var(--md-tertiary-rgb) / 0.6);
 }
 .research {
   display: flex;
@@ -422,7 +422,7 @@ h2 {
   padding: 0;
   border: none;
   background: none;
-  font-size: 12.5px;
+  font-size: var(--md-body-s);
   color: var(--ink-2);
   cursor: pointer;
   text-align: left;
@@ -439,7 +439,7 @@ h2 {
   list-style: none;
   display: grid;
   gap: 3px;
-  font-size: 12px;
+  font-size: var(--md-body-s);
   color: var(--ink-3);
 }
 .levels li {
@@ -460,7 +460,7 @@ h2 {
 }
 .biome-progress .done {
   color: var(--gold);
-  border-color: rgba(255, 215, 106, 0.5);
+  border-color: rgb(var(--md-primary-rgb) / 0.5);
 }
 .biome-progress .unvisited {
   opacity: 0.45;
@@ -478,15 +478,15 @@ h2 {
   align-items: center;
   gap: 6px;
   padding: 0 12px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: var(--md-shape-full);
+  background: rgb(var(--md-on-surface-rgb) / 0.08);
+  border: 1px solid rgb(var(--md-on-surface-rgb) / 0.12);
   color: var(--ink-2);
 }
 .search input,
 .filters select {
   font: inherit;
-  font-size: 14px;
+  font-size: var(--md-body-m);
   color: var(--ink);
   background: transparent;
   border: 0;
@@ -498,18 +498,18 @@ h2 {
   padding: 8px 0;
 }
 .search input::placeholder {
-  color: var(--ink-3, rgba(255, 255, 255, 0.45));
+  color: var(--ink-3, rgb(var(--md-on-surface-rgb) / 0.45));
 }
 .filters select {
   flex: none;
   padding: 8px 12px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: var(--md-shape-full);
+  background: rgb(var(--md-on-surface-rgb) / 0.08);
+  border: 1px solid rgb(var(--md-on-surface-rgb) / 0.12);
   cursor: pointer;
 }
 .filters select option {
-  color: #0c2236;
+  color: var(--md-inverse-on-surface);
 }
 .empty {
   margin: 24px;
@@ -531,25 +531,25 @@ h2 {
   gap: 6px;
   height: 32px;
   padding: 0 13px;
-  border-radius: 999px;
+  border-radius: var(--md-shape-full);
   border: 1px solid var(--line);
   background: transparent;
   color: var(--ink-2);
-  font-size: 13px;
+  font-size: var(--md-body-m);
   cursor: pointer;
   transition: background 0.15s;
 }
 .tabs button:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgb(var(--md-on-surface-rgb) / 0.08);
 }
 .tabs button.on {
   background: var(--ink);
   border-color: var(--ink);
-  color: #06203a;
+  color: var(--md-inverse-on-surface);
   font-weight: 700;
 }
 .tabs small {
-  font-size: 11px;
+  font-size: var(--md-label-s);
   opacity: 0.65;
 }
 .grid {
@@ -572,10 +572,14 @@ h2 {
   gap: 2px;
   padding: 10px 8px 12px;
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: var(--md-shape-lg);
   background:
-    radial-gradient(ellipse at 50% 35%, rgba(70, 150, 210, 0.22), transparent 70%),
-    rgba(255, 255, 255, 0.03);
+    radial-gradient(
+      ellipse at 50% 35%,
+      rgb(var(--md-on-surface-variant-rgb) / 0.22),
+      transparent 70%
+    ),
+    rgb(var(--md-on-surface-rgb) / 0.03);
   cursor: pointer;
   transition:
     transform 0.15s ease,
@@ -587,11 +591,11 @@ h2 {
 }
 .card.locked {
   cursor: default;
-  background: rgba(255, 255, 255, 0.02);
+  background: rgb(var(--md-on-surface-rgb) / 0.02);
 }
 .no {
   align-self: flex-start;
-  font-size: 11px;
+  font-size: var(--md-label-s);
   color: var(--ink-3);
 }
 .pic {
@@ -610,7 +614,7 @@ h2 {
   opacity: 0.6;
 }
 .name {
-  font-size: 14px;
+  font-size: var(--md-body-m);
   font-weight: 700;
   text-align: center;
 }
@@ -619,13 +623,13 @@ h2 {
   font-weight: 500;
 }
 .zone {
-  font-size: 11px;
+  font-size: var(--md-label-s);
   color: var(--ink-3);
 }
 .foot {
   margin: 0;
   padding: 10px 24px 16px;
-  font-size: 12px;
+  font-size: var(--md-body-s);
   color: var(--ink-3);
   border-top: 1px solid var(--line);
 }
@@ -646,14 +650,18 @@ h2 {
   right: 12px;
 }
 .detail .no {
-  font-size: 12px;
+  font-size: var(--md-body-s);
 }
 .big-pic {
   margin: 4px -24px 0;
   aspect-ratio: 18 / 11;
   display: grid;
   place-items: center;
-  background: radial-gradient(ellipse at center, rgba(70, 150, 210, 0.35), transparent 70%);
+  background: radial-gradient(
+    ellipse at center,
+    rgb(var(--md-on-surface-variant-rgb) / 0.35),
+    transparent 70%
+  );
 }
 .big-pic img {
   width: 82%;
@@ -661,7 +669,7 @@ h2 {
 h3 {
   margin: 4px 0 10px;
   font-family: var(--font-round);
-  font-size: 26px;
+  font-size: var(--md-headline-m);
   font-weight: 800;
   text-align: center;
   letter-spacing: 0.06em;
@@ -675,19 +683,19 @@ h3 {
 }
 .tags span {
   padding: 2px 10px;
-  border-radius: 999px;
+  border-radius: var(--md-shape-full);
   border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.06);
-  font-size: 12px;
+  background: rgb(var(--md-on-surface-rgb) / 0.06);
+  font-size: var(--md-body-s);
   color: var(--ink-2);
 }
 .tags .hunter {
-  color: #ffc9a0;
-  border-color: rgba(255, 179, 92, 0.45);
+  color: var(--md-secondary);
+  border-color: rgb(var(--md-secondary-rgb) / 0.45);
 }
 .tags .glow {
-  color: #a8fff2;
-  border-color: rgba(94, 230, 216, 0.45);
+  color: var(--md-on-tertiary-container);
+  border-color: rgb(var(--md-tertiary-rgb) / 0.45);
 }
 dl {
   display: grid;
@@ -697,28 +705,28 @@ dl {
 }
 dl div {
   padding: 10px 12px;
-  border-radius: var(--radius-sm);
-  background: rgba(255, 255, 255, 0.05);
+  border-radius: var(--md-shape-md);
+  background: rgb(var(--md-on-surface-rgb) / 0.05);
 }
 dt {
-  font-size: 11px;
+  font-size: var(--md-label-s);
   color: var(--ink-3);
 }
 dd {
   margin: 2px 0 0;
   font-family: var(--font-round);
-  font-size: 15px;
+  font-size: var(--md-body-l);
   font-weight: 700;
 }
 .desc h4 {
   margin: 14px 0 4px;
-  font-size: 12px;
+  font-size: var(--md-body-s);
   letter-spacing: 0.2em;
   color: var(--accent);
 }
 .desc p {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--md-body-m);
   line-height: 1.75;
   color: var(--ink-2);
 }
@@ -726,10 +734,10 @@ dd {
   list-style: none;
   margin: 16px 0 0;
   padding: 12px 14px;
-  border-radius: var(--radius-sm);
-  background: rgba(255, 179, 92, 0.08);
-  border: 1px solid rgba(255, 179, 92, 0.25);
-  font-size: 13px;
+  border-radius: var(--md-shape-md);
+  background: rgb(var(--md-secondary-rgb) / 0.08);
+  border: 1px solid rgb(var(--md-secondary-rgb) / 0.25);
+  font-size: var(--md-body-m);
   line-height: 1.6;
   color: var(--ink-2);
 }
@@ -788,12 +796,12 @@ dd {
   flex: none;
 }
 .search input {
-  font-size: 16px;
+  font-size: var(--md-body-l);
 }
 @media (max-width: 720px), (max-height: 500px) {
   .tabs button,
   .biome-progress button {
-    border-radius: 8px;
+    border-radius: var(--md-shape-sm);
     min-height: 38px;
   }
   .biome-progress,
@@ -820,7 +828,7 @@ dd {
   .cnav {
     position: sticky;
     top: 0;
-    background: rgba(0, 24, 46, 0.18);
+    background: rgb(var(--md-surface-rgb) / 0.18);
     z-index: 2;
   }
   .grid {

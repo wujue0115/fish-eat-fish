@@ -175,8 +175,8 @@ watchEffect((cleanup) => {
   align-items: center;
   gap: 10px;
   padding: 8px 10px;
-  border-radius: 10px;
-  font-size: 14px;
+  border-radius: var(--md-shape-md);
+  font-size: var(--md-body-m);
   cursor: pointer;
   white-space: nowrap;
 }
@@ -184,20 +184,20 @@ watchEffect((cleanup) => {
   width: 100%;
   margin-top: 4px;
   border: 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  border-top: 1px solid rgb(var(--md-on-surface-rgb) / 0.1);
   border-radius: 0 0 10px 10px;
   background: none;
   color: inherit;
   font: inherit;
-  font-size: 14px;
+  font-size: var(--md-body-m);
   text-align: left;
 }
 .home small {
-  font-size: 11px;
+  font-size: var(--md-label-s);
   color: var(--ink-2);
 }
 .row:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgb(var(--md-on-surface-rgb) / 0.08);
 }
 .row span {
   flex: 1;
@@ -209,8 +209,8 @@ watchEffect((cleanup) => {
   width: 36px;
   height: 20px;
   margin: 0;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.2);
+  border-radius: var(--md-shape-full);
+  background: rgb(var(--md-on-surface-rgb) / 0.2);
   cursor: pointer;
   transition: background 0.2s;
 }
@@ -222,7 +222,7 @@ watchEffect((cleanup) => {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--md-on-surface);
   transition: transform 0.2s;
 }
 .switch:checked {
@@ -239,8 +239,8 @@ watchEffect((cleanup) => {
 .group {
   margin: 10px 10px 2px;
   padding-top: 10px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-  font-size: 12px;
+  border-top: 1px solid rgb(var(--md-on-surface-rgb) / 0.1);
+  font-size: var(--md-body-s);
   font-weight: 600;
   letter-spacing: 0.08em;
   color: var(--ink-2);
@@ -257,7 +257,7 @@ watchEffect((cleanup) => {
   width: 3.2em;
   text-align: right;
   font-weight: 500;
-  font-size: 13px;
+  font-size: var(--md-body-m);
 }
 .action {
   width: 100%;
@@ -265,7 +265,7 @@ watchEffect((cleanup) => {
   background: none;
   color: inherit;
   font: inherit;
-  font-size: 14px;
+  font-size: var(--md-body-m);
   text-align: left;
 }
 /* 進入另一個畫面，不是展開選單：箭頭朝右 */

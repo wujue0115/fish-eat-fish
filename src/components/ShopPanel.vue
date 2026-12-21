@@ -104,11 +104,11 @@ const upgrades = computed(() =>
   align-items: center;
   gap: 6px;
   margin: 0;
-  font-size: 14px;
+  font-size: var(--md-body-m);
   color: var(--ink-2);
 }
 .wallet b {
-  font-size: 22px;
+  font-size: var(--md-title-l);
   font-weight: 800;
   color: var(--gold);
 }
@@ -121,7 +121,7 @@ h3 {
   flex-wrap: wrap;
   gap: 6px;
   margin: 0 0 8px;
-  font-size: 13px;
+  font-size: var(--md-body-m);
   font-weight: 700;
   letter-spacing: 0.1em;
   color: var(--aqua);
@@ -147,12 +147,12 @@ h3 small {
   gap: 10px;
   padding: 8px 10px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: rgba(255, 255, 255, 0.05);
+  border-radius: var(--md-shape-md);
+  background: rgb(var(--md-on-surface-rgb) / 0.05);
 }
 .item.on {
   border-color: var(--accent);
-  background: rgba(255, 179, 92, 0.12);
+  background: rgb(var(--md-secondary-rgb) / 0.12);
 }
 .ico {
   flex: none;
@@ -161,7 +161,7 @@ h3 small {
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.08);
+  background: rgb(var(--md-on-surface-rgb) / 0.08);
   color: var(--gold);
 }
 .text {
@@ -169,10 +169,10 @@ h3 small {
   gap: 2px;
   min-width: 0;
   flex: 1;
-  font-size: 14px;
+  font-size: var(--md-body-m);
 }
 .text small {
-  font-size: 12px;
+  font-size: var(--md-body-s);
   line-height: 1.45;
   color: var(--ink-2);
 }
@@ -184,8 +184,8 @@ h3 small {
 .pips i {
   width: 18px;
   height: 3px;
-  border-radius: 2px;
-  background: rgba(255, 255, 255, 0.16);
+  border-radius: var(--md-shape-xs);
+  background: rgb(var(--md-on-surface-rgb) / 0.16);
 }
 .pips i.lit {
   background: var(--gold);
@@ -196,8 +196,8 @@ h3 small {
   min-width: 72px;
   min-height: 40px;
   padding: 0 12px;
-  border-radius: 12px;
-  font-size: 14px;
+  border-radius: var(--md-shape-md);
+  font-size: var(--md-body-m);
   font-weight: 700;
 }
 .buy:disabled {
@@ -209,7 +209,7 @@ h3 small {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 12px;
+  font-size: var(--md-body-s);
   color: var(--ink-3);
 }
 .state.ready {
@@ -217,7 +217,7 @@ h3 small {
 }
 .hint {
   margin: 0;
-  font-size: 11.5px;
+  font-size: var(--md-body-s);
   line-height: 1.6;
   color: var(--ink-3);
 }

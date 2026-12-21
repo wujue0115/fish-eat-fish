@@ -492,9 +492,9 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
   gap: 7px;
   padding: 12px 14px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--md-shape-md);
   background: var(--glass);
-  box-shadow: var(--shadow);
+  box-shadow: var(--md-elevation-3);
   backdrop-filter: var(--blur);
   -webkit-backdrop-filter: var(--blur);
 }
@@ -505,17 +505,17 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
   line-height: 1;
 }
 .size b {
-  font-size: 24px;
+  font-size: var(--md-headline-s);
   font-weight: 800;
 }
 .size small {
   margin-left: 2px;
-  font-size: 12px;
+  font-size: var(--md-body-s);
   color: var(--ink-2);
   font-weight: 600;
 }
 .score {
-  font-size: 13px;
+  font-size: var(--md-body-m);
   font-weight: 700;
   color: var(--gold);
 }
@@ -531,26 +531,26 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
 .value {
   min-width: 52px;
   text-align: right;
-  font-size: 11.5px;
+  font-size: var(--md-body-s);
   font-weight: 700;
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
 .value small {
-  font-size: 10px;
+  font-size: var(--md-label-s);
   font-weight: 600;
   color: var(--ink-3);
 }
 .hp-text {
-  color: #ff8a8a;
+  color: var(--game-health);
 }
 .stamina-text {
   color: var(--aqua);
 }
 .bar {
   height: 7px;
-  border-radius: 3px;
-  background: rgba(255, 255, 255, 0.1);
+  border-radius: var(--md-shape-xs);
+  background: rgb(var(--md-on-surface-rgb) / 0.1);
   overflow: hidden;
 }
 .bar i {
@@ -560,7 +560,7 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
   transition: width 0.2s ease;
 }
 .hp i {
-  background: linear-gradient(90deg, #ff6b7d, #ff9d6b);
+  background: var(--game-health);
 }
 .hp.low i {
   animation: blink 0.6s infinite alternate;
@@ -574,28 +574,28 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
   height: 5px;
 }
 .stamina i {
-  background: linear-gradient(90deg, #3fc9e8, var(--aqua));
+  background: var(--game-stamina);
 }
 .stamina.low i {
-  background: #ffb35c;
+  background: var(--md-secondary);
 }
 /* 累了：回復到能衝刺之前是灰的 */
 .stamina.tired i {
-  background: rgba(255, 255, 255, 0.35);
+  background: rgb(var(--md-on-surface-rgb) / 0.35);
 }
 .growth-rate {
-  color: #ffda84;
-  font-size: 11px;
+  color: var(--game-growth);
+  font-size: var(--md-label-s);
 }
 .gain {
   position: absolute;
   top: 40%;
   left: 50%;
   transform: translateX(-50%);
-  font-size: 16px;
+  font-size: var(--md-body-l);
   font-weight: 800;
-  color: #ffe19a;
-  text-shadow: 0 1px 4px #092338;
+  color: var(--md-on-primary-container);
+  text-shadow: 0 1px 4px rgb(var(--md-scrim-rgb) / 0.8);
   pointer-events: none;
 }
 .gain-enter-active,
@@ -613,29 +613,29 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
   height: 4px;
 }
 .growth i {
-  background: linear-gradient(90deg, #ffc94a, #ffe8a0);
+  background: var(--game-growth);
 }
 .growth-text {
-  color: #ffd76a;
+  color: var(--game-growth);
 }
 .oxygen {
   height: 5px;
 }
 .oxygen i {
-  background: linear-gradient(90deg, #8ad8ff, #e8f8ff);
+  background: var(--game-oxygen);
 }
 .oxygen.low i {
-  background: #ff6a5a;
+  background: var(--md-error);
   animation: blink 0.5s infinite alternate;
 }
 .oxygen-text {
-  color: #bfe8ff;
+  color: var(--game-oxygen);
 }
 .meta {
   display: flex;
   align-items: center;
   gap: 4px;
-  font-size: 11.5px;
+  font-size: var(--md-body-s);
   color: var(--ink-2);
   white-space: nowrap;
 }
@@ -652,7 +652,7 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
   display: flex;
   flex-wrap: wrap;
   gap: 4px 8px;
-  font-size: 11.5px;
+  font-size: var(--md-body-s);
   font-weight: 700;
 }
 .fx {
@@ -708,16 +708,16 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
   position: relative;
   width: 4px;
   height: 100%;
-  border-radius: 2px;
+  border-radius: var(--md-shape-xs);
   background: linear-gradient(#7fe3ff, #2c7fc0 30%, #19306e 60%, #07081c);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 0 0 1px rgb(var(--md-scrim-rgb) / 0.2);
 }
 .tick {
   position: absolute;
   left: -3px;
   width: 10px;
   height: 1px;
-  background: rgba(255, 255, 255, 0.45);
+  background: rgb(var(--md-on-surface-rgb) / 0.45);
 }
 .marker {
   position: absolute;
@@ -727,7 +727,7 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
   margin-top: -6px;
   border-radius: 50%;
   background: var(--ink);
-  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.2);
+  box-shadow: 0 0 0 3px rgb(var(--md-on-surface-rgb) / 0.2);
   transition: top 0.3s ease;
 }
 .marker span {
@@ -735,11 +735,11 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
   left: 18px;
   top: 50%;
   transform: translateY(-50%);
-  font-size: 12px;
+  font-size: var(--md-body-s);
   font-weight: 600;
   color: var(--ink-2);
   white-space: nowrap;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  text-shadow: 0 1px 4px rgb(var(--md-scrim-rgb) / 0.5);
 }
 
 /* 上方中間的提示 */
@@ -751,17 +751,17 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
 }
 .guide button,
 .routes {
-  background: rgba(4, 28, 44, 0.92);
-  color: #e3fafb;
-  border: 1px solid #78ece952;
-  border-radius: 12px;
-  font: 600 13px/1.5 sans-serif;
+  background: rgb(var(--md-surface-rgb) / 0.92);
+  color: var(--md-on-surface);
+  border: 1px solid rgb(var(--md-tertiary-rgb) / 0.32);
+  border-radius: var(--md-shape-md);
+  font: 600 var(--md-body-m)/1.5 var(--font);
   cursor: pointer;
   padding: 7px 10px;
 }
 .guide b,
 .routes button[aria-pressed='true'] {
-  color: #7cebd6;
+  color: var(--md-tertiary);
 }
 .routes {
   position: absolute;
@@ -799,12 +799,12 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
   align-items: center;
   gap: 8px;
   padding: 9px 16px;
-  border-radius: 10px;
+  border-radius: var(--md-shape-md);
   background: var(--glass-strong);
   border: 1px solid var(--line);
   backdrop-filter: var(--blur);
   -webkit-backdrop-filter: var(--blur);
-  font-size: 14px;
+  font-size: var(--md-body-m);
   font-weight: 600;
   animation: pop-in 0.25s ease-out;
 }
@@ -815,9 +815,9 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
   }
 }
 .pill.danger {
-  color: #ffd0d0;
-  border-color: rgba(255, 107, 107, 0.5);
-  background: rgba(70, 10, 20, 0.75);
+  color: var(--md-on-error-container);
+  border-color: rgb(var(--md-error-rgb) / 0.5);
+  background: rgb(142 16 31 / 0.75);
 }
 .biome-banner {
   display: flex;
@@ -826,33 +826,33 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
   gap: 2px;
   padding: 8px 22px 10px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--md-shape-md);
   background: var(--glass-strong);
   backdrop-filter: blur(6px);
   text-align: center;
   animation: banner-in 0.5s ease-out;
 }
 .biome-banner strong {
-  font-size: 22px;
+  font-size: var(--md-title-l);
   letter-spacing: 0.2em;
   text-indent: 0.2em;
   color: var(--ink);
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
+  text-shadow: 0 2px 10px rgb(var(--md-scrim-rgb) / 0.4);
 }
 .biome-banner .mastered {
   margin-top: 2px;
 }
 .biome-banner small {
-  font-size: 11px;
+  font-size: var(--md-label-s);
   letter-spacing: 0.12em;
   color: var(--gold);
 }
 .biome-banner span {
-  font-size: 12.5px;
+  font-size: var(--md-body-s);
   color: var(--ink-2);
 }
 .biome-banner.first {
-  border: 1px solid rgba(255, 215, 106, 0.35);
+  border: 1px solid rgb(var(--md-primary-rgb) / 0.35);
 }
 @keyframes banner-in {
   from {
@@ -861,8 +861,8 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
   }
 }
 .pill.tip {
-  color: #8fe8ff;
-  border-color: rgba(143, 232, 255, 0.45);
+  color: var(--md-tertiary);
+  border-color: rgb(var(--md-tertiary-rgb) / 0.45);
   white-space: normal;
   text-align: left;
 }
@@ -871,17 +871,17 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
 }
 .pill.discover {
   color: var(--gold);
-  border-color: rgba(255, 215, 106, 0.45);
+  border-color: rgb(var(--md-primary-rgb) / 0.45);
 }
 .pill.discover span {
   display: flex;
   flex-direction: column;
   line-height: 1.25;
   color: var(--ink);
-  font-size: 15px;
+  font-size: var(--md-body-l);
 }
 .pill.discover small {
-  font-size: 11px;
+  font-size: var(--md-label-s);
   color: var(--gold);
   letter-spacing: 0.1em;
 }
@@ -891,7 +891,7 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
   align-items: center;
   gap: 6px;
   margin-top: 2px;
-  font-size: 12px;
+  font-size: var(--md-body-s);
   font-weight: 700;
   color: var(--ink-3);
 }
@@ -900,16 +900,16 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
 }
 .skill-chip kbd {
   padding: 0 5px;
-  border-radius: 4px;
+  border-radius: var(--md-shape-xs);
   border: 1px solid currentColor;
   font: inherit;
-  font-size: 10px;
+  font-size: var(--md-label-s);
 }
 .skill-chip .cd {
   flex: 1;
   height: 4px;
-  border-radius: 2px;
-  background: rgba(0, 25, 45, 0.35);
+  border-radius: var(--md-shape-xs);
+  background: rgb(var(--md-surface-rgb) / 0.35);
   overflow: hidden;
 }
 .skill-chip .cd i {
@@ -925,21 +925,21 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
   width: min(520px, calc(100vw - 32px));
   padding: 12px 18px 14px;
   box-sizing: border-box;
-  border-color: rgba(255, 215, 106, 0.45);
+  border-color: rgb(var(--md-primary-rgb) / 0.45);
   animation: rise-in 0.5s ease-out;
 }
 .memory small {
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 12px;
+  font-size: var(--md-body-s);
   font-weight: 700;
   letter-spacing: 0.1em;
   color: var(--gold);
 }
 .memory p {
   margin: 6px 0 0;
-  font-size: 14.5px;
+  font-size: var(--md-body-m);
   line-height: 1.65;
   color: var(--ink);
 }
@@ -951,8 +951,8 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
   display: flex;
   gap: 16px;
   padding: 8px 16px;
-  border-radius: 10px;
-  font-size: 12px;
+  border-radius: var(--md-shape-md);
+  font-size: var(--md-body-s);
   color: var(--ink-2);
   white-space: nowrap;
   box-shadow: none;
@@ -973,7 +973,7 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
     padding: 10px;
   }
   .size b {
-    font-size: 21px;
+    font-size: var(--md-title-l);
   }
   .sonar {
     top: calc(10px + var(--safe-t));
@@ -988,7 +988,7 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
   }
   .pill {
     padding: 6px 12px;
-    font-size: 12.5px;
+    font-size: var(--md-body-s);
   }
   .gauge {
     left: auto;
@@ -1050,7 +1050,7 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
     padding: 6px 10px;
   }
   .biome-banner strong {
-    font-size: 16px;
+    font-size: var(--md-body-l);
   }
 }
 @media (min-width: 560px) and (max-height: 500px) {

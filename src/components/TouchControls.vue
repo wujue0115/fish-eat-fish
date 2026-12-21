@@ -255,10 +255,10 @@ onBeforeUnmount(() => {
   top: -26px;
   translate: -50% 0;
   white-space: nowrap;
-  font-size: 13px;
+  font-size: var(--md-body-m);
   font-weight: 700;
   color: var(--ink);
-  text-shadow: 0 1px 4px rgba(0, 20, 40, 0.6);
+  text-shadow: 0 1px 4px rgb(var(--md-scrim-rgb) / 0.6);
 }
 @keyframes hint-pulse {
   50% {
@@ -271,9 +271,10 @@ onBeforeUnmount(() => {
   margin-bottom: 0;
   border-radius: 50%;
   border: 2px solid var(--line-2);
-  background: conic-gradient(rgba(10, 12, 16, 0.7) var(--cd), transparent 0), var(--glass-strong);
+  background:
+    conic-gradient(rgb(var(--md-surface-rgb) / 0.7) var(--cd), transparent 0), var(--glass-strong);
   color: var(--ink);
-  font-size: 14px;
+  font-size: var(--md-body-m);
   font-weight: 800;
   touch-action: none;
   user-select: none;
@@ -283,7 +284,7 @@ onBeforeUnmount(() => {
   border-color: var(--gold);
   background: var(--accent);
   color: var(--accent-ink);
-  box-shadow: 0 0 0 4px rgba(237, 179, 42, 0.18);
+  box-shadow: 0 0 0 4px rgb(var(--md-primary-rgb) / 0.18);
 }
 .touch {
   position: absolute;
@@ -312,7 +313,7 @@ onBeforeUnmount(() => {
   box-sizing: border-box;
   border-radius: 50%;
   border: 1.5px solid var(--line-2);
-  background: rgba(32, 35, 41, 0.58);
+  background: rgb(var(--md-surface-rgb) / 0.58);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
   transition:
@@ -321,7 +322,7 @@ onBeforeUnmount(() => {
 }
 .ring.boosting {
   border-color: var(--accent);
-  box-shadow: 0 0 0 4px rgba(237, 179, 42, 0.18);
+  box-shadow: 0 0 0 4px rgb(var(--md-primary-rgb) / 0.18);
 }
 .knob {
   position: absolute;
@@ -331,7 +332,7 @@ onBeforeUnmount(() => {
   height: 52px;
   border-radius: 50%;
   background: radial-gradient(circle at 40% 35%, #fff, #d7d3c8);
-  box-shadow: 0 4px 14px rgba(0, 10, 20, 0.35);
+  box-shadow: 0 4px 14px rgb(var(--md-scrim-rgb) / 0.35);
   transition: background 0.12s;
 }
 .knob.boosting {
@@ -375,7 +376,7 @@ onBeforeUnmount(() => {
   opacity: 0.2;
 }
 .arrows.tired span {
-  color: #e6f6ff;
+  color: var(--md-on-surface);
   animation: none;
 }
 @keyframes dash {

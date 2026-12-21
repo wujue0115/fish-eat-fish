@@ -27,7 +27,7 @@ const emit = defineEmits<{ close: [] }>()
 
 <style scoped>
 .sheet {
-  --dialog-padding: clamp(12px, 3vmin, 22px);
+  --dialog-padding: clamp(14px, 3vmin, 24px);
   display: flex;
   flex-direction: column;
   width: min(520px, 100%);
@@ -46,8 +46,9 @@ header {
 }
 h2 {
   margin: 0;
-  font-size: 19px;
-  font-weight: 800;
+  font-size: var(--md-title-l);
+  line-height: 28px;
+  font-weight: 700;
 }
 .body {
   overflow: auto;

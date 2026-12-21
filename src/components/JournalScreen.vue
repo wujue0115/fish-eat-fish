@@ -176,24 +176,24 @@ header {
   gap: 6px;
   height: 34px;
   padding: 0 14px;
-  border-radius: 999px;
+  border-radius: var(--md-shape-full);
   border: 1px solid var(--line);
   background: transparent;
   color: var(--ink-2);
-  font-size: 14px;
+  font-size: var(--md-body-m);
   cursor: pointer;
 }
 .tabs button:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgb(var(--md-on-surface-rgb) / 0.08);
 }
 .tabs button.on {
   background: var(--ink);
   border-color: var(--ink);
-  color: #06203a;
+  color: var(--md-inverse-on-surface);
   font-weight: 700;
 }
 .tabs small {
-  font-size: 11px;
+  font-size: var(--md-label-s);
   opacity: 0.65;
 }
 ul {
@@ -214,9 +214,9 @@ li {
   display: flex;
   gap: 14px;
   padding: 14px;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: var(--md-shape-lg);
+  background: rgb(var(--md-on-surface-rgb) / 0.05);
+  border: 1px solid rgb(var(--md-on-surface-rgb) / 0.08);
 }
 .text {
   min-width: 0;
@@ -227,17 +227,17 @@ h3 {
   display: flex;
   align-items: baseline;
   gap: 8px;
-  font-size: 15px;
+  font-size: var(--md-body-l);
   font-weight: 800;
 }
 h3 small {
-  font-size: 11.5px;
+  font-size: var(--md-body-s);
   font-weight: 500;
   color: var(--ink-3);
 }
 p {
   margin: 4px 0 0;
-  font-size: 12.5px;
+  font-size: var(--md-body-s);
   color: var(--ink-2);
   line-height: 1.5;
 }
@@ -260,7 +260,7 @@ p {
   color: var(--ink-3);
 }
 .note {
-  font-size: 12px;
+  font-size: var(--md-body-s);
   color: var(--ink-3);
 }
 .items .locked .orb {
@@ -277,26 +277,26 @@ p {
   width: 42px;
   height: 42px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.07);
+  background: rgb(var(--md-on-surface-rgb) / 0.07);
   color: var(--ink-3);
 }
 .achievements li:not(.done) h3 {
   color: var(--ink-2);
 }
 .achievements .done {
-  border-color: rgba(255, 215, 106, 0.4);
-  background: rgba(255, 215, 106, 0.08);
+  border-color: rgb(var(--md-primary-rgb) / 0.4);
+  background: rgb(var(--md-primary-rgb) / 0.08);
 }
 .achievements .done .badge {
-  background: linear-gradient(160deg, #ffe7a0, var(--gold));
-  color: #4a3000;
+  background: var(--md-primary);
+  color: var(--md-on-primary);
 }
 .bar {
   display: block;
   height: 4px;
   margin-top: 8px;
-  border-radius: 2px;
-  background: rgba(255, 255, 255, 0.12);
+  border-radius: var(--md-shape-xs);
+  background: rgb(var(--md-on-surface-rgb) / 0.12);
   overflow: hidden;
 }
 .bar i {
@@ -314,11 +314,11 @@ p {
   align-items: baseline;
   gap: 8px;
   margin: 14px 0 10px;
-  font-size: 14px;
+  font-size: var(--md-body-m);
   color: var(--gold);
 }
 .lore h4 small {
-  font-size: 11.5px;
+  font-size: var(--md-body-s);
   font-weight: 500;
   color: var(--ink-3);
 }
@@ -329,14 +329,14 @@ p {
 }
 .chapter {
   padding: 14px;
-  border-radius: 14px;
-  background: rgba(255, 215, 106, 0.05);
-  border: 1px solid rgba(255, 215, 106, 0.2);
+  border-radius: var(--md-shape-lg);
+  background: rgb(var(--md-primary-rgb) / 0.05);
+  border: 1px solid rgb(var(--md-primary-rgb) / 0.2);
 }
 .chapter ol {
   margin: 8px 0 0;
   padding-left: 18px;
-  font-size: 12.5px;
+  font-size: var(--md-body-s);
   line-height: 1.6;
   color: var(--ink);
 }
@@ -355,17 +355,17 @@ p {
   overflow: visible;
 }
 .legends .met {
-  border-color: rgba(255, 215, 106, 0.4);
-  background: rgba(255, 215, 106, 0.08);
+  border-color: rgb(var(--md-primary-rgb) / 0.4);
+  background: rgb(var(--md-primary-rgb) / 0.08);
 }
 .legends .met .badge {
-  background: linear-gradient(160deg, #ffe7a0, var(--gold));
-  color: #4a3000;
+  background: var(--md-primary);
+  color: var(--md-on-primary);
 }
 .achievements small {
   display: block;
   margin-top: 3px;
-  font-size: 11px;
+  font-size: var(--md-label-s);
   color: var(--ink-3);
 }
 

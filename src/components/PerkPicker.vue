@@ -88,7 +88,7 @@ onBeforeUnmount(() => {
 }
 .kicker {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--md-body-s);
   font-weight: 700;
   letter-spacing: 0.5em;
   margin-right: -0.5em;
@@ -110,18 +110,18 @@ h2 {
 .reroll {
   margin-top: 16px;
   min-height: 40px;
-  font-size: 13.5px;
+  font-size: var(--md-body-m);
 }
 .reroll kbd {
   padding: 0 5px;
   border: 1px solid var(--line-2);
-  border-radius: 4px;
+  border-radius: var(--md-shape-xs);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--md-label-s);
 }
 .reroll small {
   color: var(--ink-3);
-  font-size: 11.5px;
+  font-size: var(--md-body-s);
 }
 .card:nth-child(4) {
   animation-delay: 0.18s;
@@ -154,7 +154,7 @@ h2 {
   position: absolute;
   top: 8px;
   left: 10px;
-  font-size: 12px;
+  font-size: var(--md-body-s);
   color: var(--ink-3);
 }
 .ico {
@@ -163,14 +163,14 @@ h2 {
   width: 46px;
   height: 46px;
   border-radius: 50%;
-  background: rgba(255, 179, 92, 0.16);
+  background: rgb(var(--md-secondary-rgb) / 0.16);
   color: var(--accent);
 }
 .card b {
-  font-size: 17px;
+  font-size: var(--md-title-l);
 }
 .desc {
-  font-size: 13px;
+  font-size: var(--md-body-m);
   line-height: 1.5;
   color: var(--ink-2);
 }
@@ -182,8 +182,8 @@ h2 {
 .lv i {
   width: 16px;
   height: 4px;
-  border-radius: 2px;
-  background: rgba(255, 255, 255, 0.16);
+  border-radius: var(--md-shape-xs);
+  background: rgb(var(--md-on-surface-rgb) / 0.16);
 }
 .lv i.on {
   background: var(--gold);

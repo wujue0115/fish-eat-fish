@@ -66,7 +66,7 @@ defineProps<{ isTouch: boolean }>()
 }
 .rules p {
   margin: 0;
-  font-size: 14.5px;
+  font-size: var(--md-body-m);
   line-height: 1.5;
   color: var(--ink-2);
 }
@@ -80,18 +80,18 @@ defineProps<{ isTouch: boolean }>()
   width: 38px;
   height: 38px;
   border-radius: 50%;
-  background: rgba(94, 230, 216, 0.14);
+  background: rgb(var(--md-tertiary-rgb) / 0.14);
   color: var(--aqua);
 }
 .ico.warn {
-  background: rgba(255, 107, 125, 0.14);
-  color: #ff7a8a;
+  background: rgb(var(--md-error-rgb) / 0.14);
+  color: var(--md-error);
 }
 .ico.dots {
   display: flex;
   gap: 3px;
   justify-content: center;
-  background: rgba(255, 255, 255, 0.08);
+  background: rgb(var(--md-on-surface-rgb) / 0.08);
 }
 .dots i {
   width: 7px;
@@ -118,7 +118,7 @@ b.pur {
 }
 h3 {
   margin: 20px 0 8px;
-  font-size: 13px;
+  font-size: var(--md-body-m);
   font-weight: 700;
   letter-spacing: 0.1em;
   color: var(--ink-3);
@@ -128,7 +128,7 @@ h3 {
   grid-template-columns: auto 1fr;
   gap: 8px 16px;
   margin: 0;
-  font-size: 14px;
+  font-size: var(--md-body-m);
 }
 .keys dt {
   display: flex;
@@ -144,8 +144,8 @@ h3 {
 kbd {
   padding: 1px 7px;
   border: 1px solid var(--line-2);
-  border-radius: 5px;
+  border-radius: var(--md-shape-sm);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--md-body-s);
 }
 </style>

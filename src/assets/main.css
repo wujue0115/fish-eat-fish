@@ -1,27 +1,159 @@
-/* Warm, compact controls inspired by the venue editor, over the live ocean. */
+/*
+ * Design tokens follow Material 3 Expressive (dark scheme).
+ * Palettes were generated with material-color-utilities from these seeds:
+ *   primary   #ffb02e  amber, the call to action
+ *   secondary #ff7a3d  the player's coral orange
+ *   tertiary  #3fd6c6  sea-glass aqua
+ *   neutral   #0b4a6e  ocean blue at low chroma, so surfaces sit in the water
+ * Roles use the M3 tones: colour 80, on-colour 20, container 30, on-container 90.
+ * Surfaces are slightly translucent because every panel floats over the live scene.
+ */
 :root {
-  --ink: #f4f1e9;
-  --ink-2: #deeff7;
-  --ink-3: #b2cedc;
-  --glass: rgba(4, 36, 54, 0.52);
-  --glass-strong: rgba(4, 29, 46, 0.72);
-  --line: rgba(221, 216, 202, 0.15);
-  --line-2: rgba(221, 216, 202, 0.28);
-  --accent: #edb32a;
-  --accent-2: #dba11d;
-  --accent-ink: #1f2126;
-  --aqua: #86d7d3;
-  --danger: #ff6b6b;
-  --poison: #c58bff;
-  --gold: #edb32a;
-  --radius: 14px;
-  --radius-sm: 10px;
-  --shadow: 0 12px 36px rgba(0, 0, 0, 0.38);
-  --blur: blur(10px) saturate(125%);
+  color-scheme: dark;
+
+  /* Colour roles */
+  --md-primary: #ffb952;
+  --md-on-primary: #452b00;
+  --md-primary-container: #633f00;
+  --md-on-primary-container: #ffddb3;
+  --md-secondary: #ffb598;
+  --md-on-secondary: #591d00;
+  --md-secondary-container: #7e2c00;
+  --md-on-secondary-container: #ffdbcd;
+  --md-tertiary: #75d7ca;
+  --md-on-tertiary: #003732;
+  --md-tertiary-container: #005049;
+  --md-on-tertiary-container: #91f4e6;
+  --md-error: #ffb3b0;
+  --md-on-error: #680010;
+  --md-error-container: #8e101f;
+  --md-on-error-container: #ffdad8;
+
+  --md-surface: #0c141b;
+  --md-surface-dim: #0c141b;
+  --md-surface-bright: #323a42;
+  --md-surface-container-lowest: #070f16;
+  --md-surface-container-low: #141c23;
+  --md-surface-container: #182028;
+  --md-surface-container-high: #232b32;
+  --md-surface-container-highest: #2e363d;
+  --md-on-surface: #dbe3ed;
+  --md-on-surface-variant: #b5c9dc;
+  --md-outline: #8093a5;
+  --md-outline-variant: #364959;
+  --md-inverse-surface: #dbe3ed;
+  --md-inverse-on-surface: #293139;
+  --md-scrim: #000000;
+
+  /* Channels, for tints and state layers: rgb(var(--md-on-surface-rgb) / 0.08) */
+  --md-on-surface-rgb: 219 227 237;
+  --md-on-surface-variant-rgb: 181 201 220;
+  --md-primary-rgb: 255 185 82;
+  --md-secondary-rgb: 255 181 152;
+  --md-tertiary-rgb: 117 215 202;
+  --md-error-rgb: 255 136 135;
+  --md-surface-rgb: 12 20 27;
+  --md-scrim-rgb: 0 8 14;
+
+  /* Panels over the scene: the container tones with a little of the sea showing through */
+  --md-glass-low: rgb(20 28 35 / 0.62);
+  --md-glass: rgb(24 32 40 / 0.78);
+  --md-glass-high: rgb(35 43 50 / 0.9);
+  --md-glass-border: rgb(181 201 220 / 0.16);
+  --md-blur: blur(14px) saturate(130%);
+
+  /* Game colours that carry meaning on top of the roles */
+  --game-health: #ff8887;
+  --game-stamina: #75d7ca;
+  --game-growth: #ffb952;
+  --game-poison: #d6a8ff;
+  --game-rare: #ffd399;
+  --game-oxygen: #b5e3ff;
+
+  /* State layers (opacity of the content colour laid over a surface) */
+  --md-state-hover: 0.08;
+  --md-state-focus: 0.1;
+  --md-state-pressed: 0.1;
+  --md-state-dragged: 0.16;
+
+  /* Shape scale, M3 Expressive */
+  --md-shape-none: 0;
+  --md-shape-xs: 4px;
+  --md-shape-sm: 8px;
+  --md-shape-md: 12px;
+  --md-shape-lg: 16px;
+  --md-shape-lg-up: 20px;
+  --md-shape-xl: 28px;
+  --md-shape-xl-up: 32px;
+  --md-shape-full: 999px;
+
+  /* Elevation */
+  --md-elevation-1: 0 1px 2px rgb(0 0 0 / 0.3), 0 1px 3px 1px rgb(0 0 0 / 0.15);
+  --md-elevation-2: 0 1px 2px rgb(0 0 0 / 0.3), 0 2px 6px 2px rgb(0 0 0 / 0.15);
+  --md-elevation-3: 0 4px 8px 3px rgb(0 0 0 / 0.15), 0 1px 3px rgb(0 0 0 / 0.3);
+  --md-elevation-4: 0 6px 10px 4px rgb(0 0 0 / 0.15), 0 2px 3px rgb(0 0 0 / 0.3);
+  --md-elevation-5: 0 8px 12px 6px rgb(0 0 0 / 0.15), 0 4px 4px rgb(0 0 0 / 0.3);
+
+  /* Motion: CSS stand-ins for the expressive springs */
+  --md-ease-spatial: cubic-bezier(0.42, 1.67, 0.21, 0.9);
+  --md-ease-spatial-slow: cubic-bezier(0.39, 1.29, 0.35, 0.98);
+  --md-ease-effects: cubic-bezier(0.31, 0.94, 0.34, 1);
+  --md-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --md-dur-short: 150ms;
+  --md-dur-medium: 300ms;
+  --md-dur-long: 500ms;
+
+  /* Spacing on the 4 px grid */
+  --md-space-1: 4px;
+  --md-space-2: 8px;
+  --md-space-3: 12px;
+  --md-space-4: 16px;
+  --md-space-5: 20px;
+  --md-space-6: 24px;
+  --md-space-8: 32px;
+
+  /* Typography */
   --font: system-ui, -apple-system, 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
-  --font-round:
+  --font-brand:
     ui-rounded, 'SF Pro Rounded', 'Hiragino Maru Gothic ProN', 'Arial Rounded MT Bold',
     'PingFang TC', 'Noto Sans TC', sans-serif;
+  --font-round: var(--font-brand);
+  /* Type scale: size / line height. Weights: 400 regular, 500 medium, 700 emphasised. */
+  --md-display-l: 57px;
+  --md-display-m: 45px;
+  --md-display-s: 36px;
+  --md-headline-l: 32px;
+  --md-headline-m: 28px;
+  --md-headline-s: 24px;
+  --md-title-l: 22px;
+  --md-title-m: 16px;
+  --md-title-s: 14px;
+  --md-body-l: 16px;
+  --md-body-m: 14px;
+  --md-body-s: 12px;
+  --md-label-l: 14px;
+  --md-label-m: 12px;
+  --md-label-s: 11px;
+
+  /* Legacy names, kept as aliases of the roles above */
+  --ink: var(--md-on-surface);
+  --ink-2: var(--md-on-surface-variant);
+  --ink-3: var(--md-outline);
+  --glass: var(--md-glass);
+  --glass-strong: var(--md-glass-high);
+  --line: var(--md-glass-border);
+  --line-2: rgb(181 201 220 / 0.32);
+  --accent: var(--md-primary);
+  --accent-ink: var(--md-on-primary);
+  --aqua: var(--md-tertiary);
+  --danger: var(--md-error);
+  --poison: var(--game-poison);
+  --gold: var(--md-primary);
+  --radius: var(--md-shape-lg);
+  --radius-sm: var(--md-shape-md);
+  --shadow: var(--md-elevation-3);
+  --blur: var(--md-blur);
+
   --safe-t: env(safe-area-inset-top);
   --safe-r: env(safe-area-inset-right);
   --safe-b: env(safe-area-inset-bottom);
@@ -35,10 +167,12 @@ body,
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #021018;
+  background: var(--md-surface-container-lowest);
   overscroll-behavior: none;
   font-family: var(--font);
-  color: var(--ink);
+  font-size: var(--md-body-m);
+  line-height: 1.43;
+  color: var(--md-on-surface);
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
 }
@@ -65,123 +199,208 @@ button {
 }
 
 :focus-visible {
-  outline: 2px solid var(--aqua);
+  outline: 3px solid var(--md-tertiary);
   outline-offset: 2px;
 }
 
+/* ---------- Type roles ---------- */
+.t-display {
+  font-family: var(--font-brand);
+  font-size: var(--md-display-m);
+  line-height: 1.15;
+  font-weight: 800;
+}
+.t-headline {
+  font-size: var(--md-headline-s);
+  line-height: 1.33;
+  font-weight: 700;
+}
+.t-title {
+  font-size: var(--md-title-m);
+  line-height: 1.5;
+  font-weight: 600;
+}
+.t-label {
+  font-size: var(--md-label-m);
+  line-height: 1.33;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+/* ---------- Surfaces ---------- */
 .glass {
-  background: var(--glass);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  backdrop-filter: var(--blur);
-  -webkit-backdrop-filter: var(--blur);
-  box-shadow: var(--shadow);
+  background: var(--md-glass);
+  border: 1px solid var(--md-glass-border);
+  border-radius: var(--md-shape-lg);
+  backdrop-filter: var(--md-blur);
+  -webkit-backdrop-filter: var(--md-blur);
+  box-shadow: var(--md-elevation-2);
 }
 
 .num {
-  font-family: var(--font-round);
+  font-family: var(--font-brand);
   font-variant-numeric: tabular-nums;
 }
 
-/* Shared buttons follow the venue editor's compact cards and yellow action. */
+/* ---------- Buttons ----------
+ * M3 Expressive buttons: pill shaped at rest, the corners tighten while pressed.
+ * A state layer (::after) gives hover and press feedback in the content colour.
+ */
+.btn,
+.icon-btn {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  cursor: pointer;
+  transition:
+    border-radius var(--md-dur-medium) var(--md-ease-spatial),
+    transform var(--md-dur-short) var(--md-ease-effects),
+    background-color var(--md-dur-short) var(--md-ease-effects),
+    border-color var(--md-dur-short) var(--md-ease-effects);
+}
+.btn::after,
+.icon-btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: currentColor;
+  opacity: 0;
+  transition: opacity var(--md-dur-short) var(--md-ease-effects);
+  pointer-events: none;
+}
+.btn:hover::after,
+.icon-btn:hover::after {
+  opacity: var(--md-state-hover);
+}
+.btn:focus-visible::after,
+.icon-btn:focus-visible::after {
+  opacity: var(--md-state-focus);
+}
+.btn:active::after,
+.icon-btn:active::after {
+  opacity: var(--md-state-pressed);
+}
+
+/* Tonal (default): secondary container on glass */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 0 16px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--glass);
-  color: var(--ink);
-  font-size: 14px;
+  gap: var(--md-space-2);
+  min-height: 48px;
+  padding: 0 var(--md-space-5);
+  border: 1px solid var(--md-glass-border);
+  border-radius: var(--md-shape-full);
+  background: var(--md-glass);
+  color: var(--md-on-surface);
+  font-size: var(--md-label-l);
   font-weight: 600;
-  cursor: pointer;
-  transition:
-    transform 0.12s ease,
-    background 0.2s ease,
-    box-shadow 0.2s ease;
-  backdrop-filter: var(--blur);
-  -webkit-backdrop-filter: var(--blur);
-}
-.btn:hover {
-  background: rgba(15, 66, 88, 0.78);
-  border-color: var(--line-2);
+  letter-spacing: 0.01em;
+  backdrop-filter: var(--md-blur);
+  -webkit-backdrop-filter: var(--md-blur);
 }
 .btn:active {
-  transform: scale(0.97);
+  border-radius: var(--md-shape-md);
 }
+.btn:hover {
+  border-color: rgb(181 201 220 / 0.32);
+}
+
+/* Filled: the one main action on a screen */
 .btn-primary {
-  min-height: 50px;
-  padding: 0 24px;
-  border: 1px solid transparent;
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-size: 16px;
+  min-height: 56px;
+  padding: 0 var(--md-space-6);
+  border: 0;
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+  font-size: var(--md-title-m);
   font-weight: 700;
-  box-shadow: 0 5px 18px rgba(0, 0, 0, 0.22);
+  box-shadow: var(--md-elevation-1);
 }
 .btn-primary:hover {
-  background: #f0c35a;
-  border-color: transparent;
+  box-shadow: var(--md-elevation-2);
 }
+
+/* Tonal accent */
+.btn-tonal {
+  border: 0;
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+}
+
+/* Text: lowest emphasis */
+.btn-text {
+  border-color: transparent;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  color: var(--md-primary);
+}
+
+/* Standard icon button, 48 px touch target */
 .icon-btn {
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: rgba(255, 255, 255, 0.04);
-  color: var(--ink);
-  cursor: pointer;
-  transition: background 0.2s ease;
+  border: 1px solid var(--md-glass-border);
+  border-radius: var(--md-shape-full);
+  background: transparent;
+  color: var(--md-on-surface-variant);
+}
+.icon-btn:active {
+  border-radius: var(--md-shape-md);
 }
 .icon-btn:hover {
-  background: rgba(255, 255, 255, 0.12);
+  color: var(--md-on-surface);
 }
 .icon-btn.off {
-  color: var(--ink-3);
+  color: var(--md-outline);
 }
 
+/* Assist chip */
 .chip {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 9px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid var(--line);
-  color: var(--ink-2);
-  font-size: 12px;
-  line-height: 18px;
+  gap: var(--md-space-1);
+  padding: 2px 10px;
+  border-radius: var(--md-shape-sm);
+  background: rgb(181 201 220 / 0.06);
+  border: 1px solid var(--md-glass-border);
+  color: var(--md-on-surface-variant);
+  font-size: var(--md-label-m);
+  font-weight: 500;
+  line-height: 20px;
   white-space: nowrap;
 }
 
 kbd {
   display: inline-block;
+  min-width: 10px;
   padding: 0 6px;
-  border: 1px solid var(--line-2);
+  border: 1px solid rgb(181 201 220 / 0.32);
   border-bottom-width: 2px;
-  border-radius: 6px;
-  font-family: var(--font-round);
-  font-size: 11px;
+  border-radius: var(--md-shape-xs);
+  font-family: var(--font-brand);
+  font-size: var(--md-label-s);
+  font-weight: 600;
   line-height: 18px;
-  color: var(--ink-2);
+  text-align: center;
+  color: var(--md-on-surface-variant);
 }
 
 @keyframes rise-in {
   from {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(16px) scale(0.98);
   }
 }
 @keyframes drop-in {
   from {
     opacity: 0;
-    transform: translate(-50%, -10px);
+    transform: translate(-50%, -12px);
   }
 }
 @keyframes fade-in {

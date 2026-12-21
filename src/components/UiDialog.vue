@@ -47,16 +47,24 @@ dialog.game-dialog {
   min-width: 0;
   min-height: 0;
   padding: var(--dialog-padding, 0);
-  color: var(--ink);
-  background: rgba(6, 31, 48, 0.92);
-  border: 1px solid rgba(205, 236, 255, 0.24);
-  border-radius: 16px;
-  box-shadow: 0 16px 54px #00101e66;
-  backdrop-filter: var(--blur);
+  color: var(--md-on-surface);
+  background: var(--md-glass-high);
+  border: 1px solid var(--md-glass-border);
+  border-radius: var(--md-shape-xl);
+  box-shadow: var(--md-elevation-3);
+  backdrop-filter: var(--md-blur);
+  -webkit-backdrop-filter: var(--md-blur);
+  animation: dialog-in var(--md-dur-medium) var(--md-ease-spatial-slow);
   overscroll-behavior: contain;
   pointer-events: auto;
 }
 dialog::backdrop {
-  background: rgba(0, 12, 24, 0.46);
+  background: rgb(var(--md-scrim-rgb) / 0.46);
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
 }
 </style>
