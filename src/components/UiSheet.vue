@@ -3,78 +3,101 @@ import UiDialog from './UiDialog.vue'
 
 import UiIcon from './UiIcon.vue'
 
-/** 共用的彈出視窗：標題、關閉鈕、內容，底下可以放一顆主要按鈕。點外面或按 Esc 關閉。 */
-defineProps<{ title: string; wide?: boolean }>()
+/**
+ * 共用的彈出視窗，照 M3 的對話框：
+ * 大螢幕是一般對話框（標題在上、動作按鈕在右下）；
+ * 手機是全螢幕對話框（左上關閉、標題、右上動作按鈕）。點外面或按 Esc 也會關閉。
+ */
+withDefaults(defineProps<{ title: string; action?: string }>(), { action: '完成' })
 const emit = defineEmits<{ close: [] }>()
 </script>
 
 <template>
-  <UiDialog class="sheet" :label="title" :class="{ wide }" @close="emit('close')">
+  <UiDialog class="sheet" fullscreen :label="title" @close="emit('close')">
     <header>
-      <h2>{{ title }}</h2>
-      <button class="icon-btn" aria-label="關閉" @click="emit('close')">
-        <UiIcon name="close" />
+      <button class="icon-btn close" aria-label="關閉" @click="emit('close')">
+        <UiIcon name="close" :size="24" />
       </button>
+      <h2>{{ title }}</h2>
+      <button class="btn btn-text bar-action" @click="emit('close')">{{ action }}</button>
     </header>
     <div class="body">
       <slot />
     </div>
-    <footer v-if="$slots.footer">
-      <slot name="footer" />
+    <footer>
+      <button class="btn btn-text" @click="emit('close')">{{ action }}</button>
     </footer>
   </UiDialog>
 </template>
 
 <style scoped>
+/* Basic dialog: 24 padding, headline 16 above the content, actions 24 below it */
 .sheet {
-  --dialog-padding: clamp(14px, 3vmin, 24px);
+  --dialog-padding: 0;
   display: flex;
   flex-direction: column;
-  width: min(520px, 100%);
-  max-height: 100%;
-  box-sizing: border-box;
-}
-.sheet.wide {
-  width: min(680px, 100%);
-}
-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-h2 {
-  margin: 0;
-  font-size: var(--md-title-l);
-  line-height: 28px;
-  font-weight: 700;
-}
-.body {
-  overflow: auto;
-  min-height: 0;
-}
-footer {
-  display: flex;
-  gap: 10px;
-  margin-top: 16px;
-}
-footer :slotted(.btn) {
-  flex: 1;
+  width: min(560px, 100%);
 }
 header,
 footer {
   flex: none;
+  display: flex;
+  align-items: center;
+}
+header {
+  gap: var(--md-space-1);
+  padding: var(--md-space-6) var(--md-space-6) var(--md-space-4);
+}
+h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font: var(--md-type-headline-s);
+  color: var(--md-on-surface);
+}
+.close,
+.bar-action {
+  display: none;
 }
 .body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
   overscroll-behavior: contain;
+  padding: 0 var(--md-space-6);
+  color: var(--md-on-surface-variant);
 }
-@media (max-height: 500px) {
+footer {
+  justify-content: flex-end;
+  gap: var(--md-space-2);
+  padding: var(--md-space-6);
+}
+
+/* Full-screen dialog: a 64 px top bar with close, title and the action */
+@media (max-width: 599px), (max-height: 479px) {
+  .sheet {
+    width: 100%;
+  }
   header {
-    margin-bottom: 6px;
+    height: 64px;
+    box-sizing: border-box;
+    padding: 0 var(--md-space-2) 0 var(--md-space-1);
+  }
+  h2 {
+    padding-left: var(--md-space-1);
+    font: var(--md-type-title-l);
+  }
+  .close {
+    display: inline-grid;
+  }
+  .bar-action {
+    display: inline-flex;
+  }
+  .body {
+    padding: 0 var(--md-space-4) var(--md-space-4);
   }
   footer {
-    margin-top: 6px;
+    display: none;
   }
 }
 </style>

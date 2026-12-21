@@ -7,17 +7,17 @@ defineProps<{ isTouch: boolean }>()
 
 <template>
   <div class="howto">
-    <ol class="rules">
-      <li>
-        <span class="ico"><UiIcon name="fish" :size="18" /></span>
+    <ol class="list rules">
+      <li class="list-item">
+        <span class="lead"><UiIcon name="fish" :size="24" /></span>
         <p><b>比你小的魚</b>，碰到就吃掉。吃越多長越大。</p>
       </li>
-      <li>
-        <span class="ico warn"><UiIcon name="heart" :size="18" fill /></span>
+      <li class="list-item">
+        <span class="lead warn"><UiIcon name="heart" :size="24" fill /></span>
         <p><b>紅圈大魚</b>捕獵時會靠近再加速追咬。休息時不會追你或吞掉你，但撞到牠仍會扣血。</p>
       </li>
-      <li>
-        <span class="ico dots"><i class="r" /><i class="cyan" /><i class="p" /></span>
+      <li class="list-item">
+        <span class="lead dots"><i class="r" /><i class="cyan" /><i class="p" /></span>
         <p>
           <b class="cyan">青色外框</b>表示圖鑑尚未收錄。<b class="red">紅色光圈</b
           >表示牠吃得下你，<b class="pur">紫色光圈</b>表示有毒。
@@ -25,7 +25,7 @@ defineProps<{ isTouch: boolean }>()
       </li>
     </ol>
 
-    <h3>操作</h3>
+    <h3 class="subhead">操作</h3>
     <dl v-if="isTouch" class="keys">
       <dt>按住畫面拖曳</dt>
       <dd>游動（拖出圓圈外也會衝刺）</dd>
@@ -52,52 +52,36 @@ defineProps<{ isTouch: boolean }>()
 </template>
 
 <style scoped>
-.rules {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: grid;
-  gap: 10px;
-}
-.rules li {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
 .rules p {
   margin: 0;
-  font-size: var(--md-body-m);
-  line-height: 1.5;
-  color: var(--ink-2);
+  font: var(--md-type-body-m);
+  color: var(--md-on-surface-variant);
 }
 .rules b {
-  color: var(--ink);
+  font-weight: 500;
+  color: var(--md-on-surface);
 }
-.ico {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  background: rgb(var(--md-tertiary-rgb) / 0.14);
-  color: var(--aqua);
+.lead {
+  background: var(--md-tertiary-container);
+  color: var(--md-on-tertiary-container);
 }
-.ico.warn {
-  background: rgb(var(--md-error-rgb) / 0.14);
-  color: var(--md-error);
+.lead.warn {
+  background: var(--md-error-container);
+  color: var(--md-on-error-container);
 }
-.ico.dots {
+.lead.dots {
   display: flex;
   gap: 3px;
   justify-content: center;
-  background: rgb(var(--md-on-surface-rgb) / 0.08);
+  align-items: center;
+  background: var(--md-surface-container);
 }
 .dots i {
   width: 7px;
   height: 7px;
   border-radius: 50%;
 }
+/* 這三個顏色就是遊戲裡光圈的顏色 */
 .dots .r {
   background: #ff3b3b;
 }
@@ -114,38 +98,25 @@ b.cyan {
   color: #24ffe1;
 }
 b.pur {
-  color: var(--poison);
-}
-h3 {
-  margin: 20px 0 8px;
-  font-size: var(--md-body-m);
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  color: var(--ink-3);
+  color: var(--game-poison);
 }
 .keys {
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: 8px 16px;
+  align-items: center;
+  gap: var(--md-space-3) var(--md-space-4);
   margin: 0;
-  font-size: var(--md-body-m);
+  font: var(--md-type-body-m);
 }
 .keys dt {
   display: flex;
   align-items: center;
-  gap: 4px;
-  color: var(--ink);
-  font-weight: 700;
+  gap: var(--md-space-1);
+  font: var(--md-type-label-l);
+  color: var(--md-on-surface);
 }
 .keys dd {
   margin: 0;
-  color: var(--ink-2);
-}
-kbd {
-  padding: 1px 7px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--md-shape-sm);
-  font: inherit;
-  font-size: var(--md-body-s);
+  color: var(--md-on-surface-variant);
 }
 </style>

@@ -52,7 +52,7 @@ onBeforeUnmount(() => stop?.())
 <template>
   <section class="loadout-panel" :class="{ compact }">
     <div class="group">
-      <h3><UiIcon name="fish" :size="15" />形態</h3>
+      <h3 class="subhead"><UiIcon name="fish" :size="18" />形態</h3>
       <div class="forms" role="radiogroup" aria-label="形態">
         <button
           v-for="f in forms"
@@ -60,7 +60,7 @@ onBeforeUnmount(() => stop?.())
           type="button"
           role="radio"
           :aria-checked="store.loadout.form === f.id"
-          class="form"
+          class="form card-btn"
           :disabled="!f.open"
           :class="{ on: store.loadout.form === f.id, locked: !f.open }"
           :title="f.open ? f.tagline : `未解鎖：${FORM_UNLOCK[f.id].text}`"
@@ -73,19 +73,17 @@ onBeforeUnmount(() => stop?.())
               alt=""
               :class="{ shadow: !f.open }"
             />
-            <UiIcon v-if="!f.open" name="lock" :size="14" class="lock" />
+            <UiIcon v-if="!f.open" name="lock" :size="18" class="lock" />
           </span>
           <span class="name">{{ f.open ? f.name : f.now + ' / ' + f.goal }}</span>
-          <span v-if="!f.open" class="bar"
-            ><i :style="{ width: (f.now / f.goal) * 100 + '%' }"
-          /></span>
+          <span v-if="!f.open" class="progress" :style="{ '--v': f.now / f.goal }" />
         </button>
       </div>
       <p class="about">
         <template v-if="current">
           <b>{{ current.name }}</b> · {{ current.tagline }}
           <span v-if="current.skill" class="skill"
-            ><UiIcon name="bolt" :size="12" />{{ SKILL_INFO[current.skill].name }}：{{
+            ><UiIcon name="bolt" :size="14" />{{ SKILL_INFO[current.skill].name }}：{{
               SKILL_INFO[current.skill].desc
             }}</span
           >
@@ -103,7 +101,7 @@ onBeforeUnmount(() => stop?.())
       </p>
     </div>
     <div class="group">
-      <h3><UiIcon name="compass" :size="15" />出生地</h3>
+      <h3 class="subhead"><UiIcon name="compass" :size="18" />出生地</h3>
       <div class="origins" role="radiogroup" aria-label="出生地">
         <button
           v-for="o in origins"
@@ -111,13 +109,17 @@ onBeforeUnmount(() => stop?.())
           type="button"
           role="radio"
           :aria-checked="store.loadout.origin === o.id"
-          class="origin"
+          class="chip origin"
           :disabled="!o.open"
-          :class="{ on: store.loadout.origin === o.id, locked: !o.open }"
+          :class="{ selected: store.loadout.origin === o.id }"
           :title="o.open ? o.desc : `去過${BIOME_NAMES[o.biome]}才能從這裡出生`"
           @click="pickOrigin(o.id, o.open)"
         >
-          <UiIcon v-if="!o.open" name="lock" :size="12" />{{ o.name }}
+          <UiIcon v-if="!o.open" name="lock" :size="18" /><UiIcon
+            v-else-if="store.loadout.origin === o.id"
+            name="check"
+            :size="18"
+          />{{ o.name }}
         </button>
       </div>
       <p class="about">{{ origins.find((o) => o.id === store.loadout.origin)?.desc }}</p>
@@ -129,53 +131,40 @@ onBeforeUnmount(() => stop?.())
 <style scoped>
 .loadout-panel {
   display: grid;
-  gap: 16px;
+  gap: var(--md-space-4);
   text-align: left;
 }
-h3 {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0 0 8px;
-  font-size: var(--md-body-m);
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  color: var(--aqua);
+.group {
+  min-width: 0;
 }
-.compact h3 {
-  margin: 10px 0 6px;
+.compact .subhead {
+  padding-top: var(--md-space-3);
 }
 .forms {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+  gap: var(--md-space-2);
 }
+/* Selectable filled cards: the chosen one takes the secondary container */
 .form {
-  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
-  padding: 6px 4px 6px;
-  border: 1px solid var(--line);
+  gap: var(--md-space-1);
+  min-width: 0;
+  padding: var(--md-space-2);
+  border: 0;
   border-radius: var(--md-shape-md);
-  background: rgb(var(--md-on-surface-rgb) / 0.05);
-  cursor: pointer;
-  transition:
-    background 0.15s,
-    border-color 0.15s;
-}
-.form:hover {
-  background: rgb(var(--md-on-surface-rgb) / 0.1);
+  background: var(--md-surface-container-highest);
+  color: var(--md-on-surface);
 }
 .form.on {
-  border-color: var(--accent);
-  background: rgb(var(--md-secondary-rgb) / 0.16);
-  box-shadow: 0 0 0 1px var(--accent) inset;
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+  box-shadow: inset 0 0 0 2px var(--md-primary);
 }
-.form.locked {
-  cursor: default;
-  opacity: 0.75;
+.form:disabled {
+  color: var(--md-on-surface-variant);
 }
 .pic {
   position: relative;
@@ -194,102 +183,57 @@ h3 {
 }
 .lock {
   position: absolute;
-  color: var(--ink-2);
 }
 .name {
-  font-size: var(--md-body-s);
-  font-weight: 600;
+  font: var(--md-type-label-m);
+  font-variant-numeric: tabular-nums;
 }
-.bar {
+.form .progress {
   width: 80%;
-  height: 3px;
-  border-radius: var(--md-shape-xs);
-  background: rgb(var(--md-on-surface-rgb) / 0.14);
-  overflow: hidden;
-}
-.bar i {
-  display: block;
-  height: 100%;
-  background: var(--gold);
+  margin-top: var(--md-space-1);
 }
 .about {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 10px;
-  margin: 8px 0 0;
-  font-size: var(--md-body-s);
-  line-height: 1.5;
-  color: var(--ink-2);
+  gap: var(--md-space-1) var(--md-space-3);
+  margin: var(--md-space-2) 0 0;
+  padding: var(--md-space-3) var(--md-space-4);
+  border-radius: var(--md-shape-md);
+  background: var(--md-surface-container);
+  font: var(--md-type-body-m);
+  color: var(--md-on-surface-variant);
 }
 .about b {
-  color: var(--ink);
+  font-weight: 500;
+  color: var(--md-on-surface);
 }
 .skill {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  color: var(--gold);
+  gap: var(--md-space-1);
+  color: var(--md-primary);
 }
 .perk::before {
   content: '・';
 }
 .hint {
-  margin: 6px 0 0;
-  font-size: var(--md-body-s);
-  color: var(--ink-3);
+  margin: var(--md-space-2) 0 0;
+  font: var(--md-type-body-s);
+  color: var(--md-on-surface-variant);
 }
 .origins {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--md-space-2);
 }
-.origin {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  justify-content: center;
-  min-height: 44px;
-  padding: 4px;
-  border: 1px solid var(--line);
-  border-radius: var(--md-shape-md);
-  background: rgb(var(--md-on-surface-rgb) / 0.05);
-  font-size: var(--md-body-m);
-  cursor: pointer;
-}
-.origin.on {
-  border-color: var(--accent);
-  background: rgb(var(--md-primary-rgb) / 0.16);
-  color: var(--ink);
-}
-.origin.locked {
-  color: var(--ink-3);
-  cursor: default;
-}
-
-.group {
-  min-width: 0;
-}
-.about {
-  padding: 9px 10px;
-  background: rgb(var(--md-surface-rgb) / 0.27);
-  border-radius: var(--md-shape-sm);
-}
-.hint {
-  line-height: 1.6;
-}
-.form {
-  min-width: 0;
-}
-.name {
-  font-variant-numeric: tabular-nums;
+.origin:disabled {
+  border-color: rgb(var(--md-on-surface-rgb) / 0.12);
+  color: rgb(var(--md-on-surface-rgb) / 0.38);
 }
 @media (min-width: 600px) {
   .loadout-panel:not(.compact) {
-    grid-template-columns: 1.15fr 1fr;
-    gap: 22px;
-  }
-  .loadout-panel:not(.compact) .origins {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: 1.2fr 1fr;
+    gap: var(--md-space-6);
   }
 }
 </style>
