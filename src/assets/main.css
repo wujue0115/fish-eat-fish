@@ -2,7 +2,8 @@
  * Design tokens follow Material 3 Expressive (dark scheme).
  * Palettes were generated with material-color-utilities from these seeds:
  *   primary   #ffb02e  amber, the call to action
- *   secondary #ff7a3d  the player's coral orange
+ *   secondary          primary hue at chroma 16, the M3 tonal-spot rule, so
+ *                      tonal buttons and selected chips stay quiet
  *   tertiary  #3fd6c6  sea-glass aqua
  *   neutral   #0b4a6e  ocean blue at low chroma, so surfaces sit in the water
  * Roles use the M3 tones: colour 80, on-colour 20, container 30, on-container 90.
@@ -16,10 +17,10 @@
   --md-on-primary: #452b00;
   --md-primary-container: #633f00;
   --md-on-primary-container: #ffddb3;
-  --md-secondary: #ffb598;
-  --md-on-secondary: #591d00;
-  --md-secondary-container: #7e2c00;
-  --md-on-secondary-container: #ffdbcd;
+  --md-secondary: #ddc2a1;
+  --md-on-secondary: #3e2d16;
+  --md-secondary-container: #56442a;
+  --md-on-secondary-container: #fbdebc;
   --md-tertiary: #75d7ca;
   --md-on-tertiary: #003732;
   --md-tertiary-container: #005049;
@@ -49,7 +50,7 @@
   --md-on-surface-rgb: 219 227 237;
   --md-on-surface-variant-rgb: 181 201 220;
   --md-primary-rgb: 255 185 82;
-  --md-secondary-rgb: 255 181 152;
+  --md-secondary-rgb: 221 194 161;
   --md-tertiary-rgb: 117 215 202;
   --md-error-rgb: 255 136 135;
   --md-surface-rgb: 12 20 27;
@@ -69,6 +70,7 @@
   --game-poison: #d6a8ff;
   --game-rare: #ffd399;
   --game-oxygen: #b5e3ff;
+  --game-warn: #ffb598;
 
   /* State layers (opacity of the content colour laid over a surface) */
   --md-state-hover: 0.08;
@@ -118,7 +120,7 @@
     ui-rounded, 'SF Pro Rounded', 'Hiragino Maru Gothic ProN', 'Arial Rounded MT Bold',
     'PingFang TC', 'Noto Sans TC', sans-serif;
   --font-round: var(--font-brand);
-  /* Type scale: size / line height. Weights: 400 regular, 500 medium, 700 emphasised. */
+  /* Type scale sizes, kept for places that only need a size */
   --md-display-l: 57px;
   --md-display-m: 45px;
   --md-display-s: 36px;
@@ -134,6 +136,30 @@
   --md-label-l: 14px;
   --md-label-m: 12px;
   --md-label-s: 11px;
+  /*
+   * Type roles as font shorthands: weight, size / line height, family.
+   * Display, headline and title-large use the brand face, the rest the plain face,
+   * as M3 splits them. The *-em roles are the M3 Expressive emphasised styles.
+   */
+  --md-type-display-l: 400 57px/64px var(--font-brand);
+  --md-type-display-m: 400 45px/52px var(--font-brand);
+  --md-type-display-s: 400 36px/44px var(--font-brand);
+  --md-type-headline-l: 400 32px/40px var(--font-brand);
+  --md-type-headline-m: 400 28px/36px var(--font-brand);
+  --md-type-headline-s: 400 24px/32px var(--font-brand);
+  --md-type-headline-s-em: 600 24px/32px var(--font-brand);
+  --md-type-title-l: 400 22px/28px var(--font-brand);
+  --md-type-title-l-em: 600 22px/28px var(--font-brand);
+  --md-type-title-m: 500 16px/24px var(--font);
+  --md-type-title-m-em: 700 16px/24px var(--font);
+  --md-type-title-s: 500 14px/20px var(--font);
+  --md-type-body-l: 400 16px/24px var(--font);
+  --md-type-body-m: 400 14px/20px var(--font);
+  --md-type-body-s: 400 12px/16px var(--font);
+  --md-type-label-l: 500 14px/20px var(--font);
+  --md-type-label-l-em: 700 14px/20px var(--font);
+  --md-type-label-m: 500 12px/16px var(--font);
+  --md-type-label-s: 500 11px/16px var(--font);
 
   /* Legacy names, kept as aliases of the roles above */
   --ink: var(--md-on-surface);
@@ -170,8 +196,7 @@ body,
   background: var(--md-surface-container-lowest);
   overscroll-behavior: none;
   font-family: var(--font);
-  font-size: var(--md-body-m);
-  line-height: 1.43;
+  font: var(--md-type-body-m);
   color: var(--md-on-surface);
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
@@ -199,193 +224,569 @@ button {
 }
 
 :focus-visible {
-  outline: 3px solid var(--md-tertiary);
+  outline: 3px solid var(--md-secondary);
   outline-offset: 2px;
 }
 
 /* ---------- Type roles ---------- */
 .t-display {
-  font-family: var(--font-brand);
-  font-size: var(--md-display-m);
-  line-height: 1.15;
-  font-weight: 800;
+  font: var(--md-type-display-m);
 }
 .t-headline {
-  font-size: var(--md-headline-s);
-  line-height: 1.33;
-  font-weight: 700;
+  font: var(--md-type-headline-s);
 }
 .t-title {
-  font-size: var(--md-title-m);
-  line-height: 1.5;
-  font-weight: 600;
+  font: var(--md-type-title-m);
 }
 .t-label {
-  font-size: var(--md-label-m);
-  line-height: 1.33;
-  font-weight: 500;
-  letter-spacing: 0.02em;
+  font: var(--md-type-label-m);
 }
 
 /* ---------- Surfaces ---------- */
+/* A floating panel over the scene: surface container, medium shape, no outline */
 .glass {
   background: var(--md-glass);
-  border: 1px solid var(--md-glass-border);
-  border-radius: var(--md-shape-lg);
+  border-radius: var(--md-shape-md);
   backdrop-filter: var(--md-blur);
   -webkit-backdrop-filter: var(--md-blur);
   box-shadow: var(--md-elevation-2);
 }
 
 .num {
-  font-family: var(--font-brand);
   font-variant-numeric: tabular-nums;
 }
 
-/* ---------- Buttons ----------
- * M3 Expressive buttons: pill shaped at rest, the corners tighten while pressed.
- * A state layer (::after) gives hover and press feedback in the content colour.
+/*
+ * ---------- Interactive base ----------
+ * Every M3 control carries a state layer in its content colour:
+ * hover 8%, focus 10%, pressed 10%. ::after is the layer, ::before widens
+ * the touch target to 48 px without changing the visual size.
  */
 .btn,
-.icon-btn {
+.icon-btn,
+.chip,
+.tab,
+.list-item,
+.card-btn {
   position: relative;
   isolation: isolate;
-  overflow: hidden;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
   transition:
     border-radius var(--md-dur-medium) var(--md-ease-spatial),
-    transform var(--md-dur-short) var(--md-ease-effects),
     background-color var(--md-dur-short) var(--md-ease-effects),
-    border-color var(--md-dur-short) var(--md-ease-effects);
+    color var(--md-dur-short) var(--md-ease-effects),
+    box-shadow var(--md-dur-short) var(--md-ease-effects);
 }
 .btn::after,
-.icon-btn::after {
+.icon-btn::after,
+.chip::after,
+.tab::after,
+.list-item::after,
+.card-btn::after {
   content: '';
   position: absolute;
   inset: 0;
   z-index: -1;
+  border-radius: inherit;
   background: currentColor;
   opacity: 0;
   transition: opacity var(--md-dur-short) var(--md-ease-effects);
   pointer-events: none;
 }
-.btn:hover::after,
-.icon-btn:hover::after {
+.btn::before,
+.icon-btn::before,
+.chip::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, 48px);
+  height: max(100%, 48px);
+  transform: translate(-50%, -50%);
+}
+:is(.btn, .icon-btn, .chip, .tab, .list-item, .card-btn):hover::after {
   opacity: var(--md-state-hover);
 }
-.btn:focus-visible::after,
-.icon-btn:focus-visible::after {
+:is(.btn, .icon-btn, .chip, .tab, .list-item, .card-btn):focus-visible::after {
   opacity: var(--md-state-focus);
 }
-.btn:active::after,
-.icon-btn:active::after {
+:is(.btn, .icon-btn, .chip, .tab, .list-item, .card-btn):active::after {
   opacity: var(--md-state-pressed);
 }
+:is(.btn, .icon-btn, .chip, .tab, .list-item, .card-btn):disabled {
+  cursor: default;
+}
+:is(.btn, .icon-btn, .chip, .tab, .list-item, .card-btn):disabled::after {
+  opacity: 0;
+}
 
-/* Tonal (default): secondary container on glass */
+/*
+ * ---------- Buttons (M3 Expressive) ----------
+ * Small is the default: 40 high, 16 side padding, 20 px icon, label-large.
+ * Round at rest; the corners tighten while pressed (small 8, medium 12).
+ * Pick one colour style: filled, tonal, elevated, outlined or text.
+ */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--md-space-2);
-  min-height: 48px;
-  padding: 0 var(--md-space-5);
-  border: 1px solid var(--md-glass-border);
+  box-sizing: border-box;
+  height: 40px;
+  padding: 0 var(--md-space-4);
+  border: 0;
   border-radius: var(--md-shape-full);
-  background: var(--md-glass);
-  color: var(--md-on-surface);
-  font-size: var(--md-label-l);
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  backdrop-filter: var(--md-blur);
-  -webkit-backdrop-filter: var(--md-blur);
+  background: transparent;
+  color: var(--md-primary);
+  font: var(--md-type-label-l);
+  white-space: nowrap;
 }
 .btn:active {
+  border-radius: var(--md-shape-sm);
+}
+.btn-m {
+  height: 56px;
+  padding: 0 var(--md-space-6);
+  font: var(--md-type-title-m);
+}
+.btn-m:active {
   border-radius: var(--md-shape-md);
 }
-.btn:hover {
-  border-color: rgb(181 201 220 / 0.32);
-}
-
-/* Filled: the one main action on a screen */
+.btn-filled,
 .btn-primary {
-  min-height: 56px;
-  padding: 0 var(--md-space-6);
-  border: 0;
   background: var(--md-primary);
   color: var(--md-on-primary);
-  font-size: var(--md-title-m);
-  font-weight: 700;
+}
+.btn-filled:hover,
+.btn-primary:hover {
   box-shadow: var(--md-elevation-1);
 }
-.btn-primary:hover {
-  box-shadow: var(--md-elevation-2);
-}
-
-/* Tonal accent */
 .btn-tonal {
-  border: 0;
   background: var(--md-secondary-container);
   color: var(--md-on-secondary-container);
 }
-
-/* Text: lowest emphasis */
+.btn-tonal:hover {
+  box-shadow: var(--md-elevation-1);
+}
+/* Elevated: the one to use straight on top of the scene */
+.btn-elevated {
+  background: var(--md-glass);
+  color: var(--md-primary);
+  box-shadow: var(--md-elevation-1);
+  backdrop-filter: var(--md-blur);
+  -webkit-backdrop-filter: var(--md-blur);
+}
+.btn-elevated:hover {
+  box-shadow: var(--md-elevation-2);
+}
+.btn-outlined {
+  border: 1px solid var(--md-outline-variant);
+  color: var(--md-on-surface-variant);
+}
 .btn-text {
-  border-color: transparent;
-  background: transparent;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
+  padding: 0 var(--md-space-3);
   color: var(--md-primary);
 }
+.btn:disabled {
+  background: rgb(var(--md-on-surface-rgb) / 0.1);
+  border-color: transparent;
+  color: rgb(var(--md-on-surface-rgb) / 0.38);
+  box-shadow: none;
+}
+.btn-text:disabled,
+.btn-outlined:disabled {
+  background: transparent;
+}
+.btn-outlined:disabled {
+  border-color: rgb(var(--md-on-surface-rgb) / 0.12);
+}
 
-/* Standard icon button, 48 px touch target */
+/*
+ * ---------- Icon buttons ----------
+ * 40 px container, 24 px icon. Standard has no container; .tonal and .surface add one.
+ */
 .icon-btn {
-  display: grid;
+  display: inline-grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  flex: none;
+  box-sizing: border-box;
+  width: 40px;
+  height: 40px;
   padding: 0;
-  border: 1px solid var(--md-glass-border);
+  border: 0;
   border-radius: var(--md-shape-full);
   background: transparent;
   color: var(--md-on-surface-variant);
 }
 .icon-btn:active {
+  border-radius: var(--md-shape-sm);
+}
+.icon-btn.tonal {
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+}
+/* Floating over the scene, like the map controls of M3 */
+.icon-btn.surface {
+  width: 48px;
+  height: 48px;
+  background: var(--md-glass-high);
+  color: var(--md-on-surface);
+  box-shadow: var(--md-elevation-2);
+  backdrop-filter: var(--md-blur);
+  -webkit-backdrop-filter: var(--md-blur);
+}
+.icon-btn.surface:active {
   border-radius: var(--md-shape-md);
 }
-.icon-btn:hover {
-  color: var(--md-on-surface);
-}
-.icon-btn.off {
-  color: var(--md-outline);
+.icon-btn.selected,
+.icon-btn[aria-pressed='true'],
+.icon-btn[aria-expanded='true'] {
+  background: var(--md-primary);
+  color: var(--md-on-primary);
 }
 
-/* Assist chip */
+/*
+ * ---------- Chips ----------
+ * 32 high, small shape, outlined at rest. A selected filter chip fills with
+ * the secondary container and drops its outline.
+ */
 .chip {
   display: inline-flex;
   align-items: center;
-  gap: var(--md-space-1);
-  padding: 2px 10px;
+  justify-content: center;
+  gap: var(--md-space-2);
+  flex: none;
+  box-sizing: border-box;
+  height: 32px;
+  padding: 0 var(--md-space-4);
+  border: 1px solid var(--md-outline-variant);
   border-radius: var(--md-shape-sm);
-  background: rgb(181 201 220 / 0.06);
-  border: 1px solid var(--md-glass-border);
+  background: transparent;
   color: var(--md-on-surface-variant);
-  font-size: var(--md-label-m);
-  font-weight: 500;
-  line-height: 20px;
+  font: var(--md-type-label-l);
   white-space: nowrap;
+}
+.chip:has(> .ui-icon:first-child) {
+  padding-left: var(--md-space-2);
+}
+.chip > .ui-icon {
+  width: 18px;
+  height: 18px;
+}
+.chip.selected,
+.chip[aria-pressed='true'] {
+  border-color: transparent;
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+}
+.chip small {
+  font: var(--md-type-label-m);
+  opacity: 0.8;
+}
+/* A label chip that only shows information */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--md-space-1);
+  box-sizing: border-box;
+  height: 24px;
+  padding: 0 var(--md-space-2);
+  border-radius: var(--md-shape-sm);
+  background: var(--md-surface-container-highest);
+  color: var(--md-on-surface-variant);
+  font: var(--md-type-label-m);
+  white-space: nowrap;
+}
+
+/*
+ * ---------- Primary tabs ----------
+ * 48 high, title-small labels; the active tab gets a 3 px primary indicator
+ * with rounded top corners, as wide as its content.
+ */
+.tabs {
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
+  box-shadow: inset 0 -1px 0 var(--md-outline-variant);
+}
+.tab {
+  flex: 1 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 48px;
+  padding: 0 var(--md-space-4);
+  border: 0;
+  background: transparent;
+  color: var(--md-on-surface-variant);
+  font: var(--md-type-title-s);
+  white-space: nowrap;
+}
+.tab > span {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--md-space-2);
+  height: 100%;
+}
+.tab[aria-selected='true'],
+.tab.selected {
+  color: var(--md-primary);
+}
+.tab[aria-selected='true'] > span::after,
+.tab.selected > span::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: var(--md-primary);
+}
+
+/* ---------- Search bar: 56 high, full shape, container high ---------- */
+.search-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--md-space-4);
+  box-sizing: border-box;
+  height: 56px;
+  padding: 0 var(--md-space-4);
+  border-radius: var(--md-shape-full);
+  background: var(--md-surface-container-highest);
+  color: var(--md-on-surface);
+}
+.search-bar input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--md-on-surface);
+  font: var(--md-type-body-l);
+}
+.search-bar input::placeholder {
+  color: var(--md-on-surface-variant);
+}
+
+/*
+ * ---------- Cards ----------
+ * Medium shape (12), 16 padding. Filled sits on the dialog's container colour;
+ * .card-btn makes one clickable.
+ */
+.card-filled {
+  box-sizing: border-box;
+  padding: var(--md-space-4);
+  border: 0;
+  border-radius: var(--md-shape-md);
+  background: var(--md-surface-container-highest);
+  color: var(--md-on-surface);
+}
+.card-outlined {
+  box-sizing: border-box;
+  padding: var(--md-space-4);
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-shape-md);
+  background: transparent;
+  color: var(--md-on-surface);
+}
+
+/*
+ * ---------- Lists ----------
+ * 56 / 72 high for one / two lines, 16 side padding, 16 between leading,
+ * text and trailing. Grouped lists follow M3 Expressive: items 2 px apart,
+ * the outer corners of the group large, the inner ones extra small.
+ */
+.list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.list-item {
+  display: flex;
+  align-items: center;
+  gap: var(--md-space-4);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 56px;
+  padding: var(--md-space-2) var(--md-space-4);
+  border: 0;
+  border-radius: var(--md-shape-xs);
+  background: var(--md-surface-container-highest);
+  color: var(--md-on-surface);
+  font: var(--md-type-body-l);
+  text-align: left;
+}
+.list > :first-child,
+.list > :first-child > .list-item {
+  border-top-left-radius: var(--md-shape-lg);
+  border-top-right-radius: var(--md-shape-lg);
+}
+.list > :last-child,
+.list > :last-child > .list-item {
+  border-bottom-left-radius: var(--md-shape-lg);
+  border-bottom-right-radius: var(--md-shape-lg);
+}
+/* A list item that is not itself a control has no state layer */
+:is(div, li).list-item {
+  cursor: auto;
+}
+:is(div, li).list-item::after {
+  display: none;
+}
+.list-item .lead {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--md-shape-full);
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+}
+.list-item .lead-icon {
+  flex: none;
+  color: var(--md-on-surface-variant);
+}
+.list-item .content {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+}
+.list-item .headline {
+  font: var(--md-type-body-l);
+  color: var(--md-on-surface);
+}
+.list-item .supporting {
+  font: var(--md-type-body-m);
+  color: var(--md-on-surface-variant);
+}
+.list-item .trailing {
+  flex: none;
+  font: var(--md-type-label-s);
+  color: var(--md-on-surface-variant);
+}
+/* List subheader */
+.subhead {
+  display: flex;
+  align-items: center;
+  gap: var(--md-space-2);
+  margin: 0;
+  padding: var(--md-space-4) 0 var(--md-space-2);
+  font: var(--md-type-title-s);
+  color: var(--md-primary);
+}
+.subhead small {
+  font: var(--md-type-body-s);
+  color: var(--md-on-surface-variant);
+}
+
+/*
+ * ---------- Linear progress ----------
+ * 4 px, round ends, a 4 px gap between the indicator and the track.
+ * Set the value with --v (0 to 1); colours with --indicator and --track.
+ */
+.progress {
+  display: flex;
+  gap: 4px;
+  height: 4px;
+  overflow: hidden;
+}
+.progress::before,
+.progress::after {
+  content: '';
+  border-radius: var(--md-shape-full);
+}
+.progress::before {
+  flex: 0 1 auto;
+  width: calc(var(--v, 0) * 100%);
+  background: var(--indicator, var(--md-primary));
+  transition: width var(--md-dur-medium) var(--md-ease-standard);
+}
+.progress::after {
+  flex: 1;
+  min-width: 0;
+  background: var(--track, var(--md-secondary-container));
+}
+
+/*
+ * ---------- Switch ----------
+ * 52 × 32 track. Off: outlined track and a 16 px handle; on: primary track
+ * and a 24 px handle.
+ */
+.switch {
+  appearance: none;
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  width: 52px;
+  height: 32px;
+  margin: 0;
+  border: 2px solid var(--md-outline);
+  border-radius: var(--md-shape-full);
+  background: var(--md-surface-container-highest);
+  cursor: pointer;
+  transition:
+    background-color var(--md-dur-short) var(--md-ease-effects),
+    border-color var(--md-dur-short) var(--md-ease-effects);
+}
+.switch::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 6px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--md-outline);
+  transform: translateY(-50%);
+  transition:
+    left var(--md-dur-medium) var(--md-ease-spatial),
+    width var(--md-dur-short) var(--md-ease-effects),
+    height var(--md-dur-short) var(--md-ease-effects),
+    background-color var(--md-dur-short) var(--md-ease-effects);
+}
+.switch:checked {
+  border-color: var(--md-primary);
+  background: var(--md-primary);
+}
+.switch:checked::after {
+  left: 22px;
+  width: 24px;
+  height: 24px;
+  background: var(--md-on-primary);
+}
+.switch:active::after {
+  width: 28px;
+  height: 28px;
+}
+.switch:checked:active::after {
+  left: 20px;
+}
+
+/* ---------- Divider ---------- */
+.divider {
+  height: 1px;
+  margin: 0;
+  border: 0;
+  background: var(--md-outline-variant);
 }
 
 kbd {
   display: inline-block;
-  min-width: 10px;
-  padding: 0 6px;
-  border: 1px solid rgb(181 201 220 / 0.32);
-  border-bottom-width: 2px;
+  box-sizing: border-box;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 var(--md-space-1);
+  border: 1px solid var(--md-outline);
   border-radius: var(--md-shape-xs);
-  font-family: var(--font-brand);
-  font-size: var(--md-label-s);
-  font-weight: 600;
+  font: var(--md-type-label-s);
   line-height: 18px;
   text-align: center;
   color: var(--md-on-surface-variant);
