@@ -340,7 +340,7 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
             >
             <small
               >從海底水道向左游到白堊紀峽谷，向右經過泥盆紀岩棚可到侏羅紀礁海。自由探索，每區首次到訪獲
-              1 顆珍珠。沿原水道向上游可返回現代。</small
+              1 顆珍珠。返回時潛入海床洞口，游回中央斷層再上浮。</small
             >
             <small
               >跟著金色標記，靠近同一隻生物並停止衝刺 3 秒。每種每局可獲 2 顆珍珠，每區觀察滿 3
@@ -357,7 +357,7 @@ onBeforeUnmount(() => clearTimeout(memoryTimer))
             <small>{{ store.hud.fossilJournal }}</small>
             <small
               >4 m 起收集化石，6 m 可定位遠古斷層。達到 7 m 並集滿 5 種，沿斷層下潛至 4,100 m
-              即可進入失落之海。</small
+              後，繼續下潛，向左或右穿過岩洞，再上浮進入失落之海。</small
             >
           </template>
         </div>

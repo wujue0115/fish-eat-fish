@@ -1,4 +1,4 @@
-import { SHAFT_X, SHAFT_DEPTH, FAULT_DEPTH, faultAt } from '../fault'
+import { SHAFT_X, SHAFT_DEPTH, MOUTH, TUNNEL_Y, FAULT_DEPTH, faultAt } from '../fault'
 import { indices } from '../ancientSurvey'
 import { regionAt, legacyOffsets, regionWidth } from '../lostSea'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -444,22 +444,27 @@ it.each([0, 42, 8541])(
   },
 )
 
-it.each([-1, 1])('swims out under the rock lip and back through mouth %i', (side) => {
+it.each([
+  [-1, 14],
+  [1, 14],
+  [-1, 34],
+  [1, 34],
+])('swims out under the rock lip and back through mouth %i at size %i', (side, size) => {
   const w = new World(77, { targetPopulation: 0 }),
     f = w.addPlayer('p')
   w.restorePassage({ seed: 42, x: faultAt(0), y: -FAULT_DEPTH })
-  f.size = 14
+  f.size = size
   f.shield = 500
   f.x = f.px = SHAFT_X
   f.y = f.py = -405
   const input = { x: 0, y: 0, boost: false },
     inputs = new Map([['p', input]])
   for (const [dx, y] of [
-    [0, -560],
-    [130, -560],
-    [130, -85],
-    [130, -560],
-    [0, -560],
+    [0, TUNNEL_Y],
+    [MOUTH, TUNNEL_Y],
+    [MOUTH, -85],
+    [MOUTH, TUNNEL_Y],
+    [0, TUNNEL_Y],
     [0, -390],
   ] as const) {
     for (let i = 0; i < 5000; i++) {

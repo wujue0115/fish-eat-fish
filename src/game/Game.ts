@@ -1114,7 +1114,7 @@ export class Game {
           this.renderer.followFault(focus.x - oldX, focus.y - oldY)
           this.resetJourney()
           this.sfx.unlock()
-          this.hooks.onNotice?.(trail.passage ? '穿越遠古斷層 · 失落之海' : '已返回現代海域')
+          this.hooks.onNotice?.(trail.passage ? '遠古斷層 · 下潛尋找岩洞' : '已返回現代海域')
           if (!trail.save()) this.hooks.onTip?.('無法儲存化石進度，請檢查瀏覽器儲存空間')
           this.saveNow()
         }

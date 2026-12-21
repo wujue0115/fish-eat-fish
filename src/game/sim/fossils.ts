@@ -1,4 +1,4 @@
-import { faultAt, FAULT_DEPTH, SHAFT_X, SHAFT_DEPTH } from './fault'
+import { faultAt, FAULT_DEPTH, SHAFT_X, SHAFT_DEPTH, MOUTH, TUNNEL_Y } from './fault'
 import {
   biomeAt,
   caveBiomeAt,
@@ -97,11 +97,11 @@ export class FossilTrail {
   galleryHint(f: Fish) {
     if (!this.passage) return ''
     const dx = Math.abs(f.x - SHAFT_X)
-    if (dx > 156 || f.y > -350) return ''
-    if (dx < 45 && f.y > -526) return '沿斷層下潛 ↓ 至水道底部'
-    if (dx < 120)
-      return dx < 18 ? '沿岩頂下方往左或右游' : f.x > SHAFT_X ? '往右游出水道 →' : '往左游出水道 ←'
-    return '沿外壁上浮 ↑ 進入淺海'
+    if (dx > MOUTH + 24 || f.y > -350) return ''
+    if (dx < 32 && f.y > TUNNEL_Y + 10) return '下潛至岩壁底部的洞口'
+    if (dx < MOUTH - 6)
+      return dx < 12 ? '沿洞穴往左或右游' : f.x > SHAFT_X ? '沿岩頂往右游' : '沿岩頂往左游'
+    return '沿洞口上浮，游出遠古海床'
   }
   get journal() {
     return (
@@ -204,11 +204,15 @@ export class FossilTrail {
       if (!this.gate) return '搜尋遠古斷層…'
       const dx = f.x - this.gate.x
       if (this.passage) {
-        if (Math.abs(dx) < 40)
-          return f.y > -SHAFT_DEPTH ? '下潛至水道後折返 ↓' : '返回現代 · 沿上升流 ↑'
+        if (Math.abs(dx) < 18)
+          return f.y > -SHAFT_DEPTH ? '下潛至水道後折返' : '返回現代 · 沿上升流上浮'
         const side = Math.sign(dx)
-        const via = f.y > -530 || Math.abs(dx) > 145 ? 130 : 0
-        return '返程水道 ' + bearing({ ...this.gate, x: SHAFT_X + side * via, y: -555 })
+        const outside = Math.abs(dx) > MOUTH + 18
+        const via = f.y > TUNNEL_Y + 10 || outside ? MOUTH : 0
+        return (
+          '返程水道 ' +
+          bearing({ ...this.gate, x: SHAFT_X + side * via, y: outside ? -322 : TUNNEL_Y })
+        )
       }
       const name = f.size < 14 ? '斷層 · 7 m 進入' : '遠古斷層'
       if (Math.abs(dx) < 40) return name + ' ↓ ' + Math.max(0, Math.round(f.y + FAULT_DEPTH)) + ' m'

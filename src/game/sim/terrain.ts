@@ -1,4 +1,4 @@
-import { trenchBed, shaftBed, reserved, SHAFT_X } from './fault'
+import { trenchBed, shaftBed, reserved, SHAFT_X, MOUTH, TUNNEL_Y, tunnelFloor } from './fault'
 import { regionAt, regionBlend, regionWidth } from './lostSea'
 import { moundFloor } from './mounds'
 import { bedRelief, caveDepth } from './relief'
@@ -635,10 +635,11 @@ export function column(x: number, out: Column = sharedColumn): Column {
   out.air = seabed
   if (ancientSea()) {
     const d = Math.abs(x - SHAFT_X)
-    if (d > 40 && d < 130) {
+    if (d > 20 && d < MOUTH - 22) {
       out.cave = true
-      out.floor = -640
-      out.ceil = Math.min(seabed, -490)
+      out.floor = tunnelFloor(d)
+      const arch = 10 * Math.cos((d - 53) / 12) + 2 * Math.sin(d / 3)
+      out.ceil = Math.min(seabed, TUNNEL_Y + 31 + arch)
       out.air = out.ceil
     }
     return out
