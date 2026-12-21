@@ -194,7 +194,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   text-shadow: 0 2px 14px rgb(var(--md-scrim-rgb) / 0.6);
 }
 .emblem {
-  width: clamp(96px, 16vh, 152px);
+  width: clamp(104px, 19vh, 176px);
   margin: auto;
   filter: drop-shadow(0 6px 10px rgb(var(--md-scrim-rgb) / 0.45));
   animation: bob 4s var(--md-ease-standard) infinite alternate;
