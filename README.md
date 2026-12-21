@@ -17,7 +17,7 @@
 <br>
 
 <p align="center">
-  <img src="./public/og.png" width="720" alt="Fish Eat Fish title screen">
+  <img src="./public/og.png" width="720" alt="Fish Eat Fish: a big fish chasing a small one over a coral reef">
 </p>
 
 A side-view ocean where big fish eat small fish. You hatch on a sunny shelf as a tiny orange fish; eat anything smaller than you to grow, and keep away from anything bigger. The sea floor slopes down from the shallows through the twilight and midnight zones to the abyss, and the deeper you swim, the bigger and hungrier the fish become. It runs in the browser on both desktop and phone.
